@@ -33,6 +33,18 @@ akun, tanpa isi percakapan dan token login.
 - Memakai semuanya dari papan ketik: `Ctrl+K` mencari perintah dan proyek.
 - Mengekspor tampilan apa pun ke CSV.
 
+## Teman di desktop
+
+![Lima maskot Tokki: kucing bos, kucing keren, kucing imut, kucing meme, dan kelinci](site/mascots.png)
+
+Perkecil Tokki, lalu maskot 3D kecil muncul di atas jendela lain. Perasaannya mengikuti akun Anda: santai saat
+jatah longgar, cemas saat terlalu cepat terpakai, panik menjelang batas, sedih saat habis, senang setelah reset,
+dan marah saat login perlu diurus. Gelas kucing bos menunjukkan sisa jatah.
+
+Klik untuk melihat info, elus, atau geser ke mana saja. Di Pengaturan Anda bisa memilih bentuk, warna, ukuran, dan
+akun yang diikuti, mematikan jalan-jalannya, atau membuat stiker 3D dari gambar sendiri. Maskot memakai sekitar
+220 MB selama tampil, dan tidak memakai apa pun bila dimatikan.
+
 ## Menghubungkan akun
 
 Akun yang ditemukan otomatis baru dicek setelah Anda menyetujuinya. Akun lain bisa ditambahkan lewat:

@@ -155,3 +155,16 @@ footer {
   color: var(--muted);
   font-size: 15px;
 }
+
+.copy {
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+
+.mascots {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 20px;
+  border-radius: 12px;
+}

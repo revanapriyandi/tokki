@@ -34,6 +34,18 @@ project folders, session IDs, and account identities. It never holds conversatio
 - Do everything from the keyboard: `Ctrl+K` searches commands and projects.
 - Export any view to CSV.
 
+## A companion on your desktop
+
+![Five Tokki mascots: boss cat, cool cat, cute cat, meme cat, and rabbit](site/mascots.png)
+
+Minimize Tokki and a small 3D mascot takes its place on top of your other windows. Its mood follows your
+accounts: relaxed with room to spare, worried when you use a limit too fast, panicked near the cap, sad when it is
+gone, happy after a reset, and angry when a login needs you. The boss cat's glass shows how much is left.
+
+Click it for details, pet it, or drag it anywhere. In Settings you can pick the character, color, size, and the
+account it follows, stop it from walking around, or make your own 3D sticker from an image. It uses about 220 MB
+while it is on screen, and nothing when turned off.
+
 ## Connecting accounts
 
 Accounts found automatically are only checked after you approve them. You can add others with:
