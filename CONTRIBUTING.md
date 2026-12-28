@@ -15,6 +15,7 @@ written in Indonesian first; every UI string also needs an English version in `s
 ```powershell
 $env:TOKKI_DATA_DIR = "$env:TEMP\tokki-test"
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
+$env:TOKKI_TEST_WINDOW = "1"
 .\src-tauri\target\release\tokki.exe --hidden
 ```
 
@@ -29,6 +30,6 @@ TOKKI_SCAN_DB=/tmp/scan.db cargo test --release real_logs -- --ignored --nocaptu
 
 ## Releases
 
-Set the same version in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`, then push a tag
-such as `v0.1.0`. GitHub Actions builds every system and publishes the release. Cloudflare checks each push and
-deploys the download page in `site/`.
+Set the same version in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`, then push to
+`main`. Once CI passes on every system and Cloudflare has deployed that commit, `release.yml` creates the tag,
+builds the installers, and publishes them with checksums. Nobody needs to create a tag by hand.

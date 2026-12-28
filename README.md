@@ -25,6 +25,15 @@ Every source is opened read-only. Tokki keeps its own data in `%APPDATA%\Tokki`,
 `~/Library/Application Support/Tokki`, or `~/.config/Tokki`. The database holds numbers, model names,
 project folders, session IDs, and account identities. It never holds conversations or login tokens.
 
+## What you can do
+
+- Follow tokens and cost by tool, model, project, session, day, or hour.
+- See every limit with its recent pace and when it is likely to run out.
+- Find your busiest hours and compare the month with a budget.
+- Get a notification before a limit runs out.
+- Do everything from the keyboard: `Ctrl+K` searches commands and projects.
+- Export any view to CSV.
+
 ## Connecting accounts
 
 Accounts found automatically are only checked after you approve them. You can add others with:
@@ -52,6 +61,7 @@ Accounts found automatically are only checked after you approve them. You can ad
 - On macOS, Claude Code keeps its login in Keychain, which Tokki does not read yet. Usage still works.
 - A Claude Code login made through Tokki lasts a few hours before you need to sign in again.
 - Metered connection detection only works on Windows.
+- Once a day Tokki asks GitHub for the latest version. You can turn this off in Settings.
 - Installers are not signed yet, so Windows and macOS show a warning the first time.
 - Prices in `src-tauri/src/usage/prices.json` come from the LiteLLM list as of 28 December 2026.
 

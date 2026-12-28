@@ -24,6 +24,15 @@ Semua sumber hanya dibaca. Data Tokki ada di `%APPDATA%\Tokki`, `~/Library/Appli
 atau `~/.config/Tokki`. Databasenya hanya berisi angka, nama model, folder proyek, ID sesi, dan identitas
 akun, tanpa isi percakapan dan token login.
 
+## Yang bisa dilakukan
+
+- Melihat token dan biaya menurut alat, model, proyek, sesi, hari, atau jam.
+- Melihat setiap limit beserta laju terakhir dan perkiraan kapan habis.
+- Menemukan jam tersibuk dan membandingkan bulan ini dengan anggaran.
+- Mendapat pemberitahuan sebelum limit habis.
+- Memakai semuanya dari papan ketik: `Ctrl+K` mencari perintah dan proyek.
+- Mengekspor tampilan apa pun ke CSV.
+
 ## Menghubungkan akun
 
 Akun yang ditemukan otomatis baru dicek setelah Anda menyetujuinya. Akun lain bisa ditambahkan lewat:
@@ -51,6 +60,7 @@ Akun yang ditemukan otomatis baru dicek setelah Anda menyetujuinya. Akun lain bi
   kunci API. Pemakaian tetap terhitung.
 - Login Claude Code lewat Tokki berlaku beberapa jam, lalu perlu masuk ulang.
 - Penanda internet berkuota hanya tersedia di Windows.
+- Sekali sehari Tokki menanyakan versi terbaru ke GitHub. Bisa dimatikan di Pengaturan.
 - Installer belum ditandatangani. Windows dan macOS akan menampilkan peringatan saat pertama dibuka.
 - Log tidak mencatat pemilik akun. Pemakaian dihitung per alat, bukan per akun.
 - Harga di `src-tauri/src/usage/prices.json` diambil dari daftar LiteLLM pada 28 Desember 2026.
