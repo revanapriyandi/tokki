@@ -1,0 +1,104 @@
+//! Pemberitahuan Windows. Setiap ambang hanya diberitahukan sekali per periode.
+
+use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
+use rusqlite::{Connection, Result};
+use tauri::AppHandle;
+use tauri_plugin_notification::NotificationExt;
+
+use crate::accounts::view;
+use crate::db::accounts::{Limit, first_notice};
+use crate::db::settings::Settings;
+use crate::paths::now_ms;
+use crate::usage::summary;
+
+pub fn limits(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result<()> {
+    if !settings.notify {
+        return Ok(());
+    }
+    let now = now_ms();
+    for account in view::list(conn)?.iter().filter(|account| account.allowed == Some(true)) {
+        for limit in account.limits.iter().filter(|limit| limit.origin != "cache" && is_current(limit, now)) {
+            let level = match limit.used {
+                used if used >= settings.critical_percent => "critical",
+                used if used >= settings.warn_percent => "warn",
+                _ => continue,
+            };
+            // Waktu reset bisa bergeser beberapa detik antarjawaban, jadi dibulatkan ke jam.
+            let period = limit.resets_at.unwrap_or(0) / 3_600_000;
+            let key = format!("{}|{}|{period}|{level}", account.id, limit.window);
+            if first_notice(conn, &key)? {
+                let name = tool_name(account.tool);
+                send(app, &limit_title(settings, name, limit), &limit_body(settings, limit));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn budget(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result<()> {
+    let Some(budget) = settings.monthly_budget.filter(|_| settings.notify) else { return Ok(()) };
+    let today = Local::now().date_naive();
+    let start = NaiveDate::from_ymd_opt(today.year(), today.month(), 1)
+        .and_then(|day| Local.from_local_datetime(&day.and_time(NaiveTime::MIN)).earliest())
+        .map_or(0, |time| time.timestamp_millis());
+    let spent = summary::cost_since(conn, start, &settings.prices)?;
+    if spent >= budget && first_notice(conn, &format!("budget|{}|{budget}", today.format("%Y-%m")))? {
+        let (title, body) = if settings.language == "en" {
+            ("Monthly budget reached", format!("API-equivalent value is ${spent:.0} of ${budget:.0}."))
+        } else {
+            ("Anggaran bulan ini tercapai", format!("Nilai setara API ${spent:.0} dari ${budget:.0}."))
+        };
+        send(app, title, &body);
+    }
+    Ok(())
+}
+
+pub fn is_current(limit: &Limit, now: i64) -> bool {
+    limit.resets_at.is_none_or(|time| time > now)
+}
+
+pub fn tool_name(tool: &str) -> &str {
+    match tool {
+        "claude" => "Claude",
+        "codex" => "Codex",
+        "antigravity" => "Antigravity",
+        "openrouter-api" => "OpenRouter",
+        other => other,
+    }
+}
+
+fn limit_title(settings: &Settings, name: &str, limit: &Limit) -> String {
+    let used = limit.used.round();
+    let english = settings.language == "en";
+    let window = match (limit.window.as_str(), english) {
+        ("five_hour", false) => "jatah 5 jam",
+        ("five_hour", true) => "5-hour limit",
+        ("seven_day", false) => "jatah mingguan",
+        ("seven_day", true) => "weekly limit",
+        (_, false) => "jatah",
+        (_, true) => "limit",
+    };
+    if english {
+        format!("{name}: {used}% of the {window} used")
+    } else {
+        format!("{name}: {window} terpakai {used}%")
+    }
+}
+
+fn limit_body(settings: &Settings, limit: &Limit) -> String {
+    let time = limit
+        .resets_at
+        .and_then(|time| Local.timestamp_millis_opt(time).earliest())
+        .map(|time| time.format("%d/%m %H:%M").to_string());
+    match (time, settings.language == "en") {
+        (Some(time), true) => format!("Resets {time}."),
+        (Some(time), false) => format!("Kembali penuh {time}."),
+        (None, _) => String::new(),
+    }
+}
+
+fn send(app: &AppHandle, title: &str, body: &str) {
+    if let Err(error) = app.notification().builder().title(title).body(body).show() {
+        eprintln!("pemberitahuan gagal: {error}");
+    }
+}

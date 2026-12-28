@@ -1,0 +1,74 @@
+//! Pengaturan pengguna, disimpan sebagai satu dokumen JSON.
+
+use std::collections::BTreeMap;
+
+use rusqlite::{Connection, OptionalExtension, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::usage::pricing::Price;
+
+pub const MIN_INTERVAL_MINUTES: i64 = 30;
+pub const MIN_GAP_SECONDS: i64 = 30;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub language: String,
+    pub theme: String,
+    pub hide_emails: bool,
+    pub auto_check: bool,
+    pub interval_minutes: i64,
+    pub gap_seconds: i64,
+    pub pause_on_metered: bool,
+    pub notify: bool,
+    pub warn_percent: f64,
+    pub critical_percent: f64,
+    pub monthly_budget: Option<f64>,
+    pub close_to_tray: bool,
+    pub prices: BTreeMap<String, Price>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            language: "id".into(),
+            theme: "system".into(),
+            hide_emails: false,
+            auto_check: true,
+            interval_minutes: 60,
+            gap_seconds: 60,
+            pause_on_metered: true,
+            notify: true,
+            warn_percent: 75.0,
+            critical_percent: 90.0,
+            monthly_budget: None,
+            close_to_tray: true,
+            prices: BTreeMap::new(),
+        }
+    }
+}
+
+impl Settings {
+    /// Batas bawah ini melindungi akun dari permintaan yang terlalu rapat.
+    pub fn sanitized(mut self) -> Self {
+        self.interval_minutes = self.interval_minutes.clamp(MIN_INTERVAL_MINUTES, 24 * 60);
+        self.gap_seconds = self.gap_seconds.clamp(MIN_GAP_SECONDS, 600);
+        self.warn_percent = self.warn_percent.clamp(1.0, 99.0);
+        self.critical_percent = self.critical_percent.clamp(self.warn_percent, 100.0);
+        self.monthly_budget = self.monthly_budget.filter(|value| *value > 0.0);
+        self.prices.retain(|_, price| price.is_valid());
+        self
+    }
+}
+
+pub fn load(conn: &Connection) -> Result<Settings> {
+    let stored: Option<String> =
+        conn.query_row("SELECT value FROM kv WHERE key = 'settings'", [], |row| row.get(0)).optional()?;
+    Ok(stored.and_then(|text| serde_json::from_str::<Settings>(&text).ok()).unwrap_or_default().sanitized())
+}
+
+pub fn save(conn: &Connection, settings: &Settings) -> Result<()> {
+    let text = serde_json::to_string(settings).expect("pengaturan selalu dapat ditulis sebagai JSON");
+    conn.execute("INSERT OR REPLACE INTO kv (key, value) VALUES ('settings', ?1)", [text])?;
+    Ok(())
+}

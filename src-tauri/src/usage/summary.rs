@@ -1,0 +1,250 @@
+//! Menghitung semua angka dashboard dari satu kueri, sehingga setiap bagian selalu sejalan.
+
+use std::collections::BTreeMap;
+
+use chrono::Local;
+use rusqlite::{Connection, Result, params};
+use serde::Serialize;
+
+use super::pricing::{self, Overrides, Price};
+use super::range::{self, Filter, Range};
+
+/// Semua zona waktu sejajar dengan kelipatan 15 menit.
+const SLOT_MS: i64 = 900_000;
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Totals {
+    pub tokens: i64,
+    pub input: i64,
+    pub cache_read: i64,
+    pub cache_write: i64,
+    pub output: i64,
+    pub thinking: i64,
+    pub requests: i64,
+    pub cost: f64,
+    /// Selisih dibanding membayar seluruh input tanpa cache.
+    pub savings: f64,
+    pub unpriced_tokens: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Group {
+    pub name: String,
+    pub tool: String,
+    #[serde(flatten)]
+    pub totals: Totals,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolGroup {
+    pub tool: String,
+    pub sessions: i64,
+    #[serde(flatten)]
+    pub totals: Totals,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bucket {
+    pub start: i64,
+    pub tools: BTreeMap<String, Totals>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub hourly: bool,
+    pub sessions: i64,
+    pub totals: Totals,
+    pub previous: Totals,
+    pub tools: Vec<ToolGroup>,
+    pub buckets: Vec<Bucket>,
+    pub models: Vec<Group>,
+    pub projects: Vec<Group>,
+    /// Semua proyek dalam rentang ini, untuk pilihan filter.
+    pub project_options: Vec<String>,
+}
+
+pub struct Row {
+    pub ts: i64,
+    pub tool: String,
+    pub model: String,
+    pub project: String,
+    requests: i64,
+    input: i64,
+    cache_read: i64,
+    write_5m: i64,
+    write_1h: i64,
+    output: i64,
+    thinking: i64,
+}
+
+impl Totals {
+    pub fn add(&mut self, row: &Row, price: Option<Price>) {
+        let written = row.write_5m + row.write_1h;
+        let tokens = row.input + row.cache_read + written + row.output;
+        self.tokens += tokens;
+        self.input += row.input;
+        self.cache_read += row.cache_read;
+        self.cache_write += written;
+        self.output += row.output;
+        self.thinking += row.thinking;
+        self.requests += row.requests;
+        let Some(price) = price else {
+            self.unpriced_tokens += tokens;
+            return;
+        };
+        let cached = row.cache_read as f64 * price.cache_read
+            + row.write_5m as f64 * price.cache_write_5m
+            + row.write_1h as f64 * price.cache_write_1h;
+        let uncached = (row.cache_read + written) as f64 * price.input;
+        self.cost += (row.input as f64 * price.input + row.output as f64 * price.output + cached) / 1e6;
+        self.savings += (uncached - cached) / 1e6;
+    }
+}
+
+const FILTERED: &str = "ts >= ?1 AND ts < ?2 AND (?3 IS NULL OR tool = ?3) AND (?4 IS NULL OR project = ?4)";
+
+pub fn rows(conn: &Connection, start: i64, end: i64, filter: &Filter) -> Result<Vec<Row>> {
+    let sql = format!(
+        "SELECT ts / {SLOT_MS} * {SLOT_MS} AS slot, tool, model, project, count(*), sum(input),
+                sum(cache_read), sum(write_5m), sum(write_1h), sum(output), sum(thinking)
+         FROM events WHERE {FILTERED} GROUP BY slot, tool, model, project"
+    );
+    let mut statement = conn.prepare(&sql)?;
+    let found = statement.query_map(params![start, end, filter.tool, filter.project], |row| {
+        Ok(Row {
+            ts: row.get(0)?,
+            tool: row.get(1)?,
+            model: row.get(2)?,
+            project: row.get(3)?,
+            requests: row.get(4)?,
+            input: row.get(5)?,
+            cache_read: row.get(6)?,
+            write_5m: row.get(7)?,
+            write_1h: row.get(8)?,
+            output: row.get(9)?,
+            thinking: row.get(10)?,
+        })
+    })?;
+    found.collect()
+}
+
+fn total(rows: &[Row], overrides: &Overrides) -> Totals {
+    let mut totals = Totals::default();
+    for row in rows {
+        totals.add(row, pricing::find(&row.model, overrides));
+    }
+    totals
+}
+
+pub fn cost_since(conn: &Connection, start: i64, overrides: &Overrides) -> Result<f64> {
+    Ok(total(&rows(conn, start, i64::MAX, &Filter::default())?, overrides).cost)
+}
+
+pub fn build(conn: &Connection, filter: &Filter, overrides: &Overrides) -> Result<Summary> {
+    let range = range::resolve(filter, Local::now());
+    let current = rows(conn, range.start, range.end, filter)?;
+    let previous = rows(conn, range.previous_start, range.previous_end(), filter)?;
+    let sessions = sessions(conn, &range, filter)?;
+
+    let mut buckets: Vec<Bucket> =
+        range.buckets.iter().map(|start| Bucket { start: *start, tools: BTreeMap::new() }).collect();
+    let mut tools: BTreeMap<String, Totals> = BTreeMap::new();
+    let mut models: BTreeMap<(String, String), Totals> = BTreeMap::new();
+    let mut projects: BTreeMap<(String, String), Totals> = BTreeMap::new();
+    for row in &current {
+        let price = pricing::find(&row.model, overrides);
+        let bucket = &mut buckets[range.bucket_of(row.ts)];
+        bucket.tools.entry(row.tool.clone()).or_default().add(row, price);
+        tools.entry(row.tool.clone()).or_default().add(row, price);
+        models.entry((row.model.clone(), row.tool.clone())).or_default().add(row, price);
+        projects.entry((row.project.clone(), row.tool.clone())).or_default().add(row, price);
+    }
+
+    let mut tools: Vec<ToolGroup> = tools
+        .into_iter()
+        .map(|(tool, totals)| ToolGroup { sessions: sessions.get(&tool).copied().unwrap_or(0), tool, totals })
+        .collect();
+    tools.sort_by_key(|group| std::cmp::Reverse(group.totals.tokens));
+
+    Ok(Summary {
+        hourly: range.hourly,
+        sessions: sessions.values().sum(),
+        totals: total(&current, overrides),
+        previous: total(&previous, overrides),
+        tools,
+        buckets,
+        models: groups(models),
+        projects: groups(projects),
+        project_options: project_options(conn, &range, filter)?,
+    })
+}
+
+fn groups(found: BTreeMap<(String, String), Totals>) -> Vec<Group> {
+    let mut groups: Vec<Group> =
+        found.into_iter().map(|((name, tool), totals)| Group { name, tool, totals }).collect();
+    groups.sort_by_key(|group| std::cmp::Reverse(group.totals.tokens));
+    groups
+}
+
+fn sessions(conn: &Connection, range: &Range, filter: &Filter) -> Result<BTreeMap<String, i64>> {
+    let sql = format!("SELECT tool, count(DISTINCT session) FROM events WHERE {FILTERED} GROUP BY tool");
+    let mut statement = conn.prepare(&sql)?;
+    statement
+        .query_map(params![range.start, range.end, filter.tool, filter.project], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .collect()
+}
+
+fn project_options(conn: &Connection, range: &Range, filter: &Filter) -> Result<Vec<String>> {
+    let mut statement = conn.prepare(
+        "SELECT project FROM events
+         WHERE ts >= ?1 AND ts < ?2 AND (?3 IS NULL OR tool = ?3) AND project <> ''
+         GROUP BY project ORDER BY count(*) DESC LIMIT 200",
+    )?;
+    statement.query_map(params![range.start, range.end, filter.tool], |row| row.get(0))?.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{self, events::UsageEvent};
+
+    #[test]
+    fn every_section_adds_up_to_the_same_total() {
+        let conn = db::memory();
+        let now = Local::now().timestamp_millis();
+        let base = UsageEvent {
+            key: "1".into(),
+            tool: "claude",
+            model: "claude-opus-5-6".into(),
+            session: "s".into(),
+            project: "p".into(),
+            ts: now,
+            input: 1_000_000,
+            cache_read: 1_000_000,
+            write_5m: 1_000_000,
+            write_1h: 1_000_000,
+            output: 1_000_000,
+            thinking: 10,
+        };
+        let unknown = UsageEvent { key: "2".into(), tool: "opencode", model: "x".into(), ..base.clone() };
+        db::events::upsert(&conn, &[base, unknown]).unwrap();
+
+        let filter = Filter { days: 7, ..Default::default() };
+        let summary = build(&conn, &filter, &Overrides::new()).unwrap();
+        // 4 + 0,2 + 5 + 8 + 20 dolar untuk masing-masing satu juta token.
+        assert!((summary.totals.cost - 37.2).abs() < 1e-9);
+        assert!((summary.totals.savings - (12.0 - 13.2)).abs() < 1e-9);
+        assert_eq!(summary.totals.unpriced_tokens, 5_000_000);
+        let charted: i64 = summary.buckets.iter().flat_map(|b| b.tools.values()).map(|t| t.tokens).sum();
+        let listed: i64 = summary.models.iter().map(|group| group.totals.tokens).sum();
+        assert_eq!((charted, listed), (10_000_000, 10_000_000));
+        assert_eq!(summary.sessions, 2);
+    }
+}

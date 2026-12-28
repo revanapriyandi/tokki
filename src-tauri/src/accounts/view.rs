@@ -1,0 +1,120 @@
+//! Bentuk akun yang aman ditampilkan: tanpa kredensial.
+
+use std::collections::HashMap;
+
+use rusqlite::{Connection, Result};
+use serde::Serialize;
+
+use super::policy::{Facts, REJECTED};
+use super::{Account, Origin, all};
+use crate::db::accounts::{self, Check, Limit};
+use crate::db::connections;
+use crate::paths::now_ms;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountView {
+    pub id: String,
+    pub tool: &'static str,
+    pub email: String,
+    pub plan: Option<String>,
+    pub source: &'static str,
+    pub origin: Origin,
+    /// `None` berarti belum pernah dikonfirmasi pengguna.
+    pub allowed: Option<bool>,
+    pub active: bool,
+    pub auto_check: bool,
+    pub checkable: bool,
+    pub status: String,
+    pub checked_at: Option<i64>,
+    pub next_at: Option<i64>,
+    pub expires_at: Option<i64>,
+    pub limits: Vec<Limit>,
+}
+
+pub struct Known {
+    pub account: Account,
+    pub check: Check,
+    pub limits: Vec<Limit>,
+    pub allowed: Option<bool>,
+}
+
+/// Menggabungkan akun yang ditemukan dengan hasil cek yang tersimpan.
+pub fn known(conn: &Connection) -> Result<Vec<Known>> {
+    let mut checks: HashMap<String, Check> = accounts::checks(conn)?;
+    let mut limits = accounts::limits(conn)?;
+    let consents = connections::consents(conn)?;
+    Ok(all(&connections::list(conn)?)
+        .into_iter()
+        .map(|account| Known {
+            check: checks.remove(&account.id).unwrap_or(Check { enabled: true, ..Default::default() }),
+            limits: limits.remove(&account.id).unwrap_or_else(|| account.cached_limits.clone()),
+            allowed: consents.get(&account.id).copied(),
+            account,
+        })
+        .collect())
+}
+
+impl Known {
+    pub fn facts(&self) -> Facts {
+        let logged = self.limits.iter().filter(|limit| limit.origin == "log");
+        Facts {
+            allowed: self.allowed == Some(true),
+            has_credential: self.account.credential.is_some(),
+            expires_at: self.account.expires_at,
+            credential_mark: self.account.credential_mark,
+            log_seen_at: logged.map(|limit| limit.observed_at).max(),
+        }
+    }
+
+    fn status(&self, now: i64) -> String {
+        let account = &self.account;
+        let new_login = self.check.credential_mark != account.credential_mark;
+        if account.disabled {
+            return "disabled".into();
+        }
+        if account.credential.is_none() {
+            return "signedOut".into();
+        }
+        if self.allowed != Some(true) {
+            return if self.allowed.is_none() { "pending" } else { "declined" }.into();
+        }
+        if account.expires_at.is_some_and(|time| time <= now) {
+            return "expired".into();
+        }
+        match self.check.outcome.as_deref() {
+            Some(REJECTED) if new_login => "unchecked".into(),
+            Some(outcome) => outcome.into(),
+            // Limit dari log membuktikan akun ini baru saja dipakai.
+            None if self.facts().log_seen_at.is_some() => "connected".into(),
+            None => "unchecked".into(),
+        }
+    }
+
+    pub fn view(self, now: i64) -> AccountView {
+        let status = self.status(now);
+        let scheduled = self.check.enabled && self.check.next_at > 0 && self.check.next_at < i64::MAX;
+        AccountView {
+            status,
+            auto_check: self.check.enabled,
+            checkable: super::policy::can_send(&self.facts(), &self.check, now),
+            checked_at: self.check.checked_at,
+            next_at: scheduled.then_some(self.check.next_at),
+            plan: self.check.plan.or(self.account.plan),
+            id: self.account.id,
+            tool: self.account.tool,
+            email: self.account.email,
+            source: self.account.source,
+            origin: self.account.origin,
+            allowed: self.allowed,
+            active: self.account.active,
+            expires_at: self.account.expires_at,
+            limits: self.limits,
+        }
+    }
+}
+
+pub fn list(conn: &Connection) -> Result<Vec<AccountView>> {
+    let now = now_ms();
+    Ok(known(conn)?.into_iter().map(|known| known.view(now)).collect())
+}

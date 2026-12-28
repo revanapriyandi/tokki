@@ -1,0 +1,211 @@
+//! Perintah yang bisa dipanggil antarmuka.
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+use crate::accounts::checker::Request;
+use crate::accounts::view::{self, AccountView};
+use crate::accounts::{keys, login, vault};
+use crate::db::connections::{self, Connection};
+use crate::db::{self, accounts, settings};
+use crate::paths::now_ms;
+use crate::sources::Progress;
+use crate::state::{ACCOUNTS_CHANGED, AppState, USAGE_CHANGED};
+use crate::tools::{self, ServerView, ToolView};
+use crate::usage::export;
+use crate::usage::range::Filter;
+use crate::usage::summary::{self, Summary};
+use crate::{network, tray};
+
+type Answer<T> = Result<T, String>;
+
+fn text(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Connections {
+    tools: Vec<ToolView>,
+    servers: Vec<ServerView>,
+    metered: bool,
+}
+
+#[tauri::command(async)]
+pub fn usage_summary(state: State<AppState>, filter: Filter) -> Answer<Summary> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let prices = settings::load(&conn).map_err(text)?.prices;
+    summary::build(&conn, &filter, &prices).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn export_csv(app: AppHandle, state: State<AppState>, filter: Filter) -> Answer<String> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let prices = settings::load(&conn).map_err(text)?.prices;
+    let path = export::write(&conn, &filter, &prices).map_err(text)?;
+    app.opener().reveal_item_in_dir(&path).ok();
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command(async)]
+pub fn list_accounts(state: State<AppState>) -> Answer<Vec<AccountView>> {
+    view::list(&db::open(&state.database).map_err(text)?).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn list_connections() -> Connections {
+    Connections { tools: tools::installed(), servers: tools::servers(), metered: network::is_metered() }
+}
+
+#[tauri::command]
+pub fn check_account(state: State<AppState>, id: Option<String>) -> Answer<()> {
+    state.check.send(id.map_or(Request::All, Request::One)).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn set_auto_check(app: AppHandle, state: State<AppState>, id: String, enabled: bool) -> Answer<()> {
+    let conn = db::open(&state.database).map_err(text)?;
+    accounts::set_enabled(&conn, &id, enabled).map_err(text)?;
+    app.emit(ACCOUNTS_CHANGED, ()).map_err(text)
+}
+
+/// Jawaban pengguna atas akun yang ditemukan. Akun yang tidak disebut tetap menunggu.
+#[tauri::command(async)]
+pub fn decide_accounts(
+    app: AppHandle,
+    state: State<AppState>,
+    allowed: Vec<String>,
+    declined: Vec<String>,
+) -> Answer<()> {
+    let conn = db::open(&state.database).map_err(text)?;
+    for (ids, answer) in [(allowed, true), (declined, false)] {
+        for id in ids {
+            connections::set_consent(&conn, &id, answer).map_err(text)?;
+        }
+    }
+    app.emit(ACCOUNTS_CHANGED, ()).map_err(text)
+}
+
+/// Membuka login resmi Codex atau Claude Code. Selesai setelah pengguna masuk atau membatalkan.
+#[tauri::command(async)]
+pub fn connect_login(app: AppHandle, state: State<AppState>, tool: String, id: Option<String>) -> Answer<()> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let known = connections::list(&conn).map_err(text)?;
+    let existing = known.iter().find(|connection| connection.managed && Some(&connection.id) == id.as_ref());
+    let connection = login::run(&tool, existing).map_err(text)?;
+    connect(&app, &state, &conn, &connection)
+}
+
+/// `None` berarti pengguna menutup pemilih berkas.
+#[tauri::command(async)]
+pub fn connect_file(app: AppHandle, state: State<AppState>, tool: String) -> Answer<bool> {
+    let picked = app.dialog().file().add_filter("JSON", &["json"]).blocking_pick_file();
+    let Some(file) = picked.and_then(|file| file.into_path().ok()) else { return Ok(false) };
+    let connection = login::from_file(&tool, &file, false).ok_or("fileUnreadable")?;
+    let conn = db::open(&state.database).map_err(text)?;
+    connect(&app, &state, &conn, &connection)?;
+    Ok(true)
+}
+
+#[tauri::command(async)]
+pub fn connect_key(
+    app: AppHandle,
+    state: State<AppState>,
+    tool: String,
+    name: String,
+    key: String,
+) -> Answer<()> {
+    let (name, key) = (name.trim(), key.trim());
+    keys::provider(&tool).ok_or("unsupportedTool")?;
+    if name.is_empty() || key.is_empty() || !key.bytes().all(|byte| byte.is_ascii_graphic()) {
+        return Err("keyInvalid".into());
+    }
+    let connection = Connection {
+        id: format!("{tool}:{name}"),
+        tool,
+        name: name.to_owned(),
+        location: String::new(),
+        managed: false,
+        created_at: now_ms(),
+    };
+    vault::save(&connection.id, key).map_err(text)?;
+    connect(&app, &state, &db::open(&state.database).map_err(text)?, &connection)
+}
+
+/// Menghubungkan sendiri sudah berarti menyetujui, jadi akunnya langsung dicek.
+fn connect(
+    app: &AppHandle,
+    state: &AppState,
+    conn: &rusqlite::Connection,
+    connection: &Connection,
+) -> Answer<()> {
+    connections::save(conn, connection).map_err(text)?;
+    connections::set_consent(conn, &connection.id, true).map_err(text)?;
+    state.check.send(Request::One(connection.id.clone())).map_err(text)?;
+    app.emit(ACCOUNTS_CHANGED, ()).map_err(text)
+}
+
+/// Akun terdeteksi hanya berhenti dicek. Akun yang ditambahkan sendiri dihapus beserta kuncinya.
+#[tauri::command(async)]
+pub fn disconnect_account(app: AppHandle, state: State<AppState>, id: String) -> Answer<()> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let known = connections::list(&conn).map_err(text)?;
+    if let Some(connection) = known.iter().find(|connection| connection.id == id) {
+        if connection.location.is_empty() {
+            vault::remove(&id).map_err(text)?;
+        }
+        login::forget(connection);
+        connections::remove(&conn, &id).map_err(text)?;
+    }
+    connections::set_consent(&conn, &id, false).map_err(text)?;
+    accounts::forget(&conn, &id).map_err(text)?;
+    app.emit(ACCOUNTS_CHANGED, ()).map_err(text)
+}
+
+#[tauri::command]
+pub fn rescan(state: State<AppState>) -> Answer<()> {
+    state.rescan.send(()).map_err(text)
+}
+
+#[tauri::command]
+pub fn scan_progress(state: State<AppState>) -> Progress {
+    *state.progress.lock().unwrap()
+}
+
+#[tauri::command(async)]
+pub fn get_settings(state: State<AppState>) -> Answer<settings::Settings> {
+    settings::load(&db::open(&state.database).map_err(text)?).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn save_settings(
+    app: AppHandle,
+    state: State<AppState>,
+    settings: settings::Settings,
+) -> Answer<settings::Settings> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let before = settings::load(&conn).map_err(text)?;
+    let settings = settings.sanitized();
+    settings::save(&conn, &settings).map_err(text)?;
+    if before.language != settings.language {
+        tray::set_language(&app, &settings.language).map_err(text)?;
+    }
+    if before.prices != settings.prices {
+        app.emit(USAGE_CHANGED, ()).map_err(text)?;
+    }
+    Ok(settings)
+}
+
+#[tauri::command(async)]
+pub fn get_autostart(app: AppHandle) -> Answer<bool> {
+    app.autolaunch().is_enabled().map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> Answer<()> {
+    let launcher = app.autolaunch();
+    if enabled { launcher.enable() } else { launcher.disable() }.map_err(text)
+}
