@@ -49,6 +49,8 @@ akun yang diikuti, mematikan jalan-jalannya, atau membuat stiker 3D dari gambar 
 
 Akun yang ditemukan otomatis baru dicek setelah Anda menyetujuinya. Akun lain bisa ditambahkan lewat:
 
+- **GitHub**, untuk membaca kredit premium Copilot. Anda menyetujui Tokki dengan kode sekali pakai di github.com.
+  Tokki tidak meminta scope apa pun, jadi tidak bisa membuka repositori Anda.
 - **Login resmi:** Tokki menjalankan `codex login` atau `claude auth login` di folder terpisah, jadi akun
   utama tidak berubah.
 - **Berkas login:** pilih `auth.json` atau `.credentials.json` dari folder lain.
@@ -58,12 +60,12 @@ Akun yang ditemukan otomatis baru dicek setelah Anda menyetujuinya. Akun lain bi
 ## Cek akun
 
 - Limit dibaca dari `api.anthropic.com` dan `chatgpt.com` memakai login akun itu sendiri. Kedua alamat ini
-  tidak didokumentasikan secara resmi, jadi formatnya bisa berubah.
+  tidak didokumentasikan secara resmi, jadi formatnya bisa berubah. Begitu pula kuota Copilot di `api.github.com`.
 - Satu akun per giliran. Bawaannya tiap akun 60 menit, dengan jeda 60 detik antarakun.
 - Akun yang tidak berubah dicek makin jarang, sampai delapan kali interval.
 - Akun yang limitnya baru terbaca dari log lokal tidak dicek ke internet.
 - `429` mengikuti `Retry-After`. `401` atau `403` menghentikan cek sampai ada login baru.
-- Tokki memperkenalkan diri sebagai `Tokki/<versi>`, tidak memperbarui login, dan tidak berpindah akun.
+- Tokki memperkenalkan diri sebagai `Tokki/<versi>`, tidak memperbarui login milik alat lain, dan tidak berpindah akun.
 
 ## Keterbatasan
 

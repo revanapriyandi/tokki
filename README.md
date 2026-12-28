@@ -50,6 +50,8 @@ while it is on screen, and nothing when turned off.
 
 Accounts found automatically are only checked after you approve them. You can add others with:
 
+- **GitHub**, to read your Copilot premium credits. You approve Tokki with a one-time code on github.com. It asks
+  for no scopes, so it cannot open your repositories.
 - **The official login.** Tokki runs `codex login` or `claude auth login` in a separate folder, so your main
   account stays signed in.
 - **A login file.** Pick an `auth.json` or `.credentials.json` from another folder.
@@ -59,12 +61,12 @@ Accounts found automatically are only checked after you approve them. You can ad
 ## How accounts are checked
 
 - Limits come from `api.anthropic.com` and `chatgpt.com`, using that account's own login. Neither endpoint is
-  officially documented, so their format may change. API keys only use documented endpoints.
+  officially documented, so their format may change. The same is true of the Copilot quota at `api.github.com`. API keys only use documented endpoints.
 - One account at a time. The default is 60 minutes per account with 60 seconds between accounts.
 - Accounts that do not change are checked less often, up to eight times the interval.
 - If a fresh limit is already in the local logs, no request is made.
 - `429` follows `Retry-After`. `401` or `403` stops checks until a new login appears.
-- Tokki identifies itself as `Tokki/<version>`. It does not renew logins or switch accounts for you.
+- Tokki identifies itself as `Tokki/<version>`. It does not renew logins that belong to other tools or switch accounts for you.
 
 ## Known limits
 
