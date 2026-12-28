@@ -1,45 +1,110 @@
+# Rilis berjalan sendiri. Naikkan versi di main, lalu setelah CI dan Cloudflare hijau pada commit yang sama,
+# tag dibuat, aplikasi dibangun untuk semua sistem, dan rilis diterbitkan.
 name: Release
 
 on:
-  push:
-    tags: ['v*']
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  check_run:
+    types: [completed]
 
-permissions:
-  contents: write
+permissions: {}
+
+concurrency: release
 
 jobs:
-  # Rilis disimpan sebagai draf sampai semua sistem selesai, jadi unduhannya tidak pernah setengah jadi.
+  tag:
+    # Laporan Cloudflare dan CI bisa datang dalam urutan apa pun, jadi keduanya memicu pemeriksaan ini.
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push')
+      || (github.event.check_run.app.slug == 'cloudflare-workers-and-pages'
+        && github.event.check_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      checks: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      # Selalu kode di main, bukan kode dari peristiwa pemicunya.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -r .version package.json)"
+          sha="$(git rev-parse HEAD)"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+            echo "$tag sudah dirilis"
+            exit 0
+          fi
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.conclusion == "success") | .name]')"
+          for check in "check (ubuntu-22.04)" "check (macos-latest)" "check (windows-latest)" "Workers Builds: tokki"; do
+            if ! jq -e --arg name "$check" 'index($name) != null' <<< "$passed" > /dev/null; then
+              echo "Menunggu: $check"
+              exit 0
+            fi
+          done
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" --silent
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
+      # Satu per satu di awal, supaya hanya satu draf rilis yang dibuat.
+      max-parallel: 1
       matrix:
         include:
           - os: windows-latest
             args: --bundles nsis
-          - os: macos-latest
-            args: --bundles dmg --target universal-apple-darwin
           - os: ubuntu-22.04
             args: --bundles deb,rpm,appimage
+          - os: macos-latest
+            args: --bundles dmg --target universal-apple-darwin
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - if: runner.os == 'macOS'
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Tokki ${{ github.ref_name }}
+          tagName: ${{ needs.tag.outputs.tag }}
+          releaseName: Tokki ${{ needs.tag.outputs.tag }}
           releaseDraft: true
           args: ${{ matrix.args }}
 
+  # Rilis tetap draf sampai semua sistem selesai, jadi unduhannya tidak pernah setengah jadi.
   publish:
-    needs: build
+    needs: [tag, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest --generate-notes
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          mkdir files && cd files
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY"
+          sha256sum -- * > SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY"
+          notes="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" --jq .body)"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest --notes "$notes"
