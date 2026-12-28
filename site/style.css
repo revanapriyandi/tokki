@@ -1,0 +1,157 @@
+@font-face {
+  font-family: 'Hanken Grotesk';
+  src: url('/font.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #0b0b0b);
+  --ink: light-dark(#171717, #f2f2f2);
+  --muted: light-dark(#5c5c59, #a6a6a6);
+  --line: light-dark(#e2e2e0, #2a2a2a);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 24px;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    17px/1.55 'Hanken Grotesk',
+    'Segoe UI',
+    sans-serif;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
+:focus-visible {
+  outline: 2px solid light-dark(#1f6fe0, #6aa5ff);
+  outline-offset: 3px;
+}
+
+header,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+main {
+  display: grid;
+  gap: 56px;
+  padding: 56px 0 72px;
+}
+
+h1 {
+  max-width: 15ch;
+  font-size: clamp(40px, 7vw, 76px);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+h2 {
+  margin-bottom: 16px;
+  font-size: 24px;
+}
+
+h3 {
+  font-size: 17px;
+}
+
+.lead {
+  max-width: 56ch;
+  margin-top: -32px;
+  font-size: 20px;
+  text-wrap: pretty;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+.systems {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  border-top: 1px solid var(--line);
+}
+
+.systems li {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 20px 20px 20px 0;
+}
+
+.systems a {
+  padding: 10px 16px;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.systems a:hover {
+  border-color: var(--ink);
+}
+
+.systems .current a {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.note,
+figcaption {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+figcaption {
+  margin-top: 10px;
+}
+
+.facts {
+  display: grid;
+  gap: 12px;
+  max-width: 62ch;
+}
+
+.facts li {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+footer {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 15px;
+}
