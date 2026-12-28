@@ -1,0 +1,60 @@
+{
+  "name": "meteran",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "app": "tauri dev",
+    "bundle": "tauri build",
+    "lint": "eslint src",
+    "format": "prettier --write src scripts site",
+    "test": "vitest run",
+    "format:check": "prettier --check src scripts site",
+    "check": "npm run format:check && npm run lint && tsc --noEmit && npm test && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo test --manifest-path src-tauri/Cargo.toml --locked",
+    "check:web": "npm run format:check && npm run lint && npm test && npm run build",
+    "deploy:site": "wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "clsx": "^2.1.1",
+    "d3-shape": "^3.2.1",
+    "lucide-react": "^1.96.0",
+    "motion": "^15.0.3",
+    "radix-ui": "^1.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/d3-shape": "^3.2.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "axe-core": "^4.14.1",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.3",
+    "typescript": "5.9",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "description": "A desktop meter for AI accounts: tokens, cost, limits, and connection status",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/revanapriyandi/meteran.git"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
