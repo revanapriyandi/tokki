@@ -12,8 +12,6 @@ on:
 
 permissions: {}
 
-concurrency: release
-
 jobs:
   tag:
     # Laporan Cloudflare dan CI bisa datang dalam urutan apa pun, jadi keduanya memicu pemeriksaan ini.
@@ -22,6 +20,8 @@ jobs:
         && github.event.workflow_run.event == 'push')
       || (github.event.check_run.app.slug == 'cloudflare-workers-and-pages'
         && github.event.check_run.conclusion == 'success')
+    # Hanya langkah ini yang antre. Bila seluruh alur antre, peristiwa lain bisa membatalkan rilis yang menunggu.
+    concurrency: release-tag
     runs-on: ubuntu-latest
     permissions:
       contents: write
