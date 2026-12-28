@@ -3,6 +3,7 @@
  *
  * Jalankan aplikasi dengan:
  *   TOKKI_DATA_DIR=<folder uji>
+ *   TOKKI_TEST_WINDOW=1
  *   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333
  * lalu: node scripts/drive.mjs <folder hasil>
  */

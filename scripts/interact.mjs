@@ -8,7 +8,7 @@ import { byText, click, close, invoke, run, step } from './app.mjs';
 
 const original = await invoke('get_settings');
 await invoke('save_settings', { settings: { ...original, language: 'id', hideEmails: true } });
-await run('location.reload()');
+await run('localStorage.clear(); location.reload()');
 await sleep(1500);
 const headline = () => run(`document.querySelector('h1').textContent`);
 
