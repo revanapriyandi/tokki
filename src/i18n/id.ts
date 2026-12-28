@@ -227,7 +227,7 @@ export const id = {
 
   'review.title': 'Akun yang ditemukan',
   'review.intro':
-    'Meteran menemukan login AI berikut di komputer ini. Pilih akun yang boleh dicek status dan limitnya.',
+    'Tokki menemukan login AI berikut di komputer ini. Pilih akun yang boleh dicek status dan limitnya.',
   'review.promise':
     'Belum ada yang dikirim ke internet. Setelah disambungkan, login tiap akun hanya dikirim ke penyedianya sendiri.',
   'review.all': 'Pilih semua',
@@ -247,7 +247,7 @@ export const id = {
     'Untuk login di folder lain. Pilih auth.json milik Codex atau .credentials.json milik Claude Code.',
   'connect.fileFor': 'Berkas {tool}',
   'connect.key': 'Kunci API',
-  'connect.keyHint': 'Disimpan di brankas kredensial sistem, bukan di database Meteran.',
+  'connect.keyHint': 'Disimpan di brankas kredensial sistem, bukan di database Tokki.',
   'connect.provider': 'Penyedia',
   'connect.name': 'Nama',
   'connect.namePlaceholder': 'Misalnya: kerja',
@@ -268,12 +268,11 @@ export const id = {
   'connections.disconnectFor': 'Putuskan {account}',
   'connections.disconnectTitle': 'Putuskan {account}?',
   'connections.disconnectDetected': 'Akun ini berhenti dicek. Login di {source} tidak berubah.',
-  'connections.disconnectFile':
-    'Akun ini dihapus dari Meteran. Berkas login aslinya tidak disentuh.',
+  'connections.disconnectFile': 'Akun ini dihapus dari Tokki. Berkas login aslinya tidak disentuh.',
   'connections.disconnectOwn':
-    'Login atau kunci yang disimpan untuk Meteran ikut dihapus. Akun Anda di penyedia tidak berubah.',
+    'Login atau kunci yang disimpan untuk Tokki ikut dihapus. Akun Anda di penyedia tidak berubah.',
   'connections.cancel': 'Batal',
-  'origin.login': 'Masuk lewat Meteran',
+  'origin.login': 'Masuk lewat Tokki',
   'origin.file': 'Berkas login',
   'origin.key': 'Kunci API',
   'status.pending': 'Menunggu persetujuan',

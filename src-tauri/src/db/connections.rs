@@ -14,7 +14,7 @@ pub struct Connection {
     pub name: String,
     /// Berkas login. Kosong untuk kunci API.
     pub location: String,
-    /// Foldernya dibuat Meteran, jadi ikut dihapus saat akun diputus.
+    /// Foldernya dibuat Tokki, jadi ikut dihapus saat akun diputus.
     pub managed: bool,
     pub created_at: i64,
 }

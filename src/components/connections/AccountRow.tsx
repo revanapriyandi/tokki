@@ -86,7 +86,7 @@ export function AccountRow({ account, paused }: { account: Account; paused: bool
   );
 }
 
-/** Kunci API dan login lewat Meteran punya langkah perbaikan yang berbeda dari login bawaan. */
+/** Kunci API dan login lewat Tokki punya langkah perbaikan yang berbeda dari login bawaan. */
 function hintKey({ status, origin }: Account): Key {
   if (origin === 'key' && (status === 'connected' || status === 'rejected'))
     return `statusHint.${status}Key`;

@@ -1,5 +1,5 @@
 {
-  "name": "meteran",
+  "name": "tokki",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -52,7 +52,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/revanapriyandi/meteran.git"
+    "url": "git+https://github.com/revanapriyandi/tokki.git"
   },
   "engines": {
     "node": ">=22.18"

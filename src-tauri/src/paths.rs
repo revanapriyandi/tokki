@@ -2,21 +2,21 @@
 
 use std::path::PathBuf;
 
-/// `METERAN_HOME` mengarahkan pembacaan log dan login ke folder contoh.
+/// `TOKKI_HOME` mengarahkan pembacaan log dan login ke folder contoh.
 pub fn home() -> PathBuf {
-    std::env::var_os("METERAN_HOME")
+    std::env::var_os("TOKKI_HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
         .unwrap_or_default()
 }
 
-/// `METERAN_DATA_DIR` dipakai saat menguji agar data asli tidak tersentuh.
+/// `TOKKI_DATA_DIR` dipakai saat menguji agar data asli tidak tersentuh.
 pub fn data_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("METERAN_DATA_DIR") {
+    if let Some(dir) = std::env::var_os("TOKKI_DATA_DIR") {
         return PathBuf::from(dir);
     }
-    config_dir().join("Meteran")
+    config_dir().join("Tokki")
 }
 
 /// Folder data aplikasi milik pengguna di setiap sistem operasi.

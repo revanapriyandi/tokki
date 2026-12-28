@@ -2,7 +2,7 @@
 
 use keyring::{Entry, Result};
 
-const SERVICE: &str = "Meteran";
+const SERVICE: &str = "Tokki";
 
 pub fn save(id: &str, key: &str) -> Result<()> {
     Entry::new(SERVICE, id)?.set_password(key)

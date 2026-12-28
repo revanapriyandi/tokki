@@ -40,7 +40,7 @@ mod tests {
 
     #[test]
     fn unfinished_line_waits_for_the_next_read() {
-        let path = std::env::temp_dir().join(format!("meteran-lines-{}.jsonl", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tokki-lines-{}.jsonl", std::process::id()));
         std::fs::write(&path, "satu\ndu").unwrap();
         let mut seen = Vec::new();
         let position = read(&path, 0, |line| seen.push(line.to_vec())).unwrap();

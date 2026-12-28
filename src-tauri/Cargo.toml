@@ -1,14 +1,14 @@
 [package]
-name = "meteran"
+name = "tokki"
 version = "0.1.0"
-description = "Meteran pemakaian, limit, dan koneksi akun AI di laptop"
+description = "Tokki pemakaian, limit, dan koneksi akun AI di laptop"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/revanapriyandi/meteran"
+repository = "https://github.com/revanapriyandi/tokki"
 publish = false
 
 [lib]
-name = "meteran_lib"
+name = "tokki_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]
@@ -17,32 +17,3 @@ tauri-build = { version = "2", features = [] }
 [profile.release]
 lto = "thin"
 strip = true
-
-[profile.dev.package."*"]
-opt-level = 2
-
-[dependencies]
-base64 = "0.23.1"
-chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde", "std"] }
-memchr = "2.8.4"
-rusqlite = { version = "0.44.0", features = ["bundled"] }
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
-tauri = { version = "2.13.1", features = ["tray-icon"] }
-tauri-plugin-autostart = "2.7.0"
-tauri-plugin-dialog = "2.9.0"
-tauri-plugin-notification = "2.8.1"
-tauri-plugin-opener = "2.7.3"
-tauri-plugin-single-instance = "2.5.5"
-ureq = { version = "3.6.1", features = ["json"] }
-zstd = "0.14.6"
-
-[target."cfg(windows)".dependencies]
-keyring = { version = "3", features = ["windows-native"] }
-windows = { version = "0.101.0", features = ["Networking_Connectivity"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }

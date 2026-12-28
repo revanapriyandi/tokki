@@ -25,7 +25,7 @@ describe('format', () => {
   it('menyamarkan email dan memendekkan folder', () => {
     expect(maskEmail('nama@contoh.id')).toBe('n•••@contoh.id');
     expect(maskEmail('namapanjang@contoh.id')).toBe('na•••ng@contoh.id');
-    expect(folderName('C:\\Users\\a\\Projects\\Meteran')).toBe('Meteran');
+    expect(folderName('C:\\Users\\a\\Projects\\Tokki')).toBe('Tokki');
     expect(isoDay(new Date(2026, 0, 5, 23).getTime())).toBe('2026-01-05');
   });
 });

@@ -2,7 +2,7 @@
  * Mengendalikan aplikasi asli lewat WebView2 untuk uji tampilan dan aksesibilitas.
  *
  * Jalankan aplikasi dengan:
- *   METERAN_DATA_DIR=<folder uji>
+ *   TOKKI_DATA_DIR=<folder uji>
  *   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333
  * lalu: node scripts/drive.mjs <folder hasil>
  */

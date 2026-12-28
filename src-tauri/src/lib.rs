@@ -1,4 +1,4 @@
-//! Meteran: pemakaian, limit, dan koneksi akun AI di laptop.
+//! Tokki: pemakaian, limit, dan koneksi akun AI di laptop.
 
 mod accounts;
 mod commands;
@@ -60,13 +60,13 @@ pub fn run() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("Meteran gagal dijalankan");
+        .expect("Tokki gagal dijalankan");
 }
 
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let folder = paths::data_dir();
     std::fs::create_dir_all(&folder)?;
-    let database = folder.join("meteran.db");
+    let database = folder.join("tokki.db");
     db::migrate(&database)?;
     let settings = db::settings::load(&db::open(&database)?)?;
 

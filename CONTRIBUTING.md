@@ -13,9 +13,9 @@ written in Indonesian first; every UI string also needs an English version in `s
 ## Testing the real app (Windows)
 
 ```powershell
-$env:METERAN_DATA_DIR = "$env:TEMP\meteran-test"
+$env:TOKKI_DATA_DIR = "$env:TEMP\tokki-test"
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
-.\src-tauri\target\release\meteran.exe --hidden
+.\src-tauri\target\release\tokki.exe --hidden
 ```
 
 Then, with an empty data folder, run `node scripts/connect.mjs`, `node scripts/interact.mjs`, and
@@ -24,7 +24,7 @@ Then, with an empty data folder, run `node scripts/connect.mjs`, `node scripts/i
 To compare indexing speed and totals against your own logs:
 
 ```sh
-METERAN_SCAN_DB=/tmp/scan.db cargo test --release real_logs -- --ignored --nocapture
+TOKKI_SCAN_DB=/tmp/scan.db cargo test --release real_logs -- --ignored --nocapture
 ```
 
 ## Releases

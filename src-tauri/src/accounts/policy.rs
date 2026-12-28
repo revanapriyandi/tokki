@@ -1,7 +1,7 @@
 //! Aturan kapan sebuah akun boleh dicek.
 //!
 //! Tujuannya agar beban ke penyedia tetap kecil dan wajar: jarang, bergiliran, dan berhenti saat diminta.
-//! Meteran tidak menyamar sebagai aplikasi lain dan tidak berpindah akun untuk melewati limit.
+//! Tokki tidak menyamar sebagai aplikasi lain dan tidak berpindah akun untuk melewati limit.
 
 use crate::db::accounts::{Check, Limit};
 use crate::db::settings::Settings;

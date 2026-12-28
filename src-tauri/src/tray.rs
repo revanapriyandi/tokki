@@ -17,7 +17,7 @@ const ID: &str = "main";
 pub fn create(app: &AppHandle, language: &str) -> tauri::Result<()> {
     let menu = menu(app, language)?;
     let mut tray = TrayIconBuilder::with_id(ID)
-        .tooltip("Meteran")
+        .tooltip("Tokki")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -47,9 +47,9 @@ pub fn create(app: &AppHandle, language: &str) -> tauri::Result<()> {
 
 fn menu(app: &AppHandle, language: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let labels = if language == "en" {
-        ["Open Meteran", "Check all accounts", "Quit"]
+        ["Open Tokki", "Check all accounts", "Quit"]
     } else {
-        ["Buka Meteran", "Cek semua akun", "Keluar"]
+        ["Buka Tokki", "Cek semua akun", "Keluar"]
     };
     Menu::with_items(
         app,
@@ -80,7 +80,7 @@ pub fn show(app: &AppHandle) {
 pub fn refresh(app: &AppHandle, conn: &Connection) -> Result<()> {
     let now = now_ms();
     let unit = if settings::load(conn)?.language == "en" { "used" } else { "terpakai" };
-    let mut lines = vec!["Meteran".to_owned()];
+    let mut lines = vec!["Tokki".to_owned()];
     for account in view::list(conn)?.iter().filter(|account| account.active) {
         let current = account.limits.iter().filter(|limit| is_current(limit, now));
         if let Some(used) = current.map(|limit| limit.used).reduce(f64::max) {

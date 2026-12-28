@@ -18,7 +18,7 @@ const HEADER: &str =
 
 pub fn write(conn: &Connection, filter: &Filter, overrides: &Overrides) -> Result<PathBuf, Box<dyn Error>> {
     let now = Local::now();
-    let path = paths::home().join("Downloads").join(format!("meteran-{}.csv", now.format("%Y%m%d-%H%M%S")));
+    let path = paths::home().join("Downloads").join(format!("tokki-{}.csv", now.format("%Y%m%d-%H%M%S")));
     std::fs::write(&path, csv(conn, filter, overrides, now)?)?;
     Ok(path)
 }

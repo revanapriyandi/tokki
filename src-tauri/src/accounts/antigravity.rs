@@ -39,7 +39,7 @@ fn account(saved: &Value) -> Option<Account> {
     })
 }
 
-/// Sumbernya menyimpan persentase sisa, sedangkan Meteran menampilkan persentase terpakai.
+/// Sumbernya menyimpan persentase sisa, sedangkan Tokki menampilkan persentase terpakai.
 /// Beberapa model berbagi nama yang sama. Yang paling banyak terpakai mewakili semuanya.
 fn cached(quota: &Value) -> Vec<Limit> {
     let observed_at = quota["last_updated"].as_i64().unwrap_or(0) * 1000;

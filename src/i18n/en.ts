@@ -231,7 +231,7 @@ export const en: Record<keyof typeof id, string> = {
 
   'review.title': 'Accounts found',
   'review.intro':
-    'Meteran found these AI logins on this computer. Choose the accounts whose status and limits it may check.',
+    'Tokki found these AI logins on this computer. Choose the accounts whose status and limits it may check.',
   'review.promise':
     'Nothing has been sent to the internet yet. Once connected, each login is only sent to its own provider.',
   'review.all': 'Select all',
@@ -251,7 +251,7 @@ export const en: Record<keyof typeof id, string> = {
     'For logins in another folder. Pick auth.json from Codex or .credentials.json from Claude Code.',
   'connect.fileFor': '{tool} file',
   'connect.key': 'API key',
-  'connect.keyHint': 'Kept in your system credential vault, not in the Meteran database.',
+  'connect.keyHint': 'Kept in your system credential vault, not in the Tokki database.',
   'connect.provider': 'Provider',
   'connect.name': 'Name',
   'connect.namePlaceholder': 'For example: work',
@@ -274,11 +274,11 @@ export const en: Record<keyof typeof id, string> = {
   'connections.disconnectDetected':
     'This account is no longer checked. Its login in {source} stays the same.',
   'connections.disconnectFile':
-    'This account is removed from Meteran. The original login file is not touched.',
+    'This account is removed from Tokki. The original login file is not touched.',
   'connections.disconnectOwn':
-    'The login or key stored for Meteran is deleted. Your account at the provider stays the same.',
+    'The login or key stored for Tokki is deleted. Your account at the provider stays the same.',
   'connections.cancel': 'Cancel',
-  'origin.login': 'Signed in through Meteran',
+  'origin.login': 'Signed in through Tokki',
   'origin.file': 'Login file',
   'origin.key': 'API key',
   'status.pending': 'Waiting for approval',

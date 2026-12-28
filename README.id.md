@@ -1,13 +1,13 @@
-# Meteran
+# Tokki
 
 [English](README.md)
 
 Aplikasi desktop untuk melihat pemakaian token, nilai biaya, sisa limit, dan status koneksi semua akun AI
 di komputer Anda. Dibuat dengan Tauri 2 (Rust), React, dan SQLite.
 
-[Unduh untuk Windows, macOS, atau Linux](https://github.com/revanapriyandi/meteran/releases/latest)
+[Unduh untuk Windows, macOS, atau Linux](https://github.com/revanapriyandi/tokki/releases/latest)
 
-![Meteran menampilkan token per hari, memakai data contoh](site/app.png)
+![Tokki menampilkan token per hari, memakai data contoh](site/app.png)
 
 ## Yang dibaca
 
@@ -20,15 +20,15 @@ di komputer Anda. Dibuat dengan Tauri 2 (Rust), React, dan SQLite.
 | Login Claude, Codex, Codex Switcher | berkas login masing-masing alat | akun dan cek limit |
 | Antigravity Tools | `~/.antigravity_tools/accounts` | akun dan limit tersimpan |
 
-Semua sumber hanya dibaca. Data Meteran ada di `%APPDATA%\Meteran`, `~/Library/Application Support/Meteran`,
-atau `~/.config/Meteran`. Databasenya hanya berisi angka, nama model, folder proyek, ID sesi, dan identitas
+Semua sumber hanya dibaca. Data Tokki ada di `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`,
+atau `~/.config/Tokki`. Databasenya hanya berisi angka, nama model, folder proyek, ID sesi, dan identitas
 akun, tanpa isi percakapan dan token login.
 
 ## Menghubungkan akun
 
 Akun yang ditemukan otomatis baru dicek setelah Anda menyetujuinya. Akun lain bisa ditambahkan lewat:
 
-- **Login resmi:** Meteran menjalankan `codex login` atau `claude auth login` di folder terpisah, jadi akun
+- **Login resmi:** Tokki menjalankan `codex login` atau `claude auth login` di folder terpisah, jadi akun
   utama tidak berubah.
 - **Berkas login:** pilih `auth.json` atau `.credentials.json` dari folder lain.
 - **Kunci API:** OpenAI, Anthropic, Gemini, OpenRouter, atau DeepSeek. Kuncinya disimpan di Windows
@@ -42,14 +42,14 @@ Akun yang ditemukan otomatis baru dicek setelah Anda menyetujuinya. Akun lain bi
 - Akun yang tidak berubah dicek makin jarang, sampai delapan kali interval.
 - Akun yang limitnya baru terbaca dari log lokal tidak dicek ke internet.
 - `429` mengikuti `Retry-After`. `401` atau `403` menghentikan cek sampai ada login baru.
-- Meteran memperkenalkan diri sebagai `Meteran/<versi>`, tidak memperbarui login, dan tidak berpindah akun.
+- Tokki memperkenalkan diri sebagai `Tokki/<versi>`, tidak memperbarui login, dan tidak berpindah akun.
 
 ## Keterbatasan
 
 - Biaya adalah nilai setara harga API, bukan tagihan langganan.
-- Claude Code di macOS menyimpan login di Keychain. Meteran belum membacanya, jadi hubungkan akunnya lewat
+- Claude Code di macOS menyimpan login di Keychain. Tokki belum membacanya, jadi hubungkan akunnya lewat
   kunci API. Pemakaian tetap terhitung.
-- Login Claude Code lewat Meteran berlaku beberapa jam, lalu perlu masuk ulang.
+- Login Claude Code lewat Tokki berlaku beberapa jam, lalu perlu masuk ulang.
 - Penanda internet berkuota hanya tersedia di Windows.
 - Installer belum ditandatangani. Windows dan macOS akan menampilkan peringatan saat pertama dibuka.
 - Log tidak mencatat pemilik akun. Pemakaian dihitung per alat, bukan per akun.

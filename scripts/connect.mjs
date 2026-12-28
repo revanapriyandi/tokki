@@ -18,7 +18,7 @@ const until = async (test) => {
   }
   assert.fail('hasil yang ditunggu tidak datang');
 };
-const vault = () => execSync('cmdkey /list', { encoding: 'latin1' }).includes('uji-meteran');
+const vault = () => execSync('cmdkey /list', { encoding: 'latin1' }).includes('uji-tokki');
 
 await step('dialog terbuka sendiri dan belum ada akun yang dicek', async () => {
   assert.equal(await dialog(), 'Akun yang ditemukan');
@@ -58,7 +58,7 @@ await step('kunci API disimpan di brankas sistem dan ditolak penyedia bila salah
   await click(byText('main button', 'Hubungkan akun'));
   await click(`document.querySelector('[role=dialog] [role=combobox]')`);
   await click(byText('[role=option]', 'DeepSeek'));
-  await type('name', 'uji-meteran');
+  await type('name', 'uji-tokki');
   await type('key', 'kunci-palsu-untuk-uji');
   await click(byText('[role=dialog] button', 'Simpan dan cek'));
   await sleep(6000);
@@ -71,7 +71,7 @@ await step('kunci API disimpan di brankas sistem dan ditolak penyedia bila salah
 });
 
 await step('memutus akun menghapus kuncinya', async () => {
-  await click(`document.querySelector('[aria-label="Putuskan uji-meteran"]')`);
+  await click(`document.querySelector('[aria-label="Putuskan uji-tokki"]')`);
   await click(byText('[role=alertdialog] button', 'Putuskan'));
   await until(async () => !(await accounts()).some((account) => account.origin === 'key'));
   assert.ok(!vault());

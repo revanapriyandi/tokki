@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Meteran",
+  "productName": "Tokki",
   "version": "0.1.0",
-  "identifier": "com.rnevio.meteran",
+  "identifier": "com.rnevio.tokki",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1427",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Meteran",
+        "title": "Tokki",
         "width": 1240,
         "height": 860,
         "minWidth": 420,

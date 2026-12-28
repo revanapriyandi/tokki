@@ -79,7 +79,7 @@ pub fn from_file(tool: &str, file: &Path, managed: bool) -> Option<Connection> {
     })
 }
 
-/// Hanya folder yang dibuat Meteran sendiri yang boleh dihapus.
+/// Hanya folder yang dibuat Tokki sendiri yang boleh dihapus.
 pub fn forget(connection: &Connection) {
     let folder = Path::new(&connection.location).parent();
     if let Some(folder) = folder.filter(|folder| connection.managed && folder.parent() == Some(&root())) {
@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn reads_login_files_without_touching_them() {
-        let folder = std::env::temp_dir().join(format!("meteran-login-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("tokki-login-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         let codex = folder.join("auth.json");
         let tokens = serde_json::json!({
@@ -134,7 +134,7 @@ mod tests {
         assert_eq!(from_file(CLAUDE, &claude, false).unwrap().id, "claude:u");
         assert!(from_file(CODEX, &claude, false).is_none());
 
-        // Folder di luar folder akun Meteran tidak pernah dihapus.
+        // Folder di luar folder akun Tokki tidak pernah dihapus.
         forget(&Connection { managed: true, ..connection });
         assert!(codex.exists());
         fs::remove_dir_all(folder).unwrap();

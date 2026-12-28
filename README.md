@@ -1,14 +1,14 @@
-# Meteran
+# Tokki
 
 [Bahasa Indonesia](README.id.md)
 
 A desktop meter for your AI accounts: token usage, API-equivalent cost, remaining limits, and connection
 status, read from the logs already on your computer. Built with Tauri 2 (Rust), React, and SQLite.
-*Meteran* is Indonesian for the meter on your wall.
+The name joins *tok* from token with *tokki*, Korean for rabbit.
 
-[Download for Windows, macOS, or Linux](https://github.com/revanapriyandi/meteran/releases/latest)
+[Download for Windows, macOS, or Linux](https://github.com/revanapriyandi/tokki/releases/latest)
 
-![Meteran showing tokens per day, with sample data](site/app.png)
+![Tokki showing tokens per day, with sample data](site/app.png)
 
 ## What it reads
 
@@ -21,15 +21,15 @@ status, read from the logs already on your computer. Built with Tauri 2 (Rust), 
 | Claude, Codex, and Codex Switcher logins | their own login files | accounts and limit checks |
 | Antigravity Tools | `~/.antigravity_tools/accounts` | accounts and stored limits |
 
-Every source is opened read-only. Meteran keeps its own data in `%APPDATA%\Meteran`,
-`~/Library/Application Support/Meteran`, or `~/.config/Meteran`. The database holds numbers, model names,
+Every source is opened read-only. Tokki keeps its own data in `%APPDATA%\Tokki`,
+`~/Library/Application Support/Tokki`, or `~/.config/Tokki`. The database holds numbers, model names,
 project folders, session IDs, and account identities. It never holds conversations or login tokens.
 
 ## Connecting accounts
 
 Accounts found automatically are only checked after you approve them. You can add others with:
 
-- **The official login.** Meteran runs `codex login` or `claude auth login` in a separate folder, so your main
+- **The official login.** Tokki runs `codex login` or `claude auth login` in a separate folder, so your main
   account stays signed in.
 - **A login file.** Pick an `auth.json` or `.credentials.json` from another folder.
 - **An API key** for OpenAI, Anthropic, Gemini, OpenRouter, or DeepSeek, stored in Windows Credential Manager,
@@ -43,14 +43,14 @@ Accounts found automatically are only checked after you approve them. You can ad
 - Accounts that do not change are checked less often, up to eight times the interval.
 - If a fresh limit is already in the local logs, no request is made.
 - `429` follows `Retry-After`. `401` or `403` stops checks until a new login appears.
-- Meteran identifies itself as `Meteran/<version>`. It does not renew logins or switch accounts for you.
+- Tokki identifies itself as `Tokki/<version>`. It does not renew logins or switch accounts for you.
 
 ## Known limits
 
 - Cost is the value at API prices, not your subscription bill.
 - Logs do not record which account was used, so usage is split by tool, not by account.
-- On macOS, Claude Code keeps its login in Keychain, which Meteran does not read yet. Usage still works.
-- A Claude Code login made through Meteran lasts a few hours before you need to sign in again.
+- On macOS, Claude Code keeps its login in Keychain, which Tokki does not read yet. Usage still works.
+- A Claude Code login made through Tokki lasts a few hours before you need to sign in again.
 - Metered connection detection only works on Windows.
 - Installers are not signed yet, so Windows and macOS show a warning the first time.
 - Prices in `src-tauri/src/usage/prices.json` come from the LiteLLM list as of 28 December 2026.

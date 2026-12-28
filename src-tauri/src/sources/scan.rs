@@ -197,11 +197,11 @@ mod tests {
     use crate::db;
 
     /// Memindai log asli di laptop ini ke database sementara:
-    /// `METERAN_SCAN_DB=<berkas> cargo test --release real_logs -- --ignored --nocapture`
+    /// `TOKKI_SCAN_DB=<berkas> cargo test --release real_logs -- --ignored --nocapture`
     #[test]
     #[ignore = "membaca log asli berukuran gigabita"]
     fn real_logs() {
-        let path = PathBuf::from(std::env::var("METERAN_SCAN_DB").unwrap());
+        let path = PathBuf::from(std::env::var("TOKKI_SCAN_DB").unwrap());
         db::migrate(&path).unwrap();
         let mut conn = db::open(&path).unwrap();
         for round in ["pertama", "kedua"] {

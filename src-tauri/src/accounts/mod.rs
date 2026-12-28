@@ -27,13 +27,13 @@ pub struct Credential {
     pub workspace: Option<String>,
 }
 
-/// Dari mana Meteran mengenal sebuah akun.
+/// Dari mana Tokki mengenal sebuah akun.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Origin {
     /// Ditemukan sendiri, perlu dikonfirmasi pengguna.
     Detected,
-    /// Masuk lewat Meteran memakai CLI resmi.
+    /// Masuk lewat Tokki memakai CLI resmi.
     Login,
     File,
     Key,

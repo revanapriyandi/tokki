@@ -12,7 +12,7 @@ const system = /Android|iPhone|iPad/.test(agent)
 const items = [...document.querySelectorAll('[data-system]')];
 items.find((item) => item.dataset.system === system)?.classList.add('current');
 
-fetch('https://api.github.com/repos/revanapriyandi/meteran/releases/latest')
+fetch('https://api.github.com/repos/revanapriyandi/tokki/releases/latest')
   .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
   .then((release) => {
     for (const item of items) {

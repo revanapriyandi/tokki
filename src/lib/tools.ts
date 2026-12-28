@@ -11,7 +11,7 @@ const NAMES: Record<string, string> = {
   'deepseek-api': 'DeepSeek',
 };
 
-/** Alat yang loginnya bisa dihubungkan lewat Meteran. */
+/** Alat yang loginnya bisa dihubungkan lewat Tokki. */
 export const LOGIN_TOOLS = ['codex', 'claude'];
 export const KEY_PROVIDERS = [
   'openai-api',

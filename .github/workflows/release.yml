@@ -32,7 +32,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: Meteran ${{ github.ref_name }}
+          releaseName: Tokki ${{ github.ref_name }}
           releaseDraft: true
           args: ${{ matrix.args }}
 
