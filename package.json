@@ -1,11 +1,12 @@
 {
   "name": "tokki",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "tauri": "tauri",
     "app": "tauri dev",
     "bundle": "tauri build",
     "lint": "eslint src",
@@ -29,7 +30,8 @@
     "radix-ui": "^1.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -38,6 +40,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.4.0",
     "axe-core": "^4.14.1",
     "eslint": "^9.39.5",

@@ -41,8 +41,9 @@ fn step(app: &AppHandle, path: &Path) -> Result<(), Box<dyn std::error::Error>> 
             report(app, Progress { scanning: true, done_bytes, total_bytes, finished_at: None });
         }
     })?;
+    let settings = settings::load(&conn)?;
+    notify::resets(app, &conn, &settings)?;
     if changed {
-        let settings = settings::load(&conn)?;
         app.emit(USAGE_CHANGED, ())?;
         app.emit(ACCOUNTS_CHANGED, ())?;
         notify::limits(app, &conn, &settings)?;

@@ -12,7 +12,7 @@ import { ScanStatus } from './ScanStatus';
 export const VIEWS = ['tokens', 'cost', 'limits', 'connections'] as const;
 export type View = (typeof VIEWS)[number];
 
-export const RANGES = ['1', '7', '30', '90'] as const;
+export const RANGES = ['1', '7', '30', '90', '365'] as const;
 const ALL = '*';
 
 type Props = {

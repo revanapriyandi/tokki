@@ -1,0 +1,203 @@
+import { useId, useRef, useState, type ChangeEvent, type PointerEvent } from 'react';
+import { useEmail } from '@/components/AccountName';
+import { Button } from '@/components/ui/Button';
+import { useLive } from '@/hooks/useLive';
+import { useSettings } from '@/hooks/useSettings';
+import { useText, type Key } from '@/i18n';
+import { api } from '@/lib/api';
+import { toolName } from '@/lib/tools';
+import type { Settings } from '@/lib/types';
+import { cutout } from '@/mascot/cutout';
+import { useStage } from '@/mascot/useStage';
+import { PickerField, Section, ToggleField } from './fields';
+
+const ALL = '*';
+const KNOWN_ERRORS = ['imageEmpty', 'imageTooLarge'];
+
+export function MascotSection() {
+  const { t } = useText();
+  const { settings, update } = useSettings();
+  const [version, setVersion] = useState(0);
+  const options = <T extends string>(prefix: string, values: readonly T[]) =>
+    values.map((value) => ({ value, label: t(`${prefix}.${value}` as Key) }));
+
+  const email = useEmail();
+  const { data: accounts } = useLive(api.accounts, 'accounts-changed');
+  // Nilai pilihan tidak boleh kosong, jadi semua akun ditulis sebagai bintang.
+  const accountOptions = [
+    { value: ALL, label: t('mascot.allActive') },
+    ...(accounts ?? [])
+      .filter((account) => account.allowed)
+      .map((account) => ({
+        value: account.id,
+        label: `${toolName(account.tool)}, ${email(account.email)}`,
+      })),
+  ];
+
+  return (
+    <Section title={t('mascot.section')} hint={t('mascot.sectionHint')}>
+      <div className="grid gap-5 sm:grid-cols-[190px_1fr]">
+        <Preview settings={settings} version={version} />
+        <div className="grid content-start gap-4">
+          <PickerField
+            label={t('mascot.when')}
+            value={settings.mascot}
+            options={options('mascotWhen', ['minimized', 'hidden', 'off'] as const)}
+            onChange={(mascot) => update({ mascot })}
+          />
+          <PickerField
+            label={t('mascot.kind')}
+            value={settings.mascotKind}
+            options={options('mascotKind', [
+              'boss',
+              'cool',
+              'cute',
+              'meme',
+              'rabbit',
+              'image',
+            ] as const)}
+            onChange={(mascotKind) => update({ mascotKind })}
+          />
+          {!['image', 'meme'].includes(settings.mascotKind) && (
+            <PickerField
+              label={t('mascot.coat')}
+              value={settings.mascotCoat}
+              options={options('mascotCoat', ['black', 'white', 'gray', 'orange'] as const)}
+              onChange={(mascotCoat) => update({ mascotCoat })}
+            />
+          )}
+          <PickerField
+            label={t('mascot.size')}
+            value={settings.mascotSize}
+            options={options('mascotSize', ['small', 'medium', 'large'] as const)}
+            onChange={(mascotSize) => update({ mascotSize })}
+          />
+          <PickerField
+            label={t('mascot.follows')}
+            value={
+              accountOptions.some(({ value }) => value === settings.mascotAccount)
+                ? settings.mascotAccount
+                : ALL
+            }
+            options={accountOptions}
+            onChange={(value) => update({ mascotAccount: value === ALL ? '' : value })}
+          />
+        </div>
+      </div>
+      <ToggleField
+        label={t('mascot.walk')}
+        hint={t('mascot.walkHint')}
+        checked={settings.mascotWalk}
+        onChange={(mascotWalk) => update({ mascotWalk })}
+      />
+      <ImageMaker
+        onDone={() => {
+          setVersion((before) => before + 1);
+          update({ mascotKind: 'image' });
+        }}
+      />
+    </Section>
+  );
+}
+
+/** Pratinjau yang bisa diputar dengan menggeser. */
+function Preview({ settings, version }: { settings: Settings; version: number }) {
+  const { t } = useText();
+  const { canvas, stage } = useStage({ ...settings, imageVersion: version });
+  const from = useRef<number | null>(null);
+
+  const onPointerMove = (event: PointerEvent) => {
+    if (from.current === null) return;
+    stage?.rotate((event.clientX - from.current) / 60);
+    from.current = event.clientX;
+  };
+
+  return (
+    <button
+      type="button"
+      aria-label={t('mascot.preview')}
+      title={t('mascot.preview')}
+      className="h-[218px] cursor-grab touch-none rounded-xl bg-sunken active:cursor-grabbing"
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        from.current = event.clientX;
+      }}
+      onPointerMove={onPointerMove}
+      onPointerUp={() => (from.current = null)}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft') stage?.rotate(-0.3);
+        if (event.key === 'ArrowRight') stage?.rotate(0.3);
+      }}
+      onDoubleClick={() => stage?.poke()}
+    >
+      <canvas ref={canvas} aria-hidden className="pointer-events-none size-full" />
+    </button>
+  );
+}
+
+function ImageMaker({ onDone }: { onDone: () => void }) {
+  const { t } = useText();
+  const id = useId();
+  const picker = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [clean, setClean] = useState(true);
+  const [error, setError] = useState('');
+
+  const make = async (image: File, removeBackground: boolean) => {
+    try {
+      await api.saveMascotImage(await cutout(image, removeBackground));
+      setError('');
+      onDone();
+    } catch (reason) {
+      const code = reason instanceof Error ? reason.message : String(reason);
+      setError(
+        t(
+          KNOWN_ERRORS.includes(code) ? (`mascotError.${code}` as Key) : 'mascotError.imageInvalid',
+        ),
+      );
+    }
+  };
+  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
+    const picked = event.target.files?.[0];
+    event.target.value = '';
+    if (!picked) return;
+    setFile(picked);
+    void make(picked, clean);
+  };
+
+  return (
+    <div className="grid gap-3 rounded-xl bg-sunken p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-medium">{t('mascot.make')}</p>
+          <p className="text-xs text-pretty text-muted">{t('mascot.makeHint')}</p>
+        </div>
+        <input
+          ref={picker}
+          id={id}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          aria-label={t('mascot.pick')}
+          tabIndex={-1}
+          className="sr-only"
+          onChange={onPick}
+        />
+        <Button onClick={() => picker.current?.click()}>{t('mascot.pick')}</Button>
+      </div>
+      <ToggleField
+        label={t('mascot.clean')}
+        hint={t('mascot.cleanHint')}
+        checked={clean}
+        onChange={(next) => {
+          setClean(next);
+          if (file) void make(file, next);
+        }}
+      />
+      {error && (
+        <p role="alert" className="text-bad">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

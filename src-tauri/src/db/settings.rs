@@ -26,6 +26,16 @@ pub struct Settings {
     pub monthly_budget: Option<f64>,
     pub close_to_tray: bool,
     pub check_updates: bool,
+    /// Kapan maskot muncul: `off`, `minimized`, atau `hidden` (juga saat ditutup ke tray).
+    pub mascot: String,
+    /// `boss`, `cool`, `cute`, `rabbit`, atau `image`.
+    pub mascot_kind: String,
+    pub mascot_coat: String,
+    pub mascot_size: String,
+    /// Sesekali berjalan sendiri di layar.
+    pub mascot_walk: bool,
+    /// Akun yang diikuti. Kosong berarti semua akun yang sedang dipakai.
+    pub mascot_account: String,
     pub prices: BTreeMap<String, Price>,
 }
 
@@ -45,6 +55,12 @@ impl Default for Settings {
             monthly_budget: None,
             close_to_tray: true,
             check_updates: true,
+            mascot: "minimized".into(),
+            mascot_kind: "boss".into(),
+            mascot_coat: "black".into(),
+            mascot_size: "medium".into(),
+            mascot_walk: true,
+            mascot_account: String::new(),
             prices: BTreeMap::new(),
         }
     }

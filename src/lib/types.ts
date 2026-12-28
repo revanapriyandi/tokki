@@ -128,6 +128,13 @@ export type Settings = {
   monthlyBudget: number | null;
   closeToTray: boolean;
   checkUpdates: boolean;
+  mascot: 'off' | 'minimized' | 'hidden';
+  mascotKind: 'boss' | 'cool' | 'cute' | 'meme' | 'rabbit' | 'image';
+  mascotCoat: 'black' | 'white' | 'gray' | 'orange';
+  mascotSize: 'small' | 'medium' | 'large';
+  mascotWalk: boolean;
+  /** Kosong berarti semua akun yang sedang dipakai. */
+  mascotAccount: string;
   prices: Record<string, Price>;
 };
 

@@ -34,6 +34,13 @@ pub struct AccountView {
     pub history: History,
 }
 
+impl AccountView {
+    /// Pembeda antarakun di pemberitahuan. Kosong bila pengguna menyamarkan email.
+    pub fn email_hint(&self, hidden: bool) -> String {
+        if hidden { String::new() } else { self.email.clone() }
+    }
+}
+
 pub struct Known {
     pub account: Account,
     pub check: Check,

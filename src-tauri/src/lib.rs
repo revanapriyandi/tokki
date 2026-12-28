@@ -3,6 +3,7 @@
 mod accounts;
 mod commands;
 mod db;
+mod mascot;
 mod network;
 mod notify;
 mod paths;
@@ -19,7 +20,7 @@ use std::sync::{Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use tauri::{App, Manager, RunEvent};
+use tauri::{App, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
 use state::AppState;
@@ -43,6 +44,17 @@ pub fn run() {
             commands::available_update,
             commands::open_release,
             commands::export_csv,
+            mascot::mascot_ready,
+            mascot::mascot_open,
+            mascot::mascot_drag,
+            mascot::mascot_moved,
+            mascot::mascot_walk,
+            mascot::mascot_stop,
+            mascot::mascot_dismiss,
+            mascot::mascot_look,
+            mascot::mascot_image,
+            mascot::save_mascot_image,
+            mascot::show_main,
             commands::list_accounts,
             commands::list_connections,
             commands::check_account,
@@ -59,16 +71,20 @@ pub fn run() {
             commands::get_autostart,
             commands::set_autostart,
         ])
+        .manage(mascot::Mascot::default())
         .setup(setup)
         .build(tauri::generate_context!())
         .expect("Tokki gagal dijalankan")
-        .run(|app, event| {
+        .run(|app, event| match event {
             // `code` kosong berarti jendela terakhir ditutup, bukan perintah Keluar dari tray.
-            if let RunEvent::ExitRequested { api, code: None, .. } = event
-                && closes_to_tray(app)
-            {
-                api.prevent_exit();
-            }
+            RunEvent::ExitRequested { api, code: None, .. } if closes_to_tray(app) => api.prevent_exit(),
+            // Memperkecil dan mengembalikan jendela sama-sama dilaporkan sebagai perubahan ukuran.
+            RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::Resized(_) | WindowEvent::Focused(_) | WindowEvent::Destroyed,
+                ..
+            } if label == tray::MAIN => mascot::sync(app),
+            _ => {}
         });
 }
 
@@ -93,6 +109,9 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let hidden = std::env::args().any(|argument| argument == HIDDEN_FLAG);
     if !hidden || std::env::var_os(TEST_WINDOW).is_some() {
         tray::open(app.handle(), !hidden);
+    }
+    if hidden {
+        mascot::sync(app.handle());
     }
     Ok(())
 }

@@ -1,0 +1,42 @@
+import type { Group } from 'three';
+
+export type Mood = 'calm' | 'warn' | 'critical' | 'sleep';
+
+export type Emotion =
+  | 'calm'
+  | 'happy'
+  | 'love'
+  | 'curious'
+  | 'surprised'
+  | 'worried'
+  | 'panic'
+  | 'angry'
+  | 'sad'
+  | 'dizzy'
+  | 'bored'
+  | 'sleep';
+
+/** Keadaan satu bingkai animasi. */
+export type Frame = {
+  /** Detik sejak adegan dibuat. */
+  time: number;
+  /** Arah pandang, -1 sampai 1. */
+  look: { x: number; y: number };
+  /** Keadaan limit, menentukan warna. */
+  mood: Mood;
+  /** Perasaan saat ini, menentukan wajah dan gerak. */
+  emotion: Emotion;
+  /** -1 berjalan ke kiri, 1 ke kanan, 0 diam. */
+  walk: number;
+  /** Pemakaian tertinggi dua akun aktif, 0 sampai 1. */
+  levels: [number, number];
+  /** 1 tepat setelah diklik, lalu turun ke 0. */
+  poke: number;
+};
+
+export type Character = {
+  group: Group;
+  /** Pengecilan agar seluruh tubuhnya masuk bingkai. */
+  fit: number;
+  update: (frame: Frame) => void;
+};

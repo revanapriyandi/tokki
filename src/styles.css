@@ -89,6 +89,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  body[data-mascot] {
+    background: transparent;
+    overflow: hidden;
+  }
+
   button:not(:disabled),
   [role='menuitemradio'],
   [role='option'] {

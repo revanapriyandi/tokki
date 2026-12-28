@@ -13,12 +13,12 @@ use crate::db::connections::{self, Connection};
 use crate::db::{self, accounts, settings};
 use crate::paths::now_ms;
 use crate::sources::Progress;
-use crate::state::{ACCOUNTS_CHANGED, AppState, USAGE_CHANGED};
+use crate::state::{ACCOUNTS_CHANGED, AppState, SETTINGS_CHANGED, USAGE_CHANGED};
 use crate::tools::{self, ServerView, ToolView};
 use crate::usage::export;
 use crate::usage::range::{self, Filter};
 use crate::usage::summary::{self, Summary};
-use crate::{network, tray, update};
+use crate::{mascot, network, tray, update};
 
 type Answer<T> = Result<T, String>;
 
@@ -215,6 +215,8 @@ pub fn save_settings(
     if before.prices != settings.prices {
         app.emit(USAGE_CHANGED, ()).map_err(text)?;
     }
+    app.emit(SETTINGS_CHANGED, ()).map_err(text)?;
+    mascot::sync(&app);
     Ok(settings)
 }
 

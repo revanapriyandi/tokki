@@ -5,6 +5,7 @@ import { useSettings } from '@/hooks/useSettings';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
 import { NumberField, PickerField, Section, ToggleField } from './fields';
+import { MascotSection } from './MascotSection';
 import { PriceSection } from './PriceSection';
 
 const INTERVALS = [30, 60, 120, 240, 480];
@@ -22,6 +23,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
       note={error ? t('settings.saveFailed', { error }) : t('settings.saved')}
     >
       <DisplaySection />
+      <MascotSection />
       <CheckSection />
       <NotifySection />
       <PriceSection />

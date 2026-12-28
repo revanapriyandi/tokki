@@ -13,7 +13,8 @@ use crate::notify::{is_current, tool_name};
 use crate::paths::now_ms;
 use crate::state::AppState;
 
-const ID: &str = "main";
+const ID: &str = "tray";
+pub const MAIN: &str = "main";
 
 pub fn create(app: &AppHandle, language: &str) -> tauri::Result<()> {
     let menu = menu(app, language)?;
@@ -79,7 +80,7 @@ pub fn open(app: &AppHandle, visible: bool) {
     let app = app.clone();
     // Membuat jendela dari dalam penangan peristiwa bisa mengunci Windows, jadi dikerjakan di thread lain.
     std::thread::spawn(move || {
-        if let Some(window) = app.get_webview_window(ID) {
+        if let Some(window) = app.get_webview_window(MAIN) {
             if visible {
                 window.show().ok();
                 window.unminimize().ok();

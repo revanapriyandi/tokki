@@ -11,6 +11,9 @@ use crate::db::settings::Settings;
 use crate::paths::now_ms;
 use crate::usage::{range, summary};
 
+const HOUR_MS: i64 = 3_600_000;
+const RESET_NEWS_MS: i64 = 6 * HOUR_MS;
+
 pub fn limits(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result<()> {
     if !settings.notify {
         return Ok(());
@@ -24,11 +27,37 @@ pub fn limits(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result
                 _ => continue,
             };
             // Waktu reset bisa bergeser beberapa detik antarjawaban, jadi dibulatkan ke jam.
-            let period = limit.resets_at.unwrap_or(0) / 3_600_000;
+            let period = limit.resets_at.unwrap_or(0) / HOUR_MS;
             let key = format!("{}|{}|{period}|{level}", account.id, limit.window);
             if first_notice(conn, &key)? {
                 let name = tool_name(account.tool);
                 send(app, &limit_title(settings, name, limit), &limit_body(settings, limit));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Kabar bahwa jatah yang tadinya menipis sudah penuh lagi. Reset yang sudah lama lewat tidak dikabarkan.
+pub fn resets(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result<()> {
+    if !settings.notify {
+        return Ok(());
+    }
+    let now = now_ms();
+    for account in view::list(conn)?.iter().filter(|account| account.allowed == Some(true)) {
+        for limit in account.limits.iter().filter(|limit| limit.origin != "cache") {
+            let Some(time) = limit.resets_at.filter(|time| (now - RESET_NEWS_MS..=now).contains(time)) else {
+                continue;
+            };
+            let key = format!("{}|{}|{}|reset", account.id, limit.window, time / HOUR_MS);
+            if limit.used >= settings.warn_percent && first_notice(conn, &key)? {
+                let (name, window) = (tool_name(account.tool), window_name(settings, limit));
+                let title = if settings.language == "en" {
+                    format!("{name}: the {window} has reset")
+                } else {
+                    format!("{name}: {window} kembali penuh")
+                };
+                send(app, &title, &account.email_hint(settings.hide_emails));
             }
         }
     }
@@ -64,18 +93,20 @@ pub fn tool_name(tool: &str) -> &str {
     }
 }
 
-fn limit_title(settings: &Settings, name: &str, limit: &Limit) -> String {
-    let used = limit.used.round();
-    let english = settings.language == "en";
-    let window = match (limit.window.as_str(), english) {
+fn window_name(settings: &Settings, limit: &Limit) -> &'static str {
+    match (limit.window.as_str(), settings.language == "en") {
         ("five_hour", false) => "jatah 5 jam",
         ("five_hour", true) => "5-hour limit",
         ("seven_day", false) => "jatah mingguan",
         ("seven_day", true) => "weekly limit",
         (_, false) => "jatah",
         (_, true) => "limit",
-    };
-    if english {
+    }
+}
+
+fn limit_title(settings: &Settings, name: &str, limit: &Limit) -> String {
+    let (used, window) = (limit.used.round(), window_name(settings, limit));
+    if settings.language == "en" {
         format!("{name}: {used}% of the {window} used")
     } else {
         format!("{name}: {window} terpakai {used}%")

@@ -1,3 +1,4 @@
+import { listen } from '@tauri-apps/api/event';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { Settings } from '@/lib/types';
@@ -14,8 +15,9 @@ export function useSettingsStore() {
   const [error, setError] = useState<string | null>(null);
   const current = useRef<Settings | null>(null);
   const queue = useRef(Promise.resolve());
+  const pending = useRef(0);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api.settings().then(
       (loaded) => {
         current.current = loaded;
@@ -25,16 +27,29 @@ export function useSettingsStore() {
     );
   }, []);
 
+  // Pengaturan bisa berubah dari jendela lain, yaitu jendela utama atau maskot.
+  useEffect(() => {
+    load();
+    const subscription = listen('settings-changed', () => {
+      if (pending.current === 0) load();
+    });
+    return () => void subscription.then((stop) => stop());
+  }, [load]);
+
   const update = useCallback((change: Partial<Settings>) => {
     if (!current.current) return;
     const next = { ...current.current, ...change };
     current.current = next;
     setSettings(next);
+    pending.current++;
     queue.current = queue.current.then(() =>
-      api.saveSettings(next).then(
-        () => setError(null),
-        (reason: unknown) => setError(String(reason)),
-      ),
+      api
+        .saveSettings(next)
+        .then(
+          () => setError(null),
+          (reason: unknown) => setError(String(reason)),
+        )
+        .finally(() => pending.current--),
     );
   }, []);
 

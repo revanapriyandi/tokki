@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createFormatter, folderName, isoDay, maskEmail } from './format';
+import { insights } from './insights';
 import { isCurrent, runsOutAt } from './limits';
 import { ticks } from './scale';
-import type { Limit } from './types';
+import type { Limit, Summary, Totals } from './types';
 
 const HOUR = 3_600_000;
 const limit = (used: number, resetsAt: number | null): Limit => ({
@@ -57,5 +58,31 @@ describe('ticks', () => {
     expect(ticks(4.2e9)).toEqual([0, 2e9, 4e9, 6e9]);
     expect(ticks(0)).toEqual([0, 1]);
     expect(ticks(7).at(-1)).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe('insights', () => {
+  const totals = (tokens: number, cacheRead: number) =>
+    ({ tokens, cacheRead, input: tokens - cacheRead, cacheWrite: 0 }) as Totals;
+  const day = (start: number, tokens: number) => ({
+    start,
+    tools: { claude: totals(tokens, tokens) },
+  });
+  const summary = (tokens: number[]): Summary =>
+    ({
+      hourly: false,
+      sessions: 9,
+      totals: totals(1000, 950),
+      buckets: tokens.map((value, index) => day(index, value)),
+      projects: [{ name: 'a', ...totals(100, 60) }],
+      topSessions: [{ project: 'a', ...totals(50, 50) }],
+    }) as unknown as Summary;
+
+  it('hanya menyebut hal yang benar-benar menonjol', () => {
+    expect(insights(summary([100, 100, 110, 400])).map((item) => item.kind)).toEqual([
+      'spike',
+      'cache',
+    ]);
+    expect(insights(summary([100, 100, 110, 120])).map((item) => item.kind)).toEqual(['cache']);
   });
 });

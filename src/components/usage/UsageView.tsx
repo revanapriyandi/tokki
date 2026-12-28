@@ -9,6 +9,7 @@ import { ActivityGrid } from './ActivityGrid';
 import { Breakdown, type Grouping } from './Breakdown';
 import { BudgetMeter } from './BudgetMeter';
 import { Headline } from './Headline';
+import { Insights } from './Insights';
 import { ToolList } from './ToolList';
 import { TotalsRow } from './TotalsRow';
 import { TypeBar } from './TypeBar';
@@ -65,6 +66,7 @@ export function UsageView({ summary, measure, filter, loading, onFilter, onSetPr
           {t('usage.unpriced', { tokens: f.compact(summary.totals.unpricedTokens) })}
         </Notice>
       )}
+      <Insights summary={summary} filter={filter} onFilter={onFilter} />
       {measure === 'cost' && <BudgetMeter />}
       <TotalsRow summary={summary} measure={measure} />
       {measure === 'tokens' && <TypeBar totals={summary.totals} />}
