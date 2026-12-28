@@ -16,9 +16,9 @@ use crate::sources::Progress;
 use crate::state::{ACCOUNTS_CHANGED, AppState, USAGE_CHANGED};
 use crate::tools::{self, ServerView, ToolView};
 use crate::usage::export;
-use crate::usage::range::Filter;
+use crate::usage::range::{self, Filter};
 use crate::usage::summary::{self, Summary};
-use crate::{network, tray};
+use crate::{network, tray, update};
 
 type Answer<T> = Result<T, String>;
 
@@ -39,6 +39,25 @@ pub fn usage_summary(state: State<AppState>, filter: Filter) -> Answer<Summary> 
     let conn = db::open(&state.database).map_err(text)?;
     let prices = settings::load(&conn).map_err(text)?.prices;
     summary::build(&conn, &filter, &prices).map_err(text)
+}
+
+/// Nilai setara API sejak awal bulan, untuk dibandingkan dengan anggaran.
+#[tauri::command(async)]
+pub fn month_cost(state: State<AppState>) -> Answer<f64> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let prices = settings::load(&conn).map_err(text)?.prices;
+    summary::cost_since(&conn, range::month_start(chrono::Local::now()), &prices).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn available_update(state: State<AppState>) -> Answer<Option<String>> {
+    update::available(&db::open(&state.database).map_err(text)?).map_err(text)
+}
+
+/// Alamatnya tetap, supaya antarmuka tidak bisa membuka tautan lain.
+#[tauri::command]
+pub fn open_release(app: AppHandle) -> Answer<()> {
+    app.opener().open_url(update::PAGE, None::<&str>).map_err(text)
 }
 
 #[tauri::command(async)]

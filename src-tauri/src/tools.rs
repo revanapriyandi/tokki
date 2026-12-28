@@ -147,6 +147,8 @@ fn program(name: &str) -> Option<PathBuf> {
 fn search_folders() -> Vec<PathBuf> {
     let mut folders: Vec<PathBuf> =
         env::var_os("PATH").map(|path| env::split_paths(&path).collect()).unwrap_or_default();
+    // Folder relatif akan menunjuk ke tempat aplikasi dijalankan, yang isinya belum tentu dipercaya.
+    folders.retain(|folder| folder.is_absolute());
     folders.push(home().join(".local/bin"));
     folders.push(home().join("@config/npm"));
     folders

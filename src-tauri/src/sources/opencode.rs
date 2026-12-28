@@ -16,11 +16,11 @@ pub fn path() -> PathBuf {
 const QUERY: &str = "
 SELECT m.id, m.session_id, coalesce(s.directory, ''), m.time_created, m.time_updated,
        coalesce(json_extract(m.data, '$.modelID'), 'unknown'),
-       coalesce(json_extract(m.data, '$.tokens.input'), 0),
-       coalesce(json_extract(m.data, '$.tokens.cache.read'), 0),
-       coalesce(json_extract(m.data, '$.tokens.cache.write'), 0),
-       coalesce(json_extract(m.data, '$.tokens.output'), 0),
-       coalesce(json_extract(m.data, '$.tokens.reasoning'), 0)
+       CAST(coalesce(json_extract(m.data, '$.tokens.input'), 0) AS INTEGER),
+       CAST(coalesce(json_extract(m.data, '$.tokens.cache.read'), 0) AS INTEGER),
+       CAST(coalesce(json_extract(m.data, '$.tokens.cache.write'), 0) AS INTEGER),
+       CAST(coalesce(json_extract(m.data, '$.tokens.output'), 0) AS INTEGER),
+       CAST(coalesce(json_extract(m.data, '$.tokens.reasoning'), 0) AS INTEGER)
 FROM message m LEFT JOIN session s ON s.id = m.session_id
 WHERE m.time_updated >= ?1 AND json_extract(m.data, '$.role') = 'assistant'";
 

@@ -2,12 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use chrono::Local;
+use chrono::{Datelike, Local, TimeZone, Timelike};
 use rusqlite::{Connection, Result, params};
 use serde::Serialize;
 
 use super::pricing::{self, Overrides, Price};
 use super::range::{self, Filter, Range};
+
+/// Sesi teratas yang dikirim ke antarmuka.
+const TOP_SESSIONS: usize = 50;
 
 /// Semua zona waktu sejajar dengan kelipatan 15 menit.
 const SLOT_MS: i64 = 900_000;
@@ -48,6 +51,24 @@ pub struct ToolGroup {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub id: String,
+    pub tool: String,
+    pub project: String,
+    pub started_at: i64,
+    #[serde(flatten)]
+    pub totals: Totals,
+}
+
+/// Token dan biaya untuk satu jam pada satu hari dalam seminggu.
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub struct Hour {
+    pub tokens: i64,
+    pub cost: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Bucket {
     pub start: i64,
     pub tools: BTreeMap<String, Totals>,
@@ -64,6 +85,9 @@ pub struct Summary {
     pub buckets: Vec<Bucket>,
     pub models: Vec<Group>,
     pub projects: Vec<Group>,
+    pub top_sessions: Vec<Session>,
+    /// Tujuh hari mulai Senin, masing-masing 24 jam waktu setempat.
+    pub activity: Vec<[Hour; 24]>,
     /// Semua proyek dalam rentang ini, untuk pilihan filter.
     pub project_options: Vec<String>,
 }
@@ -156,8 +180,16 @@ pub fn build(conn: &Connection, filter: &Filter, overrides: &Overrides) -> Resul
     let mut tools: BTreeMap<String, Totals> = BTreeMap::new();
     let mut models: BTreeMap<(String, String), Totals> = BTreeMap::new();
     let mut projects: BTreeMap<(String, String), Totals> = BTreeMap::new();
+    let mut activity = vec![[Hour::default(); 24]; 7];
     for row in &current {
         let price = pricing::find(&row.model, overrides);
+        if let Some(time) = Local.timestamp_millis_opt(row.ts).earliest() {
+            let mut one = Totals::default();
+            one.add(row, price);
+            let hour = &mut activity[time.weekday().num_days_from_monday() as usize][time.hour() as usize];
+            hour.tokens += one.tokens;
+            hour.cost += one.cost;
+        }
         let bucket = &mut buckets[range.bucket_of(row.ts)];
         bucket.tools.entry(row.tool.clone()).or_default().add(row, price);
         tools.entry(row.tool.clone()).or_default().add(row, price);
@@ -180,6 +212,8 @@ pub fn build(conn: &Connection, filter: &Filter, overrides: &Overrides) -> Resul
         buckets,
         models: groups(models),
         projects: groups(projects),
+        top_sessions: top_sessions(conn, &range, filter, overrides)?,
+        activity,
         project_options: project_options(conn, &range, filter)?,
     })
 }
@@ -189,6 +223,51 @@ fn groups(found: BTreeMap<(String, String), Totals>) -> Vec<Group> {
         found.into_iter().map(|((name, tool), totals)| Group { name, tool, totals }).collect();
     groups.sort_by_key(|group| std::cmp::Reverse(group.totals.tokens));
     groups
+}
+
+fn top_sessions(
+    conn: &Connection,
+    range: &Range,
+    filter: &Filter,
+    overrides: &Overrides,
+) -> Result<Vec<Session>> {
+    let sql = format!(
+        "SELECT session, tool, model, min(project), min(ts), count(*), sum(input), sum(cache_read),
+                sum(write_5m), sum(write_1h), sum(output), sum(thinking)
+         FROM events WHERE {FILTERED} AND session <> '' GROUP BY session, tool, model"
+    );
+    let mut statement = conn.prepare(&sql)?;
+    let mut rows = statement.query(params![range.start, range.end, filter.tool, filter.project])?;
+    let mut found: BTreeMap<(String, String), Session> = BTreeMap::new();
+    while let Some(row) = rows.next()? {
+        let (id, tool, project): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(3)?);
+        let part = Row {
+            ts: row.get(4)?,
+            tool: tool.clone(),
+            model: row.get(2)?,
+            project: project.clone(),
+            requests: row.get(5)?,
+            input: row.get(6)?,
+            cache_read: row.get(7)?,
+            write_5m: row.get(8)?,
+            write_1h: row.get(9)?,
+            output: row.get(10)?,
+            thinking: row.get(11)?,
+        };
+        let session = found.entry((id.clone(), tool.clone())).or_insert(Session {
+            id,
+            tool,
+            project,
+            started_at: part.ts,
+            totals: Totals::default(),
+        });
+        session.started_at = session.started_at.min(part.ts);
+        session.totals.add(&part, pricing::find(&part.model, overrides));
+    }
+    let mut sessions: Vec<Session> = found.into_values().collect();
+    sessions.sort_by_key(|session| std::cmp::Reverse(session.totals.tokens));
+    sessions.truncate(TOP_SESSIONS);
+    Ok(sessions)
 }
 
 fn sessions(conn: &Connection, range: &Range, filter: &Filter) -> Result<BTreeMap<String, i64>> {
@@ -246,5 +325,8 @@ mod tests {
         let listed: i64 = summary.models.iter().map(|group| group.totals.tokens).sum();
         assert_eq!((charted, listed), (10_000_000, 10_000_000));
         assert_eq!(summary.sessions, 2);
+        let active: i64 = summary.activity.iter().flatten().map(|hour| hour.tokens).sum();
+        let by_session: i64 = summary.top_sessions.iter().map(|session| session.totals.tokens).sum();
+        assert_eq!((active, by_session), (10_000_000, 10_000_000));
     }
 }

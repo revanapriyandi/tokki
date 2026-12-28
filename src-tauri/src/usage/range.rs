@@ -1,6 +1,6 @@
 //! Rentang waktu dan pembagian grafik menurut jam atau tanggal setempat.
 
-use chrono::{DateTime, Days, Local, NaiveDate, NaiveTime, TimeDelta, TimeZone, Timelike};
+use chrono::{DateTime, Datelike, Days, Local, NaiveDate, NaiveTime, TimeDelta, TimeZone, Timelike};
 use serde::Deserialize;
 
 pub const HOUR_MS: i64 = 3_600_000;
@@ -71,6 +71,11 @@ impl Range {
     pub fn bucket_of(&self, ts: i64) -> usize {
         self.buckets.partition_point(|start| *start <= ts).saturating_sub(1)
     }
+}
+
+/// Awal bulan berjalan menurut waktu setempat.
+pub fn month_start(now: DateTime<Local>) -> i64 {
+    midnight(now.date_naive().with_day(1).unwrap_or_default())
 }
 
 /// Zona dengan pergantian jam bisa melewati tengah malam, jadi jam valid pertama yang dipakai.

@@ -13,7 +13,7 @@ use super::view::{self, Known};
 use crate::db::{self, accounts, settings};
 use crate::paths::now_ms;
 use crate::state::ACCOUNTS_CHANGED;
-use crate::{network, notify, tray};
+use crate::{network, notify, tray, update};
 
 const TICK: Duration = Duration::from_secs(10);
 /// Jeda paling singkat antarpermintaan, juga untuk klik manual.
@@ -48,8 +48,16 @@ fn step(
     last_request: &mut i64,
 ) -> Result<()> {
     let settings = settings::load(conn)?;
+    if request.is_none() {
+        update::check_if_due(app, conn, agent, &settings)?;
+        let waiting = now_ms() - *last_request < settings.gap_seconds * 1000;
+        if !settings.auto_check || waiting || (settings.pause_on_metered && network::is_metered()) {
+            return Ok(());
+        }
+    }
     let mut known = view::known(conn)?;
     let now = now_ms();
+    let manual = request.is_some();
     let index = match request {
         Some(Request::All) => {
             for entry in &known {
@@ -71,20 +79,16 @@ fn step(
                 entry.account.id == id && policy::can_send(&entry.facts(), &entry.check, now)
             })
         }
-        None => {
-            let waiting = now - *last_request < settings.gap_seconds * 1000;
-            let metered = settings.pause_on_metered && network::is_metered();
-            if !settings.auto_check || waiting || metered {
-                return Ok(());
-            }
-            known
-                .iter()
-                .enumerate()
-                .filter(|(_, entry)| policy::is_due(&entry.facts(), &entry.check, &settings, now))
-                .min_by_key(|(_, entry)| (!entry.account.active, entry.check.next_at))
-                .map(|(index, _)| index)
-        }
+        None => known
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| policy::is_due(&entry.facts(), &entry.check, &settings, now))
+            .min_by_key(|(_, entry)| (!entry.account.active, entry.check.next_at))
+            .map(|(index, _)| index),
     };
+    if index.is_none() && !manual {
+        return Ok(());
+    }
     if let Some(index) = index {
         check(conn, agent, &known.swap_remove(index), &settings)?;
         *last_request = now_ms();

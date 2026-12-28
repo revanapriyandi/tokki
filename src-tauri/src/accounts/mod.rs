@@ -91,14 +91,42 @@ fn connected(connection: &Connection) -> Option<Account> {
     let origin = if connection.managed { Origin::Login } else { Origin::File };
     let account = if connection.tool == CODEX { codex::from_file(file) } else { claude::from_file(file) };
     match account {
-        Some(account) => Some(Account { id: connection.id.clone(), origin, ..account }),
-        // Berkasnya hilang atau rusak: akun tetap terlihat supaya bisa diperbaiki.
-        None => Some(Account {
+        Some(account) if account.id == connection.id => Some(Account { origin, ..account }),
+        // Berkasnya hilang, rusak, atau kini milik akun lain. Limit akun lain tidak boleh tercatat di sini,
+        // jadi akun ini tampil tanpa login supaya bisa diperbaiki.
+        _ => Some(Account {
             id: connection.id.clone(),
             tool: if connection.tool == CODEX { CODEX } else { crate::sources::CLAUDE },
             email: connection.name.clone(),
             origin,
             ..claude::signed_out()
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_login_file_that_changes_owner_loses_its_credential() {
+        let folder = std::env::temp_dir().join(format!("tokki-owner-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(".credentials.json");
+        std::fs::write(&file, r#"{"claudeAiOauth":{"accessToken":"t"}}"#).unwrap();
+        let owner = |id: &str| {
+            let profile =
+                format!(r#"{{"oauthAccount":{{"emailAddress":"{id}@contoh.id","accountUuid":"{id}"}}}}"#);
+            std::fs::write(folder.join(".claude.json"), profile).unwrap();
+        };
+        owner("lama");
+        let connection = login::from_file("claude", &file, false).unwrap();
+        assert!(connected(&connection).unwrap().credential.is_some());
+
+        owner("baru");
+        let account = connected(&connection).unwrap();
+        assert_eq!((account.id.as_str(), account.email.as_str()), ("claude:lama", "lama@contoh.id"));
+        assert!(account.credential.is_none());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

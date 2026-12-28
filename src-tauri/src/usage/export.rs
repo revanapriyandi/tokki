@@ -62,14 +62,24 @@ fn csv(
     Ok(text)
 }
 
+/// Excel menjalankan sel yang diawali tanda ini sebagai rumus, padahal nama folder bisa berasal dari repo orang lain.
+const FORMULA_STARTS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
+
 fn quote(value: &str) -> String {
-    format!("\"{}\"", value.replace('"', "\"\""))
+    let guard = if value.starts_with(FORMULA_STARTS) { "'" } else { "" };
+    format!("\"{guard}{}\"", value.replace('"', "\"\""))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::db::{self, events::UsageEvent};
+
+    #[test]
+    fn folder_names_never_become_formulas() {
+        assert_eq!(quote("=1+1"), "\"'=1+1\"");
+        assert_eq!(quote("toko"), "\"toko\"");
+    }
 
     #[test]
     fn one_line_per_day_and_empty_cost_without_a_price() {

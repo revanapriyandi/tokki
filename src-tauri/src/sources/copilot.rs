@@ -15,8 +15,8 @@ pub fn path() -> PathBuf {
 
 const QUERY: &str = "
 SELECT u.id, u.session_id, coalesce(s.cwd, ''), u.created_at, coalesce(u.model, 'unknown'),
-       coalesce(u.input_tokens, 0), coalesce(u.cache_read_tokens, 0), coalesce(u.cache_write_tokens, 0),
-       coalesce(u.output_tokens, 0), coalesce(u.reasoning_tokens, 0)
+       CAST(coalesce(u.input_tokens, 0) AS INTEGER), CAST(coalesce(u.cache_read_tokens, 0) AS INTEGER), CAST(coalesce(u.cache_write_tokens, 0) AS INTEGER),
+       CAST(coalesce(u.output_tokens, 0) AS INTEGER), CAST(coalesce(u.reasoning_tokens, 0) AS INTEGER)
 FROM assistant_usage_events u LEFT JOIN sessions s ON s.id = u.session_id
 WHERE u.id > ?1";
 

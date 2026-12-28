@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::policy::{Facts, REJECTED};
 use super::{Account, Origin, all};
-use crate::db::accounts::{self, Check, Limit};
+use crate::db::accounts::{self, Check, History, Limit};
 use crate::db::connections;
 use crate::paths::now_ms;
 
@@ -30,25 +30,33 @@ pub struct AccountView {
     pub next_at: Option<i64>,
     pub expires_at: Option<i64>,
     pub limits: Vec<Limit>,
+    /// Titik `(waktu, persen)` untuk setiap jendela limit.
+    pub history: History,
 }
 
 pub struct Known {
     pub account: Account,
     pub check: Check,
     pub limits: Vec<Limit>,
+    pub history: History,
     pub allowed: Option<bool>,
 }
+
+/// Jendela limit terpanjang yang dikenal adalah 30 hari.
+const HISTORY_MS: i64 = 31 * 24 * 60 * 60 * 1000;
 
 /// Menggabungkan akun yang ditemukan dengan hasil cek yang tersimpan.
 pub fn known(conn: &Connection) -> Result<Vec<Known>> {
     let mut checks: HashMap<String, Check> = accounts::checks(conn)?;
     let mut limits = accounts::limits(conn)?;
+    let mut history = accounts::history(conn, now_ms() - HISTORY_MS)?;
     let consents = connections::consents(conn)?;
     Ok(all(&connections::list(conn)?)
         .into_iter()
         .map(|account| Known {
             check: checks.remove(&account.id).unwrap_or(Check { enabled: true, ..Default::default() }),
             limits: limits.remove(&account.id).unwrap_or_else(|| account.cached_limits.clone()),
+            history: history.remove(&account.id).unwrap_or_default(),
             allowed: consents.get(&account.id).copied(),
             account,
         })
@@ -110,6 +118,7 @@ impl Known {
             active: self.account.active,
             expires_at: self.account.expires_at,
             limits: self.limits,
+            history: self.history,
         }
     }
 }

@@ -20,6 +20,10 @@ pub struct UsageEvent {
     pub thinking: i64,
 }
 
+/// Jauh di atas permintaan terbesar yang wajar. Tanpa batas ini, satu angka rusak dari penyedia pihak ketiga
+/// membuat penjumlahan SQLite meluap dan seluruh ringkasan gagal.
+const MAX_TOKENS: i64 = 1_000_000_000;
+
 /// Baris berulang untuk pesan yang sama digabung: angka terbesar dan waktu paling awal yang dipakai.
 const UPSERT: &str = "
 INSERT INTO events (key, tool, model, session, project, account, ts,
@@ -42,6 +46,7 @@ ON CONFLICT (key) DO UPDATE SET
 
 pub fn upsert(conn: &Connection, events: &[UsageEvent]) -> Result<()> {
     let mut statement = conn.prepare_cached(UPSERT)?;
+    let sane = |tokens: i64| tokens.clamp(0, MAX_TOKENS);
     for event in events {
         statement.execute(params![
             event.key,
@@ -50,12 +55,12 @@ pub fn upsert(conn: &Connection, events: &[UsageEvent]) -> Result<()> {
             event.session,
             event.project,
             event.ts,
-            event.input,
-            event.cache_read,
-            event.write_5m,
-            event.write_1h,
-            event.output,
-            event.thinking,
+            sane(event.input),
+            sane(event.cache_read),
+            sane(event.write_5m),
+            sane(event.write_1h),
+            sane(event.output),
+            sane(event.thinking),
         ])?;
     }
     Ok(())
@@ -65,6 +70,17 @@ pub fn upsert(conn: &Connection, events: &[UsageEvent]) -> Result<()> {
 mod tests {
     use super::*;
     use crate::db;
+
+    #[test]
+    fn absurd_counts_cannot_break_the_totals() {
+        let conn = db::memory();
+        let broken = UsageEvent { key: "a".into(), tool: "claude", input: i64::MAX, ..Default::default() };
+        let other = UsageEvent { key: "b".into(), output: -5, ..broken.clone() };
+        upsert(&conn, &[broken, other]).unwrap();
+        let total: i64 =
+            conn.query_row("SELECT sum(input) + sum(output) FROM events", [], |r| r.get(0)).unwrap();
+        assert_eq!(total, 2 * MAX_TOKENS);
+    }
 
     #[test]
     fn repeated_lines_keep_earliest_time_and_largest_count() {

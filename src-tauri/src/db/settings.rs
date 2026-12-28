@@ -25,6 +25,7 @@ pub struct Settings {
     pub critical_percent: f64,
     pub monthly_budget: Option<f64>,
     pub close_to_tray: bool,
+    pub check_updates: bool,
     pub prices: BTreeMap<String, Price>,
 }
 
@@ -43,6 +44,7 @@ impl Default for Settings {
             critical_percent: 90.0,
             monthly_budget: None,
             close_to_tray: true,
+            check_updates: true,
             prices: BTreeMap::new(),
         }
     }
@@ -62,13 +64,22 @@ impl Settings {
 }
 
 pub fn load(conn: &Connection) -> Result<Settings> {
-    let stored: Option<String> =
-        conn.query_row("SELECT value FROM kv WHERE key = 'settings'", [], |row| row.get(0)).optional()?;
-    Ok(stored.and_then(|text| serde_json::from_str::<Settings>(&text).ok()).unwrap_or_default().sanitized())
+    Ok(read_value(conn, "settings")?
+        .and_then(|text| serde_json::from_str::<Settings>(&text).ok())
+        .unwrap_or_default()
+        .sanitized())
+}
+
+pub fn read_value(conn: &Connection, key: &str) -> Result<Option<String>> {
+    conn.query_row("SELECT value FROM kv WHERE key = ?1", [key], |row| row.get(0)).optional()
+}
+
+pub fn write_value(conn: &Connection, key: &str, value: &str) -> Result<()> {
+    conn.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?1, ?2)", [key, value])?;
+    Ok(())
 }
 
 pub fn save(conn: &Connection, settings: &Settings) -> Result<()> {
     let text = serde_json::to_string(settings).expect("pengaturan selalu dapat ditulis sebagai JSON");
-    conn.execute("INSERT OR REPLACE INTO kv (key, value) VALUES ('settings', ?1)", [text])?;
-    Ok(())
+    write_value(conn, "settings", &text)
 }

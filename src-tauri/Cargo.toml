@@ -42,4 +42,4 @@ windows = { version = "0.101.0", features = ["Networking_Connectivity"] }
 keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }

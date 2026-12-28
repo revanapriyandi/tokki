@@ -13,7 +13,7 @@ use crate::sources::{CLAUDE, CODEX};
 
 const CLAUDE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
 const CODEX_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
-const USER_AGENT: &str = concat!("Tokki/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!("Tokki/", env!("CARGO_PKG_VERSION"));
 
 pub fn agent() -> Agent {
     Agent::config_builder()

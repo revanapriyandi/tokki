@@ -69,8 +69,37 @@ pub fn save_limits(conn: &Connection, account: &str, limits: &[Limit]) -> Result
                 limit.origin
             ],
         )?;
+        remember(conn, account, limit)?;
     }
     Ok(())
+}
+
+/// Hanya perubahan yang dicatat, supaya riwayat tetap kecil.
+fn remember(conn: &Connection, account: &str, limit: &Limit) -> Result<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO limit_history (account, window, observed_at, used)
+         SELECT ?1, ?2, ?3, ?4
+         WHERE ?4 IS NOT (SELECT used FROM limit_history WHERE account = ?1 AND window = ?2
+                          ORDER BY observed_at DESC LIMIT 1)",
+        params![account, limit.window, limit.observed_at, limit.used],
+    )?;
+    Ok(())
+}
+
+pub type History = HashMap<String, Vec<(i64, f64)>>;
+
+pub fn history(conn: &Connection, since: i64) -> Result<HashMap<String, History>> {
+    let mut statement = conn.prepare(
+        "SELECT account, window, observed_at, used FROM limit_history
+         WHERE observed_at >= ?1 ORDER BY account, window, observed_at",
+    )?;
+    let mut rows = statement.query([since])?;
+    let mut grouped: HashMap<String, History> = HashMap::new();
+    while let Some(row) = rows.next()? {
+        let points = grouped.entry(row.get(0)?).or_default().entry(row.get(1)?).or_default();
+        points.push((row.get(2)?, row.get(3)?));
+    }
+    Ok(grouped)
 }
 
 /// Jawaban penyedia bersifat lengkap, jadi jendela yang tidak lagi disebut ikut dihapus.
@@ -126,6 +155,7 @@ pub fn save_check(conn: &Connection, account: &str, check: &Check) -> Result<()>
 /// Menghapus limit dan hasil cek milik akun yang diputus.
 pub fn forget(conn: &Connection, account: &str) -> Result<()> {
     conn.execute("DELETE FROM limits WHERE account = ?1", [account])?;
+    conn.execute("DELETE FROM limit_history WHERE account = ?1", [account])?;
     conn.execute("DELETE FROM checks WHERE account = ?1", [account])?;
     Ok(())
 }
@@ -190,7 +220,10 @@ mod tests {
         let old = Limit { used: 10.0, observed_at: 100, ..new.clone() };
         save_limits(&conn, "a", std::slice::from_ref(&new)).unwrap();
         save_limits(&conn, "a", &[old]).unwrap();
-        assert_eq!(limits(&conn).unwrap()["a"], vec![new]);
+        assert_eq!(limits(&conn).unwrap()["a"], vec![new.clone()]);
+        // Angka yang sama tidak menambah riwayat.
+        save_limits(&conn, "a", &[Limit { observed_at: 300, ..new }]).unwrap();
+        assert_eq!(history(&conn, 0).unwrap()["a"]["five_hour"], vec![(100, 10.0), (200, 40.0)]);
     }
 
     #[test]

@@ -9,6 +9,7 @@ use crate::sources::Progress;
 
 pub const USAGE_CHANGED: &str = "usage-changed";
 pub const ACCOUNTS_CHANGED: &str = "accounts-changed";
+pub const UPDATE_FOUND: &str = "update-found";
 pub const SCAN_PROGRESS: &str = "scan-progress";
 
 pub struct AppState {

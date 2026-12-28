@@ -11,18 +11,24 @@ mod sources;
 mod state;
 mod tools;
 mod tray;
+mod update;
 mod usage;
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, mpsc};
 use std::thread;
+use std::time::Duration;
 
-use tauri::{App, Manager, WindowEvent};
+use tauri::{App, Manager, RunEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
 use state::AppState;
 
 /// Diberikan oleh autostart agar aplikasi mulai diam-diam di tray.
 const HIDDEN_FLAG: &str = "--hidden";
+
+/// Membuat jendela tanpa menampilkannya, agar uji otomatis tidak mengganggu layar.
+const TEST_WINDOW: &str = "TOKKI_TEST_WINDOW";
 
 pub fn run() {
     tauri::Builder::default()
@@ -33,6 +39,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::usage_summary,
+            commands::month_cost,
+            commands::available_update,
+            commands::open_release,
             commands::export_csv,
             commands::list_accounts,
             commands::list_connections,
@@ -51,21 +60,22 @@ pub fn run() {
             commands::set_autostart,
         ])
         .setup(setup)
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && closes_to_tray(window.app_handle())
+        .build(tauri::generate_context!())
+        .expect("Tokki gagal dijalankan")
+        .run(|app, event| {
+            // `code` kosong berarti jendela terakhir ditutup, bukan perintah Keluar dari tray.
+            if let RunEvent::ExitRequested { api, code: None, .. } = event
+                && closes_to_tray(app)
             {
-                api.prevent_close();
-                window.hide().ok();
+                api.prevent_exit();
             }
-        })
-        .run(tauri::generate_context!())
-        .expect("Tokki gagal dijalankan");
+        });
 }
 
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let folder = paths::data_dir();
     std::fs::create_dir_all(&folder)?;
+    paths::keep_private(&folder)?;
     let database = folder.join("tokki.db");
     db::migrate(&database)?;
     let settings = db::settings::load(&db::open(&database)?)?;
@@ -76,12 +86,13 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     tray::create(app.handle(), &settings.language)?;
 
     let (handle, path) = (app.handle().clone(), database.clone());
-    thread::spawn(move || scanner::run(&handle, &path, &scan_requests));
+    keep_running(move || scanner::run(&handle, &path, &scan_requests));
     let handle = app.handle().clone();
-    thread::spawn(move || accounts::checker::run(&handle, &database, &check_requests));
+    keep_running(move || accounts::checker::run(&handle, &database, &check_requests));
 
-    if !std::env::args().any(|argument| argument == HIDDEN_FLAG) {
-        tray::show(app.handle());
+    let hidden = std::env::args().any(|argument| argument == HIDDEN_FLAG);
+    if !hidden || std::env::var_os(TEST_WINDOW).is_some() {
+        tray::open(app.handle(), !hidden);
     }
     Ok(())
 }
@@ -89,4 +100,13 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 fn closes_to_tray(app: &tauri::AppHandle) -> bool {
     let path = &app.state::<AppState>().database;
     db::open(path).and_then(|conn| db::settings::load(&conn)).is_ok_and(|settings| settings.close_to_tray)
+}
+
+/// Satu data yang tidak terduga tidak boleh menghentikan pemantauan sampai aplikasi dibuka ulang.
+fn keep_running(work: impl Fn() + Send + 'static) {
+    thread::spawn(move || {
+        while catch_unwind(AssertUnwindSafe(&work)).is_err() {
+            thread::sleep(Duration::from_secs(10));
+        }
+    });
 }

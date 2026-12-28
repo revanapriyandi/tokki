@@ -29,6 +29,18 @@ pub fn config_dir() -> PathBuf {
     std::env::var_os(variable).map(PathBuf::from).unwrap_or_else(|| home().join(fallback))
 }
 
+/// Folder ini memuat email, nama proyek, dan login tambahan. Di Windows, izinnya sudah mengikuti AppData.
+#[cfg(unix)]
+pub fn keep_private(folder: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))
+}
+
+#[cfg(not(unix))]
+pub fn keep_private(_: &std::path::Path) -> std::io::Result<()> {
+    Ok(())
+}
+
 pub fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }

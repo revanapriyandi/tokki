@@ -44,6 +44,7 @@ fn root() -> PathBuf {
 
 /// Menunggu sampai CLI selesai. `existing` diisi saat masuk ulang ke akun yang sama.
 pub fn run(tool: &str, existing: Option<&Connection>) -> Result<Connection, Box<dyn Error>> {
+    let tool = existing.map_or(tool, |connection| connection.tool.as_str());
     let cli = CLIS.iter().find(|cli| cli.tool == tool).ok_or("unsupportedTool")?;
     let program = tools::find_command(cli.command).ok_or("cliMissing")?;
     let folder = match existing.and_then(|connection| Path::new(&connection.location).parent()) {
@@ -59,7 +60,11 @@ pub fn run(tool: &str, existing: Option<&Connection>) -> Result<Connection, Box<
     if connection.is_none() && existing.is_none() {
         fs::remove_dir_all(&folder).ok();
     }
-    connection.ok_or_else(|| "loginIncomplete".into())
+    let connection = connection.ok_or("loginIncomplete")?;
+    if existing.is_some_and(|known| known.id != connection.id) {
+        return Err("otherAccount".into());
+    }
+    Ok(connection)
 }
 
 /// Membuat koneksi dari berkas login yang sudah ada. Berkasnya hanya dibaca.

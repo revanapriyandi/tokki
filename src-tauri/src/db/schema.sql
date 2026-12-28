@@ -37,6 +37,15 @@ CREATE TABLE IF NOT EXISTS limits (
     PRIMARY KEY (account, window)
 ) WITHOUT ROWID;
 
+-- Perubahan limit dari waktu ke waktu, untuk grafik dan perkiraan.
+CREATE TABLE IF NOT EXISTS limit_history (
+    account     TEXT NOT NULL,
+    window      TEXT NOT NULL,
+    observed_at INTEGER NOT NULL,
+    used        REAL NOT NULL,
+    PRIMARY KEY (account, window, observed_at)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS checks (
     account         TEXT PRIMARY KEY,
     enabled         INTEGER NOT NULL DEFAULT 1,

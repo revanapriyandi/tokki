@@ -3,7 +3,8 @@
 use rusqlite::{Connection, Result};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::webview::PageLoadEvent;
+use tauri::{AppHandle, Manager, WebviewWindowBuilder};
 
 use crate::accounts::checker::Request;
 use crate::accounts::view;
@@ -68,12 +69,40 @@ pub fn set_language(app: &AppHandle, language: &str) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Jendela hanya ada selama terlihat. Mesin webview memakai sekitar 190 MB, sedangkan pemantauan di tray
+/// tidak membutuhkannya.
 pub fn show(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        window.show().ok();
-        window.unminimize().ok();
-        window.set_focus().ok();
-    }
+    open(app, true);
+}
+
+pub fn open(app: &AppHandle, visible: bool) {
+    let app = app.clone();
+    // Membuat jendela dari dalam penangan peristiwa bisa mengunci Windows, jadi dikerjakan di thread lain.
+    std::thread::spawn(move || {
+        if let Some(window) = app.get_webview_window(ID) {
+            if visible {
+                window.show().ok();
+                window.unminimize().ok();
+                window.set_focus().ok();
+            }
+            return;
+        }
+        let Some(config) = app.config().app.windows.first() else { return };
+        let window = WebviewWindowBuilder::from_config(&app, config).and_then(|builder| {
+            builder
+                .on_page_load(move |window, page| {
+                    // Ditampilkan setelah halaman siap agar tidak berkedip putih.
+                    if visible && matches!(page.event(), PageLoadEvent::Finished) {
+                        window.show().ok();
+                        window.set_focus().ok();
+                    }
+                })
+                .build()
+        });
+        if let Err(error) = window {
+            eprintln!("jendela gagal dibuka: {error}");
+        }
+    });
 }
 
 /// Menampilkan jatah tertinggi dari setiap akun yang sedang dipakai.

@@ -1,6 +1,6 @@
 //! Pemberitahuan Windows. Setiap ambang hanya diberitahukan sekali per periode.
 
-use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
+use chrono::{Local, TimeZone};
 use rusqlite::{Connection, Result};
 use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
@@ -9,7 +9,7 @@ use crate::accounts::view;
 use crate::db::accounts::{Limit, first_notice};
 use crate::db::settings::Settings;
 use crate::paths::now_ms;
-use crate::usage::summary;
+use crate::usage::{range, summary};
 
 pub fn limits(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result<()> {
     if !settings.notify {
@@ -37,11 +37,8 @@ pub fn limits(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result
 
 pub fn budget(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result<()> {
     let Some(budget) = settings.monthly_budget.filter(|_| settings.notify) else { return Ok(()) };
-    let today = Local::now().date_naive();
-    let start = NaiveDate::from_ymd_opt(today.year(), today.month(), 1)
-        .and_then(|day| Local.from_local_datetime(&day.and_time(NaiveTime::MIN)).earliest())
-        .map_or(0, |time| time.timestamp_millis());
-    let spent = summary::cost_since(conn, start, &settings.prices)?;
+    let today = Local::now();
+    let spent = summary::cost_since(conn, range::month_start(today), &settings.prices)?;
     if spent >= budget && first_notice(conn, &format!("budget|{}|{budget}", today.format("%Y-%m")))? {
         let (title, body) = if settings.language == "en" {
             ("Monthly budget reached", format!("API-equivalent value is ${spent:.0} of ${budget:.0}."))
@@ -95,6 +92,15 @@ fn limit_body(settings: &Settings, limit: &Limit) -> String {
         (Some(time), false) => format!("Kembali penuh {time}."),
         (None, _) => String::new(),
     }
+}
+
+pub fn update(app: &AppHandle, settings: &Settings, version: &str) {
+    let (title, body) = if settings.language == "en" {
+        (format!("Tokki {version} is available"), "Open Tokki to download it.")
+    } else {
+        (format!("Tokki {version} tersedia"), "Buka Tokki untuk mengunduhnya.")
+    };
+    send(app, &title, body);
 }
 
 fn send(app: &AppHandle, title: &str, body: &str) {
