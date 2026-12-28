@@ -21,7 +21,10 @@ export const run = async (expression) => {
     awaitPromise: true,
     returnByValue: true,
   });
-  if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.exception.description);
+  if (answer.exceptionDetails) {
+    const { description, value } = answer.exceptionDetails.exception;
+    throw new Error(description ?? String(value));
+  }
   return answer.result.value;
 };
 export const invoke = (command, args = {}) =>
