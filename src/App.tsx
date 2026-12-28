@@ -4,7 +4,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { ConnectDialog } from '@/components/connections/ConnectDialog';
 import { ReviewDialog } from '@/components/connections/ReviewDialog';
 import { ConnectionsView } from '@/components/connections/ConnectionsView';
-import { Header, VIEWS, type View } from '@/components/Header';
+import { CommandPalette, projectAction, type PaletteGroup } from '@/components/CommandPalette';
+import { Header, RANGES, VIEWS, type View } from '@/components/Header';
 import { LimitsView } from '@/components/limits/LimitsView';
 import { SettingsDialog } from '@/components/settings/SettingsDialog';
 import { ShortcutsDialog } from '@/components/ShortcutsDialog';
@@ -14,6 +15,8 @@ import { UsageView } from '@/components/usage/UsageView';
 import { useLive } from '@/hooks/useLive';
 import { SettingsContext, useSettingsStore } from '@/hooks/useSettings';
 import { useScrollMark } from '@/hooks/useScrollMark';
+import { usePaletteKey } from '@/hooks/usePaletteKey';
+import { useStored } from '@/hooks/useStored';
 import { useShortcuts } from '@/hooks/useShortcuts';
 import { useTheme } from '@/hooks/useTheme';
 import { createText, TextContext, useText } from '@/i18n';
@@ -40,8 +43,15 @@ export function App() {
 
 function Dashboard() {
   const { t, f } = useText();
-  const [view, setView] = useState<View>('tokens');
-  const [filter, setFilter] = useState<Filter>({ days: 7, day: null, tool: null, project: null });
+  const [view, setView] = useStored<View>('view', VIEWS, 'tokens');
+  const [days, setDays] = useStored('days', RANGES, '7');
+  const [scope, setScope] = useState<Omit<Filter, 'days'>>({
+    day: null,
+    tool: null,
+    project: null,
+  });
+  const filter = useMemo<Filter>(() => ({ ...scope, days: Number(days) }), [scope, days]);
+  const [palette, setPalette] = useState(false);
   const [dialog, setDialog] = useState<'settings' | 'shortcuts' | 'connect' | 'review' | null>(
     null,
   );
@@ -53,8 +63,11 @@ function Dashboard() {
   const connections = useLive(api.connections);
 
   const changeFilter = useCallback(
-    (change: Partial<Filter>) => setFilter((before) => ({ ...before, ...change })),
-    [],
+    ({ days: range, ...change }: Partial<Filter>) => {
+      if (range !== undefined) setDays(String(range) as (typeof RANGES)[number]);
+      setScope((before) => ({ ...before, ...change }));
+    },
+    [setDays],
   );
   const reloadConnections = connections.reload;
   const refresh = useCallback(() => {
@@ -70,9 +83,10 @@ function Dashboard() {
       '?': () => setDialog('shortcuts'),
       Escape: () => changeFilter({ day: null }),
     }),
-    [refresh, changeFilter],
+    [refresh, changeFilter, setView],
   );
   useShortcuts(shortcuts);
+  usePaletteKey(useCallback(() => setPalette((open) => !open), []));
 
   const pending = accounts.data?.filter((account) => account.status === 'pending') ?? [];
   // Terbuka sendiri hanya sebelum ada keputusan apa pun. Setelah itu cukup pengingat di Koneksi.
@@ -82,6 +96,52 @@ function Dashboard() {
     setReviewed(true);
     setDialog(null);
   };
+
+  const showUsage = (change: Partial<Filter>) => {
+    if (view !== 'cost') setView('tokens');
+    changeFilter(change);
+  };
+  const groups: PaletteGroup[] = [
+    {
+      title: t('view.label'),
+      actions: VIEWS.map((name, index) => ({
+        id: name,
+        label: t(`view.${name}`),
+        keys: String(index + 1),
+        run: () => setView(name),
+      })),
+    },
+    {
+      title: t('palette.actions'),
+      actions: [
+        { id: 'connect', label: t('connections.add'), run: () => setDialog('connect') },
+        { id: 'check', label: t('limits.checkAll'), run: () => void api.check(null) },
+        { id: 'refresh', label: t('app.refresh'), keys: 'R', run: refresh },
+        { id: 'export', label: t('breakdown.export'), run: () => void api.exportCsv(filter) },
+        { id: 'settings', label: t('app.settings'), keys: ',', run: () => setDialog('settings') },
+        {
+          id: 'shortcuts',
+          label: t('app.shortcuts'),
+          keys: '?',
+          run: () => setDialog('shortcuts'),
+        },
+      ],
+    },
+    {
+      title: t('filter.range'),
+      actions: RANGES.map((range) => ({
+        id: `range:${range}`,
+        label: t(`range.${range}`),
+        run: () => showUsage({ days: Number(range), day: null }),
+      })),
+    },
+    {
+      title: t('filter.project'),
+      actions: (usage.data?.projectOptions ?? []).map((path) =>
+        projectAction(path, () => showUsage({ project: path })),
+      ),
+    },
+  ];
 
   const showsUsage = view === 'tokens' || view === 'cost';
   const failure = showsUsage
@@ -106,6 +166,8 @@ function Dashboard() {
         filter={filter}
         onFilter={changeFilter}
         projects={usage.data?.projectOptions ?? []}
+        pending={pending.length}
+        onSearch={() => setPalette(true)}
         onRefresh={refresh}
         onSettings={() => setDialog('settings')}
         onShortcuts={() => setDialog('shortcuts')}
@@ -146,6 +208,7 @@ function Dashboard() {
           )}
         </div>
       </main>
+      <CommandPalette open={palette} onOpenChange={setPalette} groups={groups} />
       <SettingsDialog open={dialog === 'settings'} onClose={() => setDialog(null)} />
       <ConnectDialog open={dialog === 'connect'} onClose={() => setDialog(null)} />
       <ReviewDialog

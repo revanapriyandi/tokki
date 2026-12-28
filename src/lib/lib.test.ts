@@ -39,6 +39,13 @@ describe('limit', () => {
     expect(runsOutAt(limit(50, null), 0)).toBeNull();
   });
 
+  it('mengutamakan laju terakhir daripada rata-rata', () => {
+    // Terpakai 80%, tetapi tidak bertambah selama satu jam terakhir.
+    expect(runsOutAt(limit(80, 3 * HOUR), 0, [[-HOUR, 80]])).toBeNull();
+    // Naik 40% dalam satu jam terakhir: sisa 20% habis dalam setengah jam.
+    expect(runsOutAt(limit(80, 3 * HOUR), 0, [[-HOUR, 40]])).toBe(HOUR / 2);
+  });
+
   it('mengabaikan periode yang sudah berganti', () => {
     expect(isCurrent(limit(90, 5), 10)).toBe(false);
     expect(isCurrent(limit(90, null), 10)).toBe(true);

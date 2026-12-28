@@ -47,6 +47,8 @@ export function createFormatter(language: Language) {
     moneyAxis: (value: number) => (value > 0 && value < 5 ? money : moneyShort).format(value),
     day: date({ day: 'numeric', month: 'short' }),
     weekday: date({ weekday: 'long', day: 'numeric', month: 'long' }),
+    weekdayShort: date({ weekday: 'short' }),
+    hourOfWeek: date({ weekday: 'long', hour: '2-digit', minute: '2-digit' }),
     time: date({ hour: '2-digit', minute: '2-digit' }),
     dateTime: date({
       weekday: 'short',

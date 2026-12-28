@@ -18,7 +18,12 @@ export function AccountLimits({ account, now }: { account: Account; now: number 
     <article className="grid h-full content-start gap-5">
       <AccountName account={account} heading />
       {limits.map((limit) => (
-        <LimitMeter key={limit.window} limit={limit} now={now} />
+        <LimitMeter
+          key={limit.window}
+          limit={limit}
+          points={account.history[limit.window] ?? []}
+          now={now}
+        />
       ))}
       <footer className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <span>

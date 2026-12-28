@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useText, type Key } from '@/i18n';
 import { toolName } from '@/lib/tools';
 
-const KNOWN = ['cliMissing', 'loginIncomplete', 'fileUnreadable', 'keyInvalid'];
+const KNOWN = ['cliMissing', 'loginIncomplete', 'fileUnreadable', 'keyInvalid', 'otherAccount'];
 
 type State = { busy: boolean; message: string; failed: boolean };
 

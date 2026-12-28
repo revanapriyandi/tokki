@@ -154,6 +154,12 @@ function AppSection() {
         checked={settings.closeToTray}
         onChange={(closeToTray) => update({ closeToTray })}
       />
+      <ToggleField
+        label={t('settings.checkUpdates')}
+        hint={t('settings.checkUpdatesHint')}
+        checked={settings.checkUpdates}
+        onChange={(checkUpdates) => update({ checkUpdates })}
+      />
     </Section>
   );
 }

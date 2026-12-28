@@ -5,7 +5,9 @@ import { Notice } from '@/components/ui/Notice';
 import { useText } from '@/i18n';
 import { isoDay } from '@/lib/format';
 import type { Filter, Measure, Summary } from '@/lib/types';
-import { Breakdown } from './Breakdown';
+import { ActivityGrid } from './ActivityGrid';
+import { Breakdown, type Grouping } from './Breakdown';
+import { BudgetMeter } from './BudgetMeter';
 import { Headline } from './Headline';
 import { ToolList } from './ToolList';
 import { TotalsRow } from './TotalsRow';
@@ -24,7 +26,7 @@ type Props = {
 export function UsageView({ summary, measure, filter, loading, onFilter, onSetPrices }: Props) {
   const { t, f } = useText();
   // Data lama tetap terlihat saat memuat, tetapi diredupkan bila tunggunya terasa.
-  const [grouping, setGrouping] = useState<'model' | 'project' | 'day'>('model');
+  const [grouping, setGrouping] = useState<Grouping>('model');
   const openDay = useCallback((start: number) => onFilter({ day: isoDay(start) }), [onFilter]);
 
   if (summary.totals.tokens === 0) {
@@ -63,8 +65,10 @@ export function UsageView({ summary, measure, filter, loading, onFilter, onSetPr
           {t('usage.unpriced', { tokens: f.compact(summary.totals.unpricedTokens) })}
         </Notice>
       )}
+      {measure === 'cost' && <BudgetMeter />}
       <TotalsRow summary={summary} measure={measure} />
       {measure === 'tokens' && <TypeBar totals={summary.totals} />}
+      {!summary.hourly && <ActivityGrid summary={summary} measure={measure} />}
       <Breakdown
         summary={summary}
         measure={measure}

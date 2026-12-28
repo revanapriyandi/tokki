@@ -3,16 +3,19 @@ import { useId } from 'react';
 import { useSettings } from '@/hooks/useSettings';
 import { useText } from '@/i18n';
 import { elapsed, isCurrent, runsOutAt } from '@/lib/limits';
-import type { Limit } from '@/lib/types';
+import type { Limit, Point } from '@/lib/types';
+import { LimitTrend } from './LimitTrend';
 import { windowName } from './windowName';
 
-export function LimitMeter({ limit, now }: { limit: Limit; now: number }) {
+type Props = { limit: Limit; points: Point[]; now: number };
+
+export function LimitMeter({ limit, points, now }: Props) {
   const { t, f } = useText();
   const { settings } = useSettings();
   const id = useId();
   const current = isCurrent(limit, now);
   const passed = current ? elapsed(limit, now) : null;
-  const ending = current ? runsOutAt(limit, now) : null;
+  const ending = current ? runsOutAt(limit, now, points) : null;
   const used = f.wholePercent(limit.used / 100);
   const color =
     limit.used >= settings.criticalPercent
@@ -65,6 +68,15 @@ export function LimitMeter({ limit, now }: { limit: Limit; now: number }) {
           />
         )}
       </div>
+      {current && limit.resetsAt !== null && limit.minutes > 0 && points.length > 1 && (
+        <LimitTrend
+          limit={limit}
+          points={points}
+          now={now}
+          color={`var(--${color}-fill)`}
+          runsOut={ending}
+        />
+      )}
       <p className="flex flex-wrap justify-between gap-x-4 text-xs text-muted">
         <span className={ending || limit.used >= 100 ? 'font-medium text-bad' : undefined}>
           {note()}

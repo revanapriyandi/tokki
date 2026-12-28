@@ -6,7 +6,7 @@ import { useId } from 'react';
 type Props<T extends string> = {
   label: string;
   value: T | null;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; badge?: string }[];
   onChange: (value: T) => void;
   className?: string;
 };
@@ -40,7 +40,14 @@ export function Segmented<T extends string>({
               className="absolute inset-0 rounded-md bg-selected ring-1 ring-edge/40"
             />
           )}
-          <span className="relative">{option.label}</span>
+          <span className="relative">
+            {option.label}
+            {option.badge && (
+              <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-xs font-medium text-bg">
+                {option.badge}
+              </span>
+            )}
+          </span>
         </RadioGroup.Item>
       ))}
     </RadioGroup.Root>

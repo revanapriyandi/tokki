@@ -17,6 +17,8 @@ export type ToolGroup = Totals & { tool: string; sessions: number };
 export type Group = Totals & { name: string; tool: string };
 export type Bucket = { start: number; tools: Record<string, Totals> };
 
+export type Session = Totals & { id: string; tool: string; project: string; startedAt: number };
+
 export type Summary = {
   hourly: boolean;
   sessions: number;
@@ -26,6 +28,9 @@ export type Summary = {
   buckets: Bucket[];
   models: Group[];
   projects: Group[];
+  topSessions: Session[];
+  /** Tujuh hari mulai Senin, masing-masing 24 jam. */
+  activity: { tokens: number; cost: number }[][];
   projectOptions: string[];
 };
 
@@ -44,6 +49,9 @@ export type Limit = {
   observedAt: number;
   origin: 'api' | 'log' | 'cache';
 };
+
+/** Waktu dan persentase terpakai. */
+export type Point = [number, number];
 
 export type AccountStatus =
   | 'connected'
@@ -77,6 +85,7 @@ export type Account = {
   nextAt: number | null;
   expiresAt: number | null;
   limits: Limit[];
+  history: Record<string, Point[]>;
 };
 
 export type Tool = {
@@ -118,6 +127,7 @@ export type Settings = {
   criticalPercent: number;
   monthlyBudget: number | null;
   closeToTray: boolean;
+  checkUpdates: boolean;
   prices: Record<string, Price>;
 };
 

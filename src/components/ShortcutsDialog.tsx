@@ -5,6 +5,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
   const { t } = useText();
   const rows = [
     [['1', '2', '3', '4'], t('shortcuts.views')],
+    [['Ctrl', 'K'], t('palette.title')],
     [['R'], t('shortcuts.refresh')],
     [[','], t('shortcuts.settings')],
     [['Esc'], t('shortcuts.back')],

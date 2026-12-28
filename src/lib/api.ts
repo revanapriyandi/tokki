@@ -3,6 +3,9 @@ import type { Account, Connections, Filter, Progress, Settings, Summary } from '
 
 export const api = {
   summary: (filter: Filter) => invoke<Summary>('usage_summary', { filter }),
+  monthCost: () => invoke<number>('month_cost'),
+  availableUpdate: () => invoke<string | null>('available_update'),
+  openRelease: () => invoke<void>('open_release'),
   exportCsv: (filter: Filter) => invoke<string>('export_csv', { filter }),
   accounts: () => invoke<Account[]>('list_accounts'),
   connections: () => invoke<Connections>('list_connections'),

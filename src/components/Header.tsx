@@ -1,4 +1,4 @@
-import { Keyboard, RefreshCw, Settings as SettingsIcon } from 'lucide-react';
+import { Keyboard, RefreshCw, Search, Settings as SettingsIcon } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Picker } from '@/components/ui/Picker';
 import { Segmented } from '@/components/ui/Segmented';
@@ -6,12 +6,13 @@ import { useText, type Key } from '@/i18n';
 import { folderName } from '@/lib/format';
 import { toolName, USAGE_TOOLS } from '@/lib/tools';
 import type { Filter } from '@/lib/types';
+import { UpdateButton } from './UpdateButton';
 import { ScanStatus } from './ScanStatus';
 
 export const VIEWS = ['tokens', 'cost', 'limits', 'connections'] as const;
 export type View = (typeof VIEWS)[number];
 
-const RANGES = ['1', '7', '30', '90'] as const;
+export const RANGES = ['1', '7', '30', '90'] as const;
 const ALL = '*';
 
 type Props = {
@@ -20,6 +21,9 @@ type Props = {
   filter: Filter;
   onFilter: (change: Partial<Filter>) => void;
   projects: string[];
+  /** Akun yang menunggu persetujuan. */
+  pending: number;
+  onSearch: () => void;
   onRefresh: () => void;
   onSettings: () => void;
   onShortcuts: () => void;
@@ -35,11 +39,24 @@ export function Header(props: Props) {
         label={t('view.label')}
         value={view}
         onChange={onView}
-        options={VIEWS.map((value) => ({ value, label: t(`view.${value}`) }))}
+        options={VIEWS.map((value) => ({
+          value,
+          label: t(`view.${value}`),
+          badge: value === 'connections' && props.pending > 0 ? String(props.pending) : undefined,
+        }))}
       />
       {filtered && <Filters {...props} />}
       <div className="ml-auto flex items-center gap-1">
         <ScanStatus />
+        <UpdateButton />
+        <Button
+          variant="icon"
+          aria-label={t('palette.title')}
+          title={`${t('palette.title')} (Ctrl+K)`}
+          onClick={props.onSearch}
+        >
+          <Search aria-hidden className="size-4" />
+        </Button>
         <Button
           variant="icon"
           aria-label={t('app.refresh')}

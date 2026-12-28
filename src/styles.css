@@ -20,6 +20,7 @@
   --good-fill: #12924a;
   --warn-fill: #c98200;
   --bad-fill: #d63b3b;
+  --activity: #1f6fe0;
   --tool-claude: #d9591c;
   --tool-codex: #191919;
   --tool-opencode: #008f83;
@@ -43,6 +44,7 @@
   --good-fill: #2eb868;
   --warn-fill: #e0a02c;
   --bad-fill: #ee5c5c;
+  --activity: #6aa5ff;
   --tool-claude: #e76624;
   --tool-codex: #efefef;
   --tool-opencode: #00a888;

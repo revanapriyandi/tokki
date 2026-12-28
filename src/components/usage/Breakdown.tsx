@@ -8,7 +8,7 @@ import { folderName, isoDay } from '@/lib/format';
 import type { Filter, Measure, Summary } from '@/lib/types';
 import { BreakdownTable, type Row } from './BreakdownTable';
 
-type Grouping = 'model' | 'project' | 'day';
+export type Grouping = 'model' | 'project' | 'session' | 'day';
 
 type Props = {
   summary: Summary;
@@ -39,6 +39,14 @@ export function Breakdown({ summary, measure, filter, grouping, onGrouping, onFi
         label: group.name ? folderName(group.name) : t('breakdown.noProject'),
         detail: group.name,
         onOpen: group.name && !filter.project ? () => onFilter({ project: group.name }) : undefined,
+      }));
+    }
+    if (grouping === 'session') {
+      return summary.topSessions.map((session) => ({
+        ...session,
+        key: `${session.tool}/${session.id}`,
+        label: `${folderName(session.project) || t('breakdown.noProject')}, ${f.dateTime(session.startedAt)}`,
+        detail: session.id,
       }));
     }
     return summary.buckets.map(({ start, tools }) => {
@@ -82,6 +90,7 @@ export function Breakdown({ summary, measure, filter, grouping, onGrouping, onFi
           options={[
             { value: 'model', label: t('breakdown.model') },
             { value: 'project', label: t('breakdown.project') },
+            { value: 'session', label: t('breakdown.session') },
             { value: 'day', label: timeLabel },
           ]}
         />
