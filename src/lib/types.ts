@@ -1,0 +1,124 @@
+/** Bentuk data dari Rust. Ubah bersama struct yang sepadan di `src-tauri/src`. */
+
+export type Totals = {
+  tokens: number;
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  thinking: number;
+  requests: number;
+  cost: number;
+  savings: number;
+  unpricedTokens: number;
+};
+
+export type ToolGroup = Totals & { tool: string; sessions: number };
+export type Group = Totals & { name: string; tool: string };
+export type Bucket = { start: number; tools: Record<string, Totals> };
+
+export type Summary = {
+  hourly: boolean;
+  sessions: number;
+  totals: Totals;
+  previous: Totals;
+  tools: ToolGroup[];
+  buckets: Bucket[];
+  models: Group[];
+  projects: Group[];
+  projectOptions: string[];
+};
+
+export type Filter = {
+  days: number;
+  day: string | null;
+  tool: string | null;
+  project: string | null;
+};
+
+export type Limit = {
+  window: string;
+  minutes: number;
+  used: number;
+  resetsAt: number | null;
+  observedAt: number;
+  origin: 'api' | 'log' | 'cache';
+};
+
+export type AccountStatus =
+  | 'connected'
+  | 'rateLimited'
+  | 'rejected'
+  | 'unreachable'
+  | 'unreadable'
+  | 'expired'
+  | 'signedOut'
+  | 'disabled'
+  | 'unchecked'
+  | 'pending'
+  | 'declined';
+
+export type Origin = 'detected' | 'login' | 'file' | 'key';
+
+export type Account = {
+  id: string;
+  tool: string;
+  email: string;
+  plan: string | null;
+  source: string;
+  origin: Origin;
+  /** `null` berarti belum pernah dikonfirmasi pengguna. */
+  allowed: boolean | null;
+  active: boolean;
+  autoCheck: boolean;
+  checkable: boolean;
+  status: AccountStatus;
+  checkedAt: number | null;
+  nextAt: number | null;
+  expiresAt: number | null;
+  limits: Limit[];
+};
+
+export type Tool = {
+  name: string;
+  installed: boolean;
+  location: string;
+  lastUsed: number | null;
+  tracked: boolean;
+};
+
+export type Server = { name: string; port: number; online: boolean };
+export type Connections = { tools: Tool[]; servers: Server[]; metered: boolean };
+
+export type Progress = {
+  scanning: boolean;
+  doneBytes: number;
+  totalBytes: number;
+  finishedAt: number | null;
+};
+
+export type Price = {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite5m: number;
+  cacheWrite1h: number;
+};
+
+export type Settings = {
+  language: 'id' | 'en';
+  theme: 'system' | 'light' | 'dark';
+  hideEmails: boolean;
+  autoCheck: boolean;
+  intervalMinutes: number;
+  gapSeconds: number;
+  pauseOnMetered: boolean;
+  notify: boolean;
+  warnPercent: number;
+  criticalPercent: number;
+  monthlyBudget: number | null;
+  closeToTray: boolean;
+  prices: Record<string, Price>;
+};
+
+export type Measure = 'tokens' | 'cost';

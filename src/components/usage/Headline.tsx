@@ -1,0 +1,39 @@
+import { useText } from '@/i18n';
+import type { Key } from '@/i18n';
+import type { Filter, Measure, Summary } from '@/lib/types';
+
+type Props = { summary: Summary; measure: Measure; filter: Filter };
+
+export function Headline({ summary, measure, filter }: Props) {
+  const { t, f } = useText();
+  const value = summary.totals[measure];
+  const before = summary.previous[measure];
+  const period = filter.day ? t('usage.dayBefore') : t(`range.${filter.days}` as Key);
+  const change = before > 0 ? value / before - 1 : null;
+
+  return (
+    <div>
+      <h1>
+        <span className="block text-[56px] leading-none font-semibold tracking-tight">
+          {measure === 'cost' ? f.money(value) : f.compact(value)}
+        </span>
+        <span className="mt-2 block text-base">{t(`usage.${measure}`)}</span>
+      </h1>
+      <p className="mt-1 text-muted">
+        {t('usage.sessions', { count: f.number(summary.sessions) })}
+        {change !== null && (
+          <>
+            {' · '}
+            {Math.abs(change) < 0.005
+              ? t('usage.same', { period })
+              : t(change > 0 ? 'usage.more' : 'usage.less', {
+                  percent: f.wholePercent(Math.abs(change)),
+                  period,
+                })}
+          </>
+        )}
+      </p>
+      {measure === 'cost' && <p className="mt-1 text-muted">{t('usage.costNote')}</p>}
+    </div>
+  );
+}

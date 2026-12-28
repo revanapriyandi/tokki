@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { createFormatter, folderName, isoDay, maskEmail } from './format';
+import { isCurrent, runsOutAt } from './limits';
+import { ticks } from './scale';
+import type { Limit } from './types';
+
+const HOUR = 3_600_000;
+const limit = (used: number, resetsAt: number | null): Limit => ({
+  window: 'five_hour',
+  minutes: 300,
+  used,
+  resetsAt,
+  observedAt: 0,
+  origin: 'api',
+});
+
+describe('format', () => {
+  it('memakai satuan K, M, dan B', () => {
+    expect(createFormatter('id').compact(19_700_000_000)).toBe('19,7B');
+    expect(createFormatter('en').compact(162_000_000)).toBe('162M');
+    expect(createFormatter('en').compact(999_950)).toBe('1M');
+    expect(createFormatter('id').compact(950)).toBe('950');
+  });
+
+  it('menyamarkan email dan memendekkan folder', () => {
+    expect(maskEmail('nama@contoh.id')).toBe('n•••@contoh.id');
+    expect(maskEmail('namapanjang@contoh.id')).toBe('na•••ng@contoh.id');
+    expect(folderName('C:\\Users\\a\\Projects\\Meteran')).toBe('Meteran');
+    expect(isoDay(new Date(2026, 0, 5, 23).getTime())).toBe('2026-01-05');
+  });
+});
+
+describe('limit', () => {
+  it('memperkirakan kapan jatah habis', () => {
+    // Dua jam berjalan dari lima jam, terpakai 80%: habis setengah jam lagi.
+    expect(runsOutAt(limit(80, 3 * HOUR), 0)).toBe(HOUR / 2);
+    expect(runsOutAt(limit(20, 3 * HOUR), 0)).toBeNull();
+    expect(runsOutAt(limit(100, 3 * HOUR), 0)).toBeNull();
+    expect(runsOutAt(limit(50, null), 0)).toBeNull();
+  });
+
+  it('mengabaikan periode yang sudah berganti', () => {
+    expect(isCurrent(limit(90, 5), 10)).toBe(false);
+    expect(isCurrent(limit(90, null), 10)).toBe(true);
+  });
+});
+
+describe('ticks', () => {
+  it('menutupi nilai terbesar dengan angka bulat', () => {
+    expect(ticks(4.2e9)).toEqual([0, 2e9, 4e9, 6e9]);
+    expect(ticks(0)).toEqual([0, 1]);
+    expect(ticks(7).at(-1)).toBeGreaterThanOrEqual(7);
+  });
+});
