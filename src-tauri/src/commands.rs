@@ -8,7 +8,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::accounts::checker::Request;
 use crate::accounts::view::{self, AccountView};
-use crate::accounts::{keys, login, vault};
+use crate::accounts::{github, keys, login, probe, vault};
 use crate::db::connections::{self, Connection};
 use crate::db::{self, accounts, settings};
 use crate::paths::now_ms;
@@ -152,6 +152,35 @@ pub fn connect_key(
     };
     vault::save(&connection.id, key).map_err(text)?;
     connect(&app, &state, &db::open(&state.database).map_err(text)?, &connection)
+}
+
+/// Meminta kode yang dimasukkan pengguna di GitHub. Bagian rahasianya tidak dikirim ke antarmuka.
+#[tauri::command(async)]
+pub fn github_code(state: State<AppState>) -> Answer<String> {
+    let code = github::request_code(&probe::agent())?;
+    let shown = code.user_code.clone();
+    *state.github.lock().unwrap() = Some(code);
+    Ok(shown)
+}
+
+#[tauri::command]
+pub fn github_open(app: AppHandle) -> Answer<()> {
+    app.opener().open_url(github::APPROVE_URL, None::<&str>).map_err(text)
+}
+
+/// Selesai saat pengguna menyetujui, menolak, atau membatalkan.
+#[tauri::command(async)]
+pub fn github_wait(app: AppHandle, state: State<AppState>) -> Answer<()> {
+    let code = state.github.lock().unwrap().clone().ok_or("loginIncomplete")?;
+    let wanted = || state.github.lock().unwrap().as_ref().is_some_and(|now| now.user_code == code.user_code);
+    let connection = github::wait(&probe::agent(), &code, wanted)?;
+    state.github.lock().unwrap().take();
+    connect(&app, &state, &db::open(&state.database).map_err(text)?, &connection)
+}
+
+#[tauri::command]
+pub fn github_cancel(state: State<AppState>) {
+    state.github.lock().unwrap().take();
 }
 
 /// Menghubungkan sendiri sudah berarti menyetujui, jadi akunnya langsung dicek.

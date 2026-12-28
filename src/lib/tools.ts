@@ -2,7 +2,7 @@ const NAMES: Record<string, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
   opencode: 'OpenCode',
-  copilot: 'Copilot CLI',
+  copilot: 'Copilot',
   antigravity: 'Antigravity',
   'openai-api': 'OpenAI API',
   'anthropic-api': 'Anthropic API',

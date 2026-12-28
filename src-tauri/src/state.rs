@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use std::sync::mpsc::Sender;
 
 use crate::accounts::checker::Request;
+use crate::accounts::github::DeviceCode;
 use crate::sources::Progress;
 
 pub const USAGE_CHANGED: &str = "usage-changed";
@@ -18,4 +19,6 @@ pub struct AppState {
     pub progress: Mutex<Progress>,
     pub rescan: Sender<()>,
     pub check: Sender<Request>,
+    /// Kode login GitHub yang sedang ditunggu. Kosong setelah selesai atau dibatalkan.
+    pub github: Mutex<Option<DeviceCode>>,
 }

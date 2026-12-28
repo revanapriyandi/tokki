@@ -1,7 +1,14 @@
 import type { Key, Translate } from '@/i18n';
 import type { Limit } from '@/lib/types';
 
-const NAMED = new Set(['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet', 'credit']);
+const NAMED = new Set([
+  'five_hour',
+  'seven_day',
+  'seven_day_opus',
+  'seven_day_sonnet',
+  'credit',
+  'premium',
+]);
 
 export function windowName(t: Translate, limit: Limit) {
   if (NAMED.has(limit.window)) return t(`window.${limit.window}` as Key);

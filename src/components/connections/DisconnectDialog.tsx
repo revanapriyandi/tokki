@@ -13,6 +13,7 @@ export function DisconnectDialog({ account, name }: { account: Account; name: st
     file: t('connections.disconnectFile'),
     login: t('connections.disconnectOwn'),
     key: t('connections.disconnectOwn'),
+    github: t('connections.disconnectOwn'),
   }[account.origin];
   return (
     <AlertDialog.Root>

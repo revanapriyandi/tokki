@@ -360,4 +360,19 @@ export const en: Record<keyof typeof id, string> = {
   'mascot.allActive': 'All accounts in use',
   'mascot.walk': 'Walk around the screen',
   'mascot.walkHint': 'Moves to a new spot now and then. Stops when touched or asleep.',
+  'github.title': 'GitHub Copilot',
+  'github.hint':
+    'Reads your remaining Copilot premium credits. Tokki does not ask for access to your repositories.',
+  'github.signIn': 'Sign in with GitHub',
+  'github.enter': 'Enter this code on GitHub, then approve Tokki.',
+  'github.copyOpen': 'Copy code and open GitHub',
+  'github.waiting': 'Waiting for your approval. The code lasts 15 minutes.',
+  'origin.github': 'Signed in with GitHub',
+  'statusHint.connectedGithub': 'Tokki renews this login automatically.',
+  'statusHint.rejectedGithub': 'Sign in with GitHub again from Connect an account.',
+  'connectError.githubDenied': 'The request was declined on GitHub. The account is not connected.',
+  'connectError.githubUnreachable':
+    'GitHub could not be reached. Check your internet and try again.',
+  'connectError.vaultFailed': 'The login could not be saved in the system credential vault.',
+  'window.premium': 'Premium credits',
 };

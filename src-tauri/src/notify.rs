@@ -88,6 +88,7 @@ pub fn tool_name(tool: &str) -> &str {
         "claude" => "Claude",
         "codex" => "Codex",
         "antigravity" => "Antigravity",
+        "copilot" => "Copilot",
         "openrouter-api" => "OpenRouter",
         other => other,
     }
@@ -99,6 +100,8 @@ fn window_name(settings: &Settings, limit: &Limit) -> &'static str {
         ("five_hour", true) => "5-hour limit",
         ("seven_day", false) => "jatah mingguan",
         ("seven_day", true) => "weekly limit",
+        ("premium", false) => "kredit premium",
+        ("premium", true) => "premium credits",
         (_, false) => "jatah",
         (_, true) => "limit",
     }

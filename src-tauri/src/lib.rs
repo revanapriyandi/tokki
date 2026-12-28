@@ -63,6 +63,10 @@ pub fn run() {
             commands::connect_login,
             commands::connect_file,
             commands::connect_key,
+            commands::github_code,
+            commands::github_open,
+            commands::github_wait,
+            commands::github_cancel,
             commands::disconnect_account,
             commands::rescan,
             commands::scan_progress,
@@ -98,7 +102,13 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 
     let (rescan, scan_requests) = mpsc::channel();
     let (check, check_requests) = mpsc::channel();
-    app.manage(AppState { database: database.clone(), progress: Mutex::default(), rescan, check });
+    app.manage(AppState {
+        database: database.clone(),
+        progress: Mutex::default(),
+        rescan,
+        check,
+        github: Mutex::default(),
+    });
     tray::create(app.handle(), &settings.language)?;
 
     let (handle, path) = (app.handle().clone(), database.clone());

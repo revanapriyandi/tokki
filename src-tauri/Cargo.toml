@@ -1,6 +1,6 @@
 [package]
 name = "tokki"
-version = "0.2.0"
+version = "0.3.0"
 description = "Pengukur pemakaian, limit, dan koneksi akun AI di komputer"
 edition = "2024"
 license = "MIT"

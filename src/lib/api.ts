@@ -33,6 +33,12 @@ export const api = {
   connectFile: (tool: string) => invoke<boolean>('connect_file', { tool }),
   connectKey: (tool: string, name: string, key: string) =>
     invoke<void>('connect_key', { tool, name, key }),
+  /** Kode yang dimasukkan pengguna di GitHub. */
+  githubCode: () => invoke<string>('github_code'),
+  githubOpen: () => invoke<void>('github_open'),
+  /** Menunggu sampai disetujui, ditolak, atau dibatalkan. */
+  githubWait: () => invoke<void>('github_wait'),
+  githubCancel: () => invoke<void>('github_cancel'),
   disconnect: (id: string) => invoke<void>('disconnect_account', { id }),
   rescan: () => invoke<void>('rescan'),
   progress: () => invoke<Progress>('scan_progress'),

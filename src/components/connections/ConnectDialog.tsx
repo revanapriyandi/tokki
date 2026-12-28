@@ -6,6 +6,7 @@ import { Picker } from '@/components/ui/Picker';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
 import { KEY_PROVIDERS, LOGIN_TOOLS, toolName } from '@/lib/tools';
+import { GithubSection } from './GithubSection';
 import { useConnect } from './useConnect';
 
 const FIELD =
@@ -24,6 +25,7 @@ export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () =>
       >
         {connect.message}
       </p>
+      <GithubSection connect={connect} />
       <LoginSection connect={connect} />
       <KeySection connect={connect} />
       <FileSection connect={connect} />

@@ -2,7 +2,16 @@ import { useState } from 'react';
 import { useText, type Key } from '@/i18n';
 import { toolName } from '@/lib/tools';
 
-const KNOWN = ['cliMissing', 'loginIncomplete', 'fileUnreadable', 'keyInvalid', 'otherAccount'];
+const KNOWN = [
+  'cliMissing',
+  'loginIncomplete',
+  'fileUnreadable',
+  'keyInvalid',
+  'otherAccount',
+  'githubDenied',
+  'githubUnreachable',
+  'vaultFailed',
+];
 
 type State = { busy: boolean; message: string; failed: boolean };
 
@@ -20,6 +29,10 @@ export function useConnect() {
       return !cancelled;
     } catch (reason) {
       const error = String(reason);
+      if (error === 'cancelled') {
+        setState({ busy: false, message: '', failed: false });
+        return false;
+      }
       const key = KNOWN.includes(error) ? (`connectError.${error}` as Key) : 'connectError.other';
       setState({ busy: false, message: t(key, { tool: toolName(tool), error }), failed: true });
       return false;

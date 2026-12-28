@@ -66,7 +66,7 @@ export type AccountStatus =
   | 'pending'
   | 'declined';
 
-export type Origin = 'detected' | 'login' | 'file' | 'key';
+export type Origin = 'detected' | 'login' | 'file' | 'key' | 'github';
 
 export type Account = {
   id: string;

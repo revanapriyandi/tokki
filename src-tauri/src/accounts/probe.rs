@@ -8,8 +8,8 @@ use ureq::http::Response;
 
 use super::keys::{self, Provider};
 use super::policy::Outcome;
-use super::{Account, claude, codex};
-use crate::sources::{CLAUDE, CODEX};
+use super::{Account, claude, codex, github};
+use crate::sources::{CLAUDE, CODEX, COPILOT};
 
 const CLAUDE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
 const CODEX_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
@@ -29,6 +29,9 @@ pub fn agent() -> Agent {
 
 pub fn run(agent: &Agent, account: &Account, now: i64) -> Outcome {
     let Some(credential) = &account.credential else { return Outcome::Rejected };
+    if account.tool == COPILOT {
+        return github::check(agent, &account.id, now);
+    }
     if let Some(provider) = keys::provider(account.tool) {
         return check_key(agent, provider, &credential.token, now);
     }
@@ -80,7 +83,7 @@ fn interpret(response: Response<ureq::Body>, tool: &str, now: i64) -> Outcome {
     }
 }
 
-fn read(mut response: Response<ureq::Body>) -> Result<Value, Outcome> {
+pub fn read(mut response: Response<ureq::Body>) -> Result<Value, Outcome> {
     match response.status().as_u16() {
         200 => {}
         401 | 403 => return Err(Outcome::Rejected),

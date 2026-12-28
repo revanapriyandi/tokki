@@ -354,4 +354,18 @@ export const id = {
   'mascot.allActive': 'Semua yang sedang dipakai',
   'mascot.walk': 'Jalan-jalan di layar',
   'mascot.walkHint': 'Sesekali berpindah tempat sendiri. Berhenti saat disentuh atau tidur.',
+  'github.title': 'GitHub Copilot',
+  'github.hint':
+    'Membaca sisa kredit premium Copilot. Tokki tidak meminta akses ke repositori Anda.',
+  'github.signIn': 'Masuk dengan GitHub',
+  'github.enter': 'Masukkan kode ini di GitHub, lalu setujui Tokki.',
+  'github.copyOpen': 'Salin kode dan buka GitHub',
+  'github.waiting': 'Menunggu persetujuan Anda. Kode berlaku 15 menit.',
+  'origin.github': 'Masuk dengan GitHub',
+  'statusHint.connectedGithub': 'Login diperbarui otomatis oleh Tokki.',
+  'statusHint.rejectedGithub': 'Masuk dengan GitHub lagi lewat Hubungkan akun.',
+  'connectError.githubDenied': 'Permintaan ditolak di GitHub. Akun belum terhubung.',
+  'connectError.githubUnreachable': 'GitHub tidak terjangkau. Periksa internet, lalu coba lagi.',
+  'connectError.vaultFailed': 'Login tidak bisa disimpan di brankas kredensial sistem.',
+  'window.premium': 'Kredit premium',
 };

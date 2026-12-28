@@ -92,6 +92,10 @@ function hintKey({ status, origin }: Account): Key {
     return `statusHint.${status}Key`;
   if (origin === 'login' && (status === 'expired' || status === 'rejected'))
     return 'statusHint.expiredLogin';
+  if (origin === 'github') {
+    if (status === 'connected') return 'statusHint.connectedGithub';
+    if (status === 'rejected' || status === 'signedOut') return 'statusHint.rejectedGithub';
+  }
   return `statusHint.${status}`;
 }
 

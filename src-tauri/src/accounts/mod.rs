@@ -4,6 +4,7 @@ pub mod antigravity;
 pub mod checker;
 pub mod claude;
 pub mod codex;
+pub mod github;
 pub mod jwt;
 pub mod keys;
 pub mod login;
@@ -18,7 +19,7 @@ use serde::Serialize;
 
 use crate::db::accounts::Limit;
 use crate::db::connections::Connection;
-use crate::sources::CODEX;
+use crate::sources::{CODEX, COPILOT};
 
 /// Rahasia ini sengaja tidak bisa ditulis sebagai JSON atau dicetak.
 #[derive(Clone)]
@@ -37,6 +38,8 @@ pub enum Origin {
     Login,
     File,
     Key,
+    /// Masuk dengan GitHub, untuk Copilot.
+    Github,
 }
 
 #[derive(Clone)]
@@ -84,6 +87,9 @@ pub fn all(connections: &[Connection]) -> Vec<Account> {
 }
 
 fn connected(connection: &Connection) -> Option<Account> {
+    if connection.tool == COPILOT {
+        return Some(github::account(connection));
+    }
     if connection.location.is_empty() {
         return keys::account(connection);
     }
