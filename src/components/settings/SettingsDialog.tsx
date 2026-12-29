@@ -44,6 +44,7 @@ const TABS = {
       'settings.autostart',
       'settings.closeToTray',
       'settings.checkUpdates',
+      'updates.notify',
     ],
   },
   sync: {
@@ -297,6 +298,12 @@ function AppSection() {
         hint={t('settings.checkUpdatesHint')}
         checked={settings.checkUpdates}
         onChange={(checkUpdates) => update({ checkUpdates })}
+      />
+      <ToggleField
+        label={t('updates.notify')}
+        hint={t('updates.notifyHint')}
+        checked={settings.notifyUpdates}
+        onChange={(notifyUpdates) => update({ notifyUpdates })}
       />
     </Section>
   );

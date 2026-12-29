@@ -1,7 +1,7 @@
 # Contributing
 
 Open an issue before a large change. Keep files small and focused on one job. Code comments and UI text are
-written in Indonesian first; every UI string also needs an English version in `src/i18n/en.ts`.
+written in Indonesian first; every UI string also needs an English version in `src/i18n/en.json`.
 
 ## Checks
 
@@ -9,6 +9,22 @@ written in Indonesian first; every UI string also needs an English version in `s
 
 - Never log, store, or display a credential. `AccountView` is the only account shape the interface receives.
 - Never send a request for an account the user has not approved. That rule lives in `accounts/policy.rs`.
+
+## Two interfaces
+
+On Windows the interface is drawn directly with Win32 and GDI (`src-tauri/src/native`), because WebView2 alone needs
+about 80 MB. macOS and Linux use the web interface in `src`. The mascot is web on every system. Both read the same
+texts and call the same commands in `src-tauri/src/commands.rs`, so a new feature needs a screen in each.
+
+- `native/canvas.rs` draws shapes, icons, and text. `native/ui.rs` handles input, focus, scrolling, and widgets.
+- `native/app` holds the screens. A screen reads `State` and leaves a `Command`; `work.rs` runs it on another thread.
+- Every widget registers a node with a name, which `access.rs` hands to screen readers.
+
+`cargo test native::` uses the whole window with sample data, without a screen. To look at every screen:
+
+```sh
+TOKKI_SHOTS=/some/folder cargo test draws_every_screen -- --ignored
+```
 
 ## Testing the real app (Windows)
 
@@ -19,7 +35,10 @@ $env:TOKKI_TEST_WINDOW = "1"
 .\src-tauri\target\release\tokki.exe --hidden
 ```
 
-Then, with an empty data folder, run `node scripts/connect.mjs`, `node scripts/interact.mjs`, and
+`powershell -File scripts/window.ps1` drives the native window through UI Automation, the same way a screen reader
+does. The `.mjs` scripts below drive the web interface instead, so start the app with `TOKKI_TEST_WINDOW` set to `web`.
+
+With an empty data folder, run `node scripts/connect.mjs`, `node scripts/interact.mjs`, and
 `node scripts/drive.mjs shots`. They use the accounts on your computer and send a few limit checks.
 
 `node scripts/features.mjs` covers the command palette, sessions, and budget. `node scripts/glance.mjs`

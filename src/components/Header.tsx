@@ -4,8 +4,7 @@ import { motion } from 'motion/react';
 import { RadioGroup } from 'radix-ui';
 import type { ReactNode } from 'react';
 import logo from '@/assets/icon.svg';
-import { WindowControls } from '@/components/WindowControls';
-import { IS_MAC, IS_WINDOWS } from '@/lib/platform';
+import { IS_MAC } from '@/lib/platform';
 import { Button } from '@/components/ui/Button';
 import { LoadingBar } from '@/components/ui/Loading';
 import { Picker } from '@/components/ui/Picker';
@@ -73,7 +72,6 @@ export function Header(props: Props) {
             <SettingsIcon aria-hidden className="size-4" />
           </Command>
         </div>
-        {IS_WINDOWS && <WindowControls />}
         <LoadingBar active={props.loading || scanning} />
       </div>
       {filtered && (

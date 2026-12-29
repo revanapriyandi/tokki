@@ -6,12 +6,12 @@ mod db;
 mod glance;
 mod mascot;
 #[cfg(windows)]
-mod memory;
-#[cfg(windows)]
 mod native;
 mod network;
 mod notify;
 mod paths;
+#[cfg(windows)]
+mod permissions;
 mod preview;
 mod scanner;
 mod sources;
@@ -35,7 +35,7 @@ use tauri_plugin_autostart::MacosLauncher;
 use state::AppState;
 
 /// Diberikan oleh autostart agar aplikasi mulai diam-diam di tray.
-const HIDDEN_FLAG: &str = "--hidden";
+pub const HIDDEN_FLAG: &str = "--hidden";
 
 /// Membuat jendela tanpa menampilkannya, agar uji otomatis tidak mengganggu layar.
 const TEST_WINDOW: &str = "TOKKI_TEST_WINDOW";
@@ -105,15 +105,17 @@ pub fn run() {
         .expect("Tokki gagal dijalankan")
         .run(|app, event| match event {
             // `code` kosong berarti jendela terakhir ditutup, bukan perintah Keluar dari tray.
-            RunEvent::ExitRequested { api, code: None, .. } if closes_to_tray(app) => api.prevent_exit(),
+            RunEvent::ExitRequested { api, code: None, .. }
+                if closes_to_tray(app) || tray::is_main_open(app) =>
+            {
+                api.prevent_exit();
+            }
             // Memperkecil dan mengembalikan jendela sama-sama dilaporkan sebagai perubahan ukuran.
             RunEvent::WindowEvent {
                 label,
                 event: WindowEvent::Resized(_) | WindowEvent::Focused(_) | WindowEvent::Destroyed,
                 ..
             } if label == tray::MAIN => {
-                #[cfg(windows)]
-                memory::sync(app);
                 mascot::sync(app);
             }
             RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. }
@@ -161,7 +163,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn closes_to_tray(app: &tauri::AppHandle) -> bool {
+pub fn closes_to_tray(app: &tauri::AppHandle) -> bool {
     let path = &app.state::<AppState>().database;
     db::open(path).and_then(|conn| db::settings::load(&conn)).is_ok_and(|settings| settings.close_to_tray)
 }

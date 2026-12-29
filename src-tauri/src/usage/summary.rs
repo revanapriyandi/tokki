@@ -109,6 +109,21 @@ pub struct Row {
 }
 
 impl Totals {
+    #[cfg(windows)]
+    pub fn plus(mut self, other: &Self) -> Self {
+        self.tokens += other.tokens;
+        self.input += other.input;
+        self.cache_read += other.cache_read;
+        self.cache_write += other.cache_write;
+        self.output += other.output;
+        self.thinking += other.thinking;
+        self.requests += other.requests;
+        self.cost += other.cost;
+        self.savings += other.savings;
+        self.unpriced_tokens += other.unpriced_tokens;
+        self
+    }
+
     pub fn add(&mut self, row: &Row, price: Option<Price>) {
         let written = row.write_5m + row.write_1h;
         let tokens = row.input + row.cache_read + written + row.output;

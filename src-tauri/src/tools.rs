@@ -91,20 +91,20 @@ const SERVERS: &[(&str, u16)] = &[
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolView {
-    name: &'static str,
+    pub name: &'static str,
     /// Salah berarti hanya data lamanya yang tersisa.
-    installed: bool,
-    location: String,
-    last_used: Option<i64>,
-    tracked: bool,
+    pub installed: bool,
+    pub location: String,
+    pub last_used: Option<i64>,
+    pub tracked: bool,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerView {
-    name: &'static str,
-    port: u16,
-    online: bool,
+    pub name: &'static str,
+    pub port: u16,
+    pub online: bool,
 }
 
 pub fn installed() -> Vec<ToolView> {

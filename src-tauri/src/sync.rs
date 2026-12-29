@@ -12,22 +12,22 @@ use crate::usage::price_update;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
-    tool: &'static str,
-    location: String,
+    pub tool: &'static str,
+    pub location: String,
     /// Lognya ada di komputer ini.
-    present: bool,
-    enabled: bool,
-    requests: i64,
-    last_used: Option<i64>,
+    pub present: bool,
+    pub enabled: bool,
+    pub requests: i64,
+    pub last_used: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    sources: Vec<Source>,
-    database_bytes: u64,
-    prices_updated_at: Option<i64>,
-    accounts_checked_at: Option<i64>,
+    pub sources: Vec<Source>,
+    pub database_bytes: u64,
+    pub prices_updated_at: Option<i64>,
+    pub accounts_checked_at: Option<i64>,
 }
 
 fn locations() -> [(&'static str, PathBuf); 9] {

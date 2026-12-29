@@ -182,8 +182,10 @@ Tokki finds Claude Code, Codex, Codex Switcher, and Antigravity Tools accounts b
 - Taskbar text appears on the main monitor only, and not on a vertical taskbar.
 - On Linux, the panel must support AppIndicator. GNOME needs an extension for it.
 - Pausing checks on a metered connection works only on Windows.
-- On Windows, Tokki uses about 4 MB of memory in the tray and 7 MB with the preview open. The main window uses about
-  110 MB.
+- On Windows, Tokki draws its own windows without WebView2: about 4 MB of memory in the tray, 7 MB with the preview
+  open, and 20 MB with the main window open.
+- Automatic updates are off by default and work only for copies set up by the Windows installer. The installer is matched
+  with the checksum of its GitHub release, but it is not signed yet.
 - The mascot uses about 220 MB of memory while it is on screen, and none when turned off.
 
 ## Development

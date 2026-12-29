@@ -2,18 +2,32 @@
 //!
 //! GDI sudah dimuat Windows untuk setiap program, jadi cara ini tidak memuat driver grafis.
 
+use std::collections::HashMap;
 use std::ffi::c_void;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Once;
 
 use windows::Win32::Foundation::{COLORREF, HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, ANTIALIASED_QUALITY, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
-    CLIP_DEFAULT_PRECIS, CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DIB_RGB_COLORS,
-    DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE,
-    DT_WORDBREAK, DeleteDC, DeleteObject, DrawTextW, GdiFlush, HBITMAP, HDC, HFONT, HGDIOBJ,
-    OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    AC_SRC_ALPHA, AC_SRC_OVER, ANTIALIASED_QUALITY, AddFontMemResourceEx, BITMAPINFO, BITMAPINFOHEADER,
+    BLENDFUNCTION, BitBlt, CLIP_DEFAULT_PRECIS, CreateCompatibleDC, CreateDIBSection, CreateFontW,
+    DEFAULT_CHARSET, DIB_RGB_COLORS, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX,
+    DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DT_WORDBREAK, DeleteDC, DeleteObject, DrawTextW, GdiFlush,
+    GetStockObject, HBITMAP, HDC, HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS, SRCCOPY, SYSTEM_FONT, SelectObject,
+    SetBkMode, SetTextCharacterExtra, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
-use windows::core::{Result, w};
+use windows::core::{PCWSTR, Result, w};
+
+use super::icons::{self, Icon};
+
+/// Hanken Grotesk, dipasang hanya untuk proses ini. Lisensinya ada di `assets/OFL.txt`.
+const FONTS: [&[u8]; 3] = [
+    include_bytes!("assets/tokki-sans-400.ttf"),
+    include_bytes!("assets/tokki-sans-500.ttf"),
+    include_bytes!("assets/tokki-sans-600.ttf"),
+];
+static INSTALL: Once = Once::new();
 
 /// Ukuran dan letak dalam piksel logis, sebelum dikalikan skala layar.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -35,6 +49,25 @@ impl Rect {
 
     pub fn moved(self, x: f32, y: f32) -> Self {
         Self { x: self.x + x, y: self.y + y, ..self }
+    }
+
+    pub fn right(&self) -> f32 {
+        self.x + self.w
+    }
+
+    pub fn bottom(&self) -> f32 {
+        self.y + self.h
+    }
+
+    /// Bagian yang dimiliki keduanya. Lebar atau tingginya nol bila tidak bersinggungan.
+    pub fn overlap(self, other: Self) -> Self {
+        let (x, y) = (self.x.max(other.x), self.y.max(other.y));
+        let (right, bottom) = (self.right().min(other.right()), self.bottom().min(other.bottom()));
+        Self::new(x, y, (right - x).max(0.0), (bottom - y).max(0.0))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.w <= 0.0 || self.h <= 0.0
     }
 
     pub fn grown(self, by: f32) -> Self {
@@ -70,6 +103,46 @@ pub struct Canvas {
     /// Penampung GDI: tempat huruf ditulis, lalu tempat hasil akhirnya dikirim ke jendela.
     surface: *mut u32,
     fonts: Vec<(Font, HFONT)>,
+    face: PCWSTR,
+    /// Hanya bagian ini yang bisa digambari, dalam piksel layar: kiri, atas, kanan, bawah.
+    clip: [i32; 4],
+    /// Tulisan yang sudah digambar GDI, supaya bingkai berikutnya tinggal menempelkannya.
+    written: HashMap<u64, Written>,
+    /// Lebar dan tinggi tulisan yang sudah diukur.
+    measured: HashMap<u64, (f32, f32)>,
+    turn: u32,
+    /// Ikon yang sudah digambar, menurut ukurannya di layar.
+    icons: HashMap<(Icon, i32), Vec<u8>>,
+    /// Gambar yang sudah disesuaikan ukurannya, menurut kunci dan ukurannya di layar.
+    pictures: HashMap<(u64, i32, i32), Vec<u8>>,
+}
+
+/// Kepekatan setiap piksel sebuah tulisan, dipotong pas di sekeliling hurufnya.
+struct Written {
+    x: i32,
+    y: i32,
+    width: i32,
+    cover: Vec<u8>,
+    turn: u32,
+}
+
+/// Simpanan yang lebih banyak dari ini dibersihkan dari tulisan yang tidak lagi terlihat.
+const MOST_WRITTEN: usize = 700;
+const MOST_MEASURED: usize = 4000;
+
+fn key(text: &str, font: Font, numbers: [i32; 3]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (text, font.size.to_bits(), font.weight, numbers).hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Gambar BGRA yang warnanya sudah dikalikan transparansinya.
+pub struct Picture<'a> {
+    /// Pembeda di dalam simpanan.
+    pub key: u64,
+    pub pixels: &'a [u8],
+    pub width: usize,
+    pub height: usize,
 }
 
 impl Canvas {
@@ -110,7 +183,86 @@ impl Canvas {
                 original,
                 surface: surface.cast(),
                 fonts: Vec::new(),
+                face: w!("Segoe UI"),
+                clip: [0, 0, width, height],
+                written: HashMap::new(),
+                measured: HashMap::new(),
+                turn: 0,
+                icons: HashMap::new(),
+                pictures: HashMap::new(),
             })
+        }
+    }
+
+    /// Memakai huruf Tokki. Tanpa ini hurufnya mengikuti Windows, seperti teks lain di taskbar.
+    pub fn with_app_font(mut self) -> Self {
+        INSTALL.call_once(|| {
+            for font in FONTS {
+                let mut count = 0;
+                unsafe {
+                    AddFontMemResourceEx(
+                        font.as_ptr().cast(),
+                        font.len() as u32,
+                        None,
+                        std::ptr::from_mut(&mut count),
+                    );
+                }
+            }
+        });
+        self.face = w!("Tokki Sans");
+        self
+    }
+
+    /// Mengganti ukuran tanpa memuat ulang huruf dan ikon.
+    pub fn resized(mut self, width: i32, height: i32, scale: f32) -> Result<Self> {
+        if (width.max(1), height.max(1), scale) == (self.width, self.height, self.scale) {
+            return Ok(self);
+        }
+        let mut next = Self::new(width, height, scale)?;
+        next.face = self.face;
+        if scale == self.scale {
+            next.fonts = std::mem::take(&mut self.fonts);
+            next.measured = std::mem::take(&mut self.measured);
+            next.icons = std::mem::take(&mut self.icons);
+            next.pictures = std::mem::take(&mut self.pictures);
+            // Huruf yang terpilih di perangkat lama tidak boleh ikut dilepas bersamanya.
+            unsafe { SelectObject(self.device, GetStockObject(SYSTEM_FONT)) };
+        }
+        Ok(next)
+    }
+
+    /// Dipanggil di awal setiap bingkai.
+    pub fn begin(&mut self) {
+        self.turn = self.turn.wrapping_add(1);
+        if self.written.len() > MOST_WRITTEN {
+            let turn = self.turn;
+            self.written.retain(|_, written| turn.wrapping_sub(written.turn) < 3);
+        }
+        if self.measured.len() > MOST_MEASURED {
+            self.measured.clear();
+        }
+    }
+
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    pub fn set_clip(&mut self, area: Rect) {
+        let bounds = self.to_pixels(area);
+        self.clip = [
+            bounds.left.clamp(0, self.width),
+            bounds.top.clamp(0, self.height),
+            bounds.right.clamp(0, self.width),
+            bounds.bottom.clamp(0, self.height),
+        ];
+    }
+
+    /// Mengisi seluruh bagian yang bisa digambari dengan satu warna pekat.
+    pub fn flood(&mut self, color: u32) {
+        let [left, top, right, bottom] = self.clip;
+        for row in top..bottom {
+            let start = (row * self.width) as usize;
+            self.pixels[start + left as usize..start + right.max(left) as usize].fill(0xFF00_0000 | color);
         }
     }
 
@@ -133,7 +285,7 @@ impl Canvas {
 
     /// Persegi bersudut lengkung. Lingkaran adalah persegi yang lengkungnya setengah lebarnya.
     pub fn fill(&mut self, area: Rect, radius: f32, ink: Ink) {
-        self.shape(area, 1.0, ink, |distance| (0.5 - distance).clamp(0.0, 1.0), radius);
+        self.shape(area, 1.0, ink, |distance| (0.5 - distance).clamp(0.0, 1.0), radius, (0.5, true));
     }
 
     /// Garis tepi di sisi dalam persegi.
@@ -142,21 +294,30 @@ impl Canvas {
         let cover = move |distance: f32| {
             (0.5 - distance).clamp(0.0, 1.0) * (distance + thickness + 0.5).clamp(0.0, 1.0)
         };
-        self.shape(area, 1.0, ink, cover, radius);
+        self.shape(area, 1.0, ink, cover, radius, (thickness + 0.5, false));
     }
 
-    /// Bayangan yang memudar sejauh `blur` di luar persegi.
+    /// Bayangan yang memudar sejauh `blur` di luar persegi. Bagian tengahnya dilewati karena tertutup panelnya.
     pub fn shadow(&mut self, area: Rect, radius: f32, blur: f32, ink: Ink) {
         let reach = blur * self.scale;
         let cover = move |distance: f32| {
             let near = (1.0 - distance.max(0.0) / reach).clamp(0.0, 1.0);
             near * near
         };
-        self.shape(area, reach, ink, cover, radius);
+        self.shape(area, reach, ink, cover, radius, (12.0 * self.scale, false));
     }
 
     /// `cover` menerima jarak ke tepi dalam piksel layar, negatif di dalam bentuk.
-    fn shape(&mut self, area: Rect, reach: f32, ink: Ink, cover: impl Fn(f32) -> f32, radius: f32) {
+    /// `inner` menyebut kedalaman yang nilainya sudah pasti: terisi penuh, atau kosong.
+    fn shape(
+        &mut self,
+        area: Rect,
+        reach: f32,
+        ink: Ink,
+        cover: impl Fn(f32) -> f32,
+        radius: f32,
+        inner: (f32, bool),
+    ) {
         let s = self.scale;
         let (x, y, w, h) = (area.x * s, area.y * s, area.w * s, area.h * s);
         if w <= 0.0 || h <= 0.0 || ink.1 <= 0.0 {
@@ -165,14 +326,39 @@ impl Canvas {
         let radius = (radius * s).min(w / 2.0).min(h / 2.0);
         let (cx, cy) = (x + w / 2.0, y + h / 2.0);
         let (hx, hy) = (w / 2.0 - radius, h / 2.0 - radius);
-        let bound = |value: f32, most: i32| (value as i32).clamp(0, most);
-        let (left, right) =
-            (bound((x - reach).floor(), self.width), bound((x + w + reach).ceil(), self.width));
-        let (top, bottom) =
-            (bound((y - reach).floor(), self.height), bound((y + h + reach).ceil(), self.height));
-        for row in top..bottom {
-            let dy = (row as f32 + 0.5 - cy).abs() - hy;
-            for column in left..right {
+        let [left, top, right, bottom] = self.clip;
+        let columns = ((x - reach).floor() as i32).max(left)..((x + w + reach).ceil() as i32).min(right);
+        let rows = ((y - reach).floor() as i32).max(top)..((y + h + reach).ceil() as i32).min(bottom);
+        let (depth, filled) = inner;
+        let strength = (ink.1 * 255.0).round() as u32;
+        for row in rows {
+            let from_middle = (row as f32 + 0.5 - cy).abs();
+            let dy = from_middle - hy;
+            // Bagian tengah baris ini nilainya sudah pasti, jadi tidak dihitung piksel demi piksel.
+            let half = if from_middle > h / 2.0 - depth || depth > radius && dy > 0.0 {
+                -1.0
+            } else if dy > 0.0 {
+                hx + ((radius - depth).powi(2) - dy * dy).max(0.0).sqrt()
+            } else {
+                w / 2.0 - depth
+            };
+            let sure = if half > 0.0 {
+                let start =
+                    ((cx - half + 0.5).ceil() as i32).clamp(columns.start, columns.end.max(columns.start));
+                start..((cx + half - 0.5).floor() as i32).clamp(start, columns.end.max(start))
+            } else {
+                columns.start..columns.start
+            };
+            if filled && !sure.is_empty() {
+                let start = (row * self.width) as usize;
+                let span = &mut self.pixels[start + sure.start as usize..start + sure.end as usize];
+                if strength >= 255 {
+                    span.fill(0xFF00_0000 | ink.0);
+                } else {
+                    span.iter_mut().for_each(|pixel| *pixel = over(*pixel, ink.0, strength));
+                }
+            }
+            for column in (columns.start..sure.start).chain(sure.end..columns.end) {
                 let dx = (column as f32 + 0.5 - cx).abs() - hx;
                 let outside = (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt();
                 let share = cover(outside + dx.max(dy).min(0.0) - radius) * ink.1;
@@ -184,23 +370,111 @@ impl Canvas {
         }
     }
 
-    /// Gambar persegi berpiksel BGRA yang warnanya sudah dikalikan transparansinya.
-    pub fn image(&mut self, source: &[u8], side: usize, area: Rect, alpha: f32) {
-        let s = self.scale;
-        let (x, y) = ((area.x * s).round() as i32, (area.y * s).round() as i32);
-        let (w, h) = ((area.w * s).round() as i32, (area.h * s).round() as i32);
+    /// Gambar yang disesuaikan ke `area`. Pengecilannya merata-ratakan piksel, jadi tepinya halus.
+    pub fn picture(&mut self, picture: &Picture, area: Rect, alpha: f32) {
+        let bounds = self.to_pixels(area);
+        let (w, h) = (bounds.right - bounds.left, bounds.bottom - bounds.top);
+        if w <= 0 || h <= 0 || alpha <= 0.0 || picture.pixels.len() < picture.width * picture.height * 4 {
+            return;
+        }
+        let key = (picture.key, w, h);
+        let fitted = self.pictures.remove(&key).unwrap_or_else(|| fit(picture, w as usize, h as usize));
         let strength = (alpha.clamp(0.0, 1.0) * 255.0) as u32;
-        for row in (y.max(0)..(y + h).min(self.height)).map(|row| row - y) {
-            for column in (x.max(0)..(x + w).min(self.width)).map(|column| column - x) {
-                let from = |at: i32, length: i32| (at as usize * side / length as usize).min(side - 1);
-                let index = (from(row, h) * side + from(column, w)) * 4;
-                let part = |offset: usize| u32::from(source[index + offset]) * strength / 255;
-                let pixel = &mut self.pixels[((y + row) * self.width + x + column) as usize];
+        let [left, top, right, bottom] = self.clip;
+        for row in bounds.top.max(top)..bounds.bottom.min(bottom) {
+            for column in bounds.left.max(left)..bounds.right.min(right) {
+                let index = (((row - bounds.top) * w + column - bounds.left) * 4) as usize;
+                let part = |offset: usize| u32::from(fitted[index + offset]) * strength / 255;
+                let pixel = &mut self.pixels[(row * self.width + column) as usize];
                 let keep = 255 - part(3);
                 let mix = |shift: u32, offset: usize| {
                     ((*pixel >> shift & 0xFF) * keep / 255 + part(offset)) << shift
                 };
                 *pixel = mix(0, 0) | mix(8, 1) | mix(16, 2) | mix(24, 3);
+            }
+        }
+        self.pictures.insert(key, fitted);
+    }
+
+    /// Ikon garis berukuran `size` di tengah `area`.
+    pub fn icon(&mut self, icon: Icon, area: Rect, size: f32, ink: Ink) {
+        let side = (size * self.scale).round() as i32;
+        let cover = self.icons.remove(&(icon, side)).unwrap_or_else(|| {
+            let ratio = side as f32 / icons::SIDE;
+            let lines: Vec<Vec<(f32, f32)>> = icons::lines(icon)
+                .into_iter()
+                .map(|line| line.into_iter().map(|(x, y)| (x * ratio, y * ratio)).collect())
+                .collect();
+            let mut mask = Mask::new([0, 0, side, side]);
+            lines.iter().for_each(|line| mask.line(line, icons::STROKE * ratio));
+            mask.cover.iter().map(|value| (value * 255.0) as u8).collect()
+        });
+        let at = |start: f32, length: f32| ((start + (length - size) / 2.0) * self.scale).round() as i32;
+        let (x, y) = (at(area.x, area.w), at(area.y, area.h));
+        let [left, top, right, bottom] = self.clip;
+        for row in y.max(top)..(y + side).min(bottom) {
+            for column in x.max(left)..(x + side).min(right) {
+                let share = f32::from(cover[((row - y) * side + column - x) as usize]) * ink.1;
+                if share > 0.0 {
+                    let pixel = &mut self.pixels[(row * self.width + column) as usize];
+                    *pixel = over(*pixel, ink.0, share.round() as u32);
+                }
+            }
+        }
+        self.icons.insert((icon, side), cover);
+    }
+
+    /// Garis bersudut bulat yang melewati semua titik.
+    pub fn line(&mut self, points: &[(f32, f32)], thickness: f32, ink: Ink) {
+        let s = self.scale;
+        let points: Vec<_> = points.iter().map(|(x, y)| (x * s, y * s)).collect();
+        let reach = thickness * s / 2.0 + 1.0;
+        let edge = |pick: fn(&(f32, f32)) -> f32, start: f32, choose: fn(f32, f32) -> f32| {
+            points.iter().map(pick).fold(start, choose)
+        };
+        let [left, top, right, bottom] = self.clip;
+        let bounds = [
+            left.max((edge(|at| at.0, f32::MAX, f32::min) - reach).floor() as i32),
+            top.max((edge(|at| at.1, f32::MAX, f32::min) - reach).floor() as i32),
+            right.min((edge(|at| at.0, f32::MIN, f32::max) + reach).ceil() as i32),
+            bottom.min((edge(|at| at.1, f32::MIN, f32::max) + reach).ceil() as i32),
+        ];
+        if points.is_empty() || bounds[0] >= bounds[2] || bounds[1] >= bounds[3] {
+            return;
+        }
+        let mut mask = Mask::new(bounds);
+        mask.line(&points, thickness * s);
+        self.blend(&mask, ink);
+    }
+
+    fn blend(&mut self, mask: &Mask, ink: Ink) {
+        let [left, top, right, bottom] = mask.bounds;
+        let mut covers = mask.cover.iter();
+        for row in top..bottom {
+            for column in left..right {
+                let share = covers.next().copied().unwrap_or(0.0) * ink.1;
+                if share > 0.0 {
+                    let pixel = &mut self.pixels[(row * self.width + column) as usize];
+                    *pixel = over(*pixel, ink.0, (share * 255.0).round() as u32);
+                }
+            }
+        }
+    }
+
+    /// Bidang di antara kurva dan garis dasar `base`. Titiknya urut dari kiri ke kanan.
+    pub fn area(&mut self, points: &[(f32, f32)], base: f32, ink: Ink) {
+        let s = self.scale;
+        let [left, top, right, bottom] = self.clip;
+        let strength = |share: f32| (share.clamp(0.0, 1.0) * ink.1 * 255.0).round() as u32;
+        for pair in points.windows(2) {
+            let ((x0, y0), (x1, y1)) = ((pair[0].0 * s, pair[0].1 * s), (pair[1].0 * s, pair[1].1 * s));
+            for column in (x0.round() as i32).max(left)..(x1.round() as i32).min(right) {
+                let part = ((column as f32 + 0.5 - x0) / (x1 - x0).max(0.001)).clamp(0.0, 1.0);
+                let height = y0 + (y1 - y0) * part;
+                for row in (height.floor() as i32).max(top)..((base * s).round() as i32).min(bottom) {
+                    let pixel = &mut self.pixels[(row * self.width + column) as usize];
+                    *pixel = over(*pixel, ink.0, strength(row as f32 + 1.0 - height));
+                }
             }
         }
     }
@@ -214,44 +488,87 @@ impl Canvas {
         self.write(text, area, font, ink, align | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
 
+    /// Satu baris teks di tengah tinggi `area`.
+    pub fn label(&mut self, text: &str, area: Rect, font: Font, ink: Ink, align: Align) {
+        let align = match align {
+            Align::Left => DRAW_TEXT_FORMAT(0),
+            Align::Center => DT_CENTER,
+            Align::Right => DT_RIGHT,
+        };
+        self.write(text, area, font, ink, align | DT_SINGLELINE | DT_END_ELLIPSIS | DT_VCENTER);
+    }
+
     /// Teks yang turun ke baris berikutnya bila tidak muat.
     pub fn paragraph(&mut self, text: &str, area: Rect, font: Font, ink: Ink) {
         self.write(text, area, font, ink, DT_WORDBREAK);
     }
 
     fn write(&mut self, text: &str, area: Rect, font: Font, ink: Ink, format: DRAW_TEXT_FORMAT) {
-        let mut bounds = self.to_pixels(area);
-        let shown = RECT {
-            left: bounds.left.clamp(0, self.width),
-            top: bounds.top.clamp(0, self.height),
-            right: bounds.right.clamp(0, self.width),
-            bottom: bounds.bottom.clamp(0, self.height),
-        };
-        if text.is_empty() || shown.left >= shown.right || shown.top >= shown.bottom {
+        let bounds = self.to_pixels(area);
+        let size = (bounds.right - bounds.left, bounds.bottom - bounds.top);
+        let [left, top, right, bottom] = self.clip;
+        let hidden =
+            bounds.left >= right || bounds.right <= left || bounds.top >= bottom || bounds.bottom <= top;
+        if text.is_empty() || hidden || size.0 <= 0 || size.1 <= 0 {
             return;
         }
+        let key = key(text, font, [size.0, size.1, format.0 as i32]);
+        let mut written = self.written.remove(&key).unwrap_or_else(|| self.trace(text, size, font, format));
+        written.turn = self.turn;
+        let start = (bounds.left + written.x, bounds.top + written.y);
+        let height = written.cover.len() as i32 / written.width.max(1);
+        let strength = (ink.1.clamp(0.0, 1.0) * 256.0) as u32;
+        let columns = start.0.max(left)..(start.0 + written.width).min(right);
+        for row in start.1.max(top)..(start.1 + height).min(bottom) {
+            if columns.is_empty() {
+                break;
+            }
+            let from = ((row - start.1) * written.width + columns.start - start.0) as usize;
+            let covers = &written.cover[from..from + columns.len()];
+            let begin = (row * self.width + columns.start) as usize;
+            for (pixel, cover) in self.pixels[begin..begin + columns.len()].iter_mut().zip(covers) {
+                if *cover > 0 {
+                    *pixel = over(*pixel, ink.0, (u32::from(*cover) * strength) >> 8);
+                }
+            }
+        }
+        self.written.insert(key, written);
+    }
+
+    /// Menulis sekali dengan GDI di sudut penampungnya, lalu menyalin kepekatannya.
+    fn trace(&mut self, text: &str, size: (i32, i32), font: Font, format: DRAW_TEXT_FORMAT) -> Written {
         self.select(font);
-        let columns = shown.left as usize..shown.right as usize;
+        let (wide, high) = (size.0.min(self.width) as usize, size.1.min(self.height) as usize);
         let width = self.width as usize;
         // Aman: penampungnya sebesar kanvas, dan GDI sudah selesai menulis setelah `GdiFlush`.
         let surface = unsafe { std::slice::from_raw_parts_mut(self.surface, self.pixels.len()) };
-        for row in shown.top as usize..shown.bottom as usize {
-            surface[row * width..][columns.clone()].fill(0);
+        for row in 0..high {
+            surface[row * width..][..wide].fill(0);
         }
         let mut letters: Vec<u16> = text.encode_utf16().collect();
+        let mut bounds = RECT { left: 0, top: 0, right: size.0, bottom: size.1 };
         unsafe {
             DrawTextW(self.device, &mut letters, &mut bounds, format | DT_NOPREFIX);
             GdiFlush().ok().ok();
         }
-        for row in shown.top as usize..shown.bottom as usize {
-            for column in columns.clone() {
-                // Huruf putih di atas hitam: terangnya sama dengan seberapa penuh piksel itu terisi.
-                let cover = surface[row * width + column] & 0xFF;
-                if cover > 0 {
-                    let pixel = &mut self.pixels[row * width + column];
-                    *pixel = over(*pixel, ink.0, (cover as f32 * ink.1).round() as u32);
-                }
-            }
+        // Huruf putih di atas hitam: terangnya sama dengan seberapa penuh piksel itu terisi.
+        let lit = |row: usize, column: usize| surface[row * width + column] as u8;
+        let (mut x, mut y, mut right, mut bottom) = (wide, high, 0, 0);
+        for row in 0..high {
+            let line = &surface[row * width..][..wide];
+            let Some(first) = line.iter().position(|pixel| pixel & 0xFF > 0) else { continue };
+            let last = line.iter().rposition(|pixel| pixel & 0xFF > 0).unwrap_or(first);
+            (x, right) = (x.min(first), right.max(last + 1));
+            (y, bottom) = (y.min(row), row + 1);
+        }
+        let (x, right) = (x.min(right), right);
+        let cover = (y..bottom).flat_map(|row| (x..right).map(move |column| (row, column)));
+        Written {
+            x: x as i32,
+            y: y.min(bottom) as i32,
+            width: (right - x) as i32,
+            cover: cover.map(|(row, column)| lit(row, column)).collect(),
+            turn: self.turn,
         }
     }
 
@@ -265,11 +582,21 @@ impl Canvas {
     }
 
     fn bounds(&mut self, text: &str, font: Font, width: f32, format: DRAW_TEXT_FORMAT) -> (f32, f32) {
+        // GDI membaca di luar batas bila teksnya kosong.
+        if text.is_empty() {
+            return (0.0, 0.0);
+        }
+        let key = key(text, font, [(width * self.scale) as i32, format.0 as i32, 0]);
+        if let Some(known) = self.measured.get(&key) {
+            return *known;
+        }
         self.select(font);
         let mut area = RECT { right: (width * self.scale) as i32, ..Default::default() };
         let mut letters: Vec<u16> = text.encode_utf16().collect();
         unsafe { DrawTextW(self.device, &mut letters, &mut area, format | DT_CALCRECT | DT_NOPREFIX) };
-        (area.right as f32 / self.scale, area.bottom as f32 / self.scale)
+        let size = (area.right as f32 / self.scale, area.bottom as f32 / self.scale);
+        self.measured.insert(key, size);
+        size
     }
 
     fn to_pixels(&self, area: Rect) -> RECT {
@@ -296,13 +623,27 @@ impl Canvas {
                     CLIP_DEFAULT_PRECIS,
                     ANTIALIASED_QUALITY,
                     0,
-                    w!("Segoe UI"),
+                    self.face,
                 )
             };
             self.fonts.push((font, handle));
             handle
         });
-        unsafe { SelectObject(self.device, handle.into()) };
+        // Huruf besar sedikit dirapatkan, seperti judul di versi web.
+        let tighter = if font.size >= 24.0 { -(font.size * self.scale * 0.012).round() as i32 } else { 0 };
+        unsafe {
+            SelectObject(self.device, handle.into());
+            SetTextCharacterExtra(self.device, tighter);
+        }
+    }
+
+    /// Mengirim gambarnya ke jendela biasa.
+    pub fn show(&self, target: HDC) -> Result<()> {
+        unsafe {
+            std::ptr::copy_nonoverlapping(self.pixels.as_ptr(), self.surface, self.pixels.len());
+            GdiFlush().ok().ok();
+            BitBlt(target, 0, 0, self.width, self.height, Some(self.device), 0, 0, SRCCOPY)
+        }
     }
 
     /// Mengirim gambarnya ke jendela berlapis. `at` kosong berarti letaknya tidak berubah.
@@ -346,17 +687,83 @@ impl Drop for Canvas {
     }
 }
 
+/// Seberapa penuh setiap piksel terisi garis, dihitung sekali sebelum diwarnai supaya sambungannya tidak menebal.
+struct Mask {
+    bounds: [i32; 4],
+    cover: Vec<f32>,
+}
+
+impl Mask {
+    fn new(bounds: [i32; 4]) -> Self {
+        let size = (bounds[2] - bounds[0]) as usize * (bounds[3] - bounds[1]) as usize;
+        Self { bounds, cover: vec![0.0; size] }
+    }
+
+    fn line(&mut self, points: &[(f32, f32)], thickness: f32) {
+        let half = thickness / 2.0;
+        let [left, top, right, bottom] = self.bounds;
+        let single = [points[0], points[0]];
+        let pairs = if points.len() == 1 { single.windows(2) } else { points.windows(2) };
+        for pair in pairs {
+            let ((ax, ay), (bx, by)) = (pair[0], pair[1]);
+            let (dx, dy) = (bx - ax, by - ay);
+            let length = (dx * dx + dy * dy).max(1e-6);
+            let reach = half + 1.0;
+            let span = |a: f32, b: f32, least: i32, most: i32| {
+                ((a.min(b) - reach).floor() as i32).max(least)..((a.max(b) + reach).ceil() as i32).min(most)
+            };
+            for row in span(ay, by, top, bottom) {
+                for column in span(ax, bx, left, right) {
+                    let (px, py) = (column as f32 + 0.5 - ax, row as f32 + 0.5 - ay);
+                    let along = ((px * dx + py * dy) / length).clamp(0.0, 1.0);
+                    let distance = ((px - along * dx).powi(2) + (py - along * dy).powi(2)).sqrt();
+                    let share = (half + 0.5 - distance).clamp(0.0, 1.0);
+                    let at = ((row - top) * (right - left) + column - left) as usize;
+                    self.cover[at] = self.cover[at].max(share);
+                }
+            }
+        }
+    }
+}
+
+/// Merata-ratakan piksel asal yang tertutup setiap piksel tujuan.
+fn fit(picture: &Picture, width: usize, height: usize) -> Vec<u8> {
+    let mut result = Vec::with_capacity(width * height * 4);
+    let range = |at: usize, count: usize, source: usize| {
+        let start = at * source / count;
+        start..((at + 1) * source).div_ceil(count).clamp(start + 1, source)
+    };
+    for row in 0..height {
+        for column in 0..width {
+            let mut sum = [0u32; 4];
+            let mut count = 0;
+            for y in range(row, height, picture.height) {
+                for x in range(column, width, picture.width) {
+                    let index = (y * picture.width + x) * 4;
+                    for (total, part) in sum.iter_mut().zip(&picture.pixels[index..index + 4]) {
+                        *total += u32::from(*part);
+                    }
+                    count += 1;
+                }
+            }
+            result.extend(sum.map(|total| (total / count) as u8));
+        }
+    }
+    result
+}
+
 /// Menumpuk warna di atas piksel yang warnanya sudah dikalikan transparansinya.
+#[inline]
 fn over(below: u32, color: u32, alpha: u32) -> u32 {
     let alpha = alpha.min(255);
     let keep = 255 - alpha;
-    let mix = |shift: u32| {
-        let old = below >> shift & 0xFF;
-        let new = color >> shift & 0xFF;
-        ((old * keep + new * alpha + 127) / 255) << shift
+    let color = 0xFF00_0000 | color;
+    // Dua kanal dihitung sekaligus. Hasilnya sama persis dengan pembagian 255 yang dibulatkan.
+    let mix = |below: u32, above: u32| {
+        let sum = (below & 0x00FF_00FF) * keep + (above & 0x00FF_00FF) * alpha + 0x0080_0080;
+        (sum + (sum >> 8 & 0x00FF_00FF)) >> 8 & 0x00FF_00FF
     };
-    let opacity = alpha + ((below >> 24) * keep + 127) / 255;
-    opacity << 24 | mix(16) | mix(8) | mix(0)
+    mix(below >> 8, color >> 8) << 8 | mix(below, color)
 }
 
 #[cfg(test)]
@@ -368,6 +775,10 @@ mod tests {
         assert_eq!(over(0, 0xFF_FFFF, 255), 0xFFFF_FFFF);
         assert_eq!(over(0xFF00_0000, 0xFF_FFFF, 128), 0xFF80_8080);
         assert_eq!(over(0, 0xFF_0000, 0), 0);
+        for (below, above, alpha) in [(0u32, 255u32, 77u32), (200, 13, 128), (255, 0, 1), (90, 91, 254)] {
+            let exact = ((below * (255 - alpha) + above * alpha) as f32 / 255.0).round() as u32;
+            assert_eq!(over(0xFF00_0000 | below, above, alpha) & 0xFF, exact);
+        }
         // Satu tingkat transparansi tetap menerima klik di jendela berlapis.
         assert_eq!(over(0, 0, 1) >> 24, 1);
     }
@@ -391,6 +802,7 @@ mod tests {
         assert!(wide > 50.0 && wide < 100.0 && high > 14.0 && high < 24.0, "{wide} {high}");
         canvas.text("339M token", Rect::new(0.0, 0.0, 100.0, 30.0), font, Ink(0xFF_FFFF, 1.0), Align::Left);
         assert!(canvas.pixels().iter().any(|pixel| pixel >> 24 > 200));
+        assert_eq!(canvas.measure("", font), (0.0, 0.0));
         let one = canvas.paragraph_height("satu dua tiga empat lima", font, 1000.0);
         assert!(canvas.paragraph_height("satu dua tiga empat lima", font, 60.0) > 2.0 * one);
     }

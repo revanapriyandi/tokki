@@ -90,6 +90,34 @@ pub fn show(app: &AppHandle) {
     open(app, true);
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MainWindow {
+    Closed,
+    Hidden,
+    Minimized,
+    Visible,
+}
+
+/// Jendela utama digambar langsung di Windows, dan berupa webview di sistem lain.
+pub fn main_window(app: &AppHandle) -> MainWindow {
+    #[cfg(windows)]
+    if let Some(native) = crate::native::app::window::status() {
+        return native;
+    }
+    let Some(window) = app.get_webview_window(MAIN) else { return MainWindow::Closed };
+    if window.is_minimized().unwrap_or(false) {
+        MainWindow::Minimized
+    } else if window.is_visible().unwrap_or(false) {
+        MainWindow::Visible
+    } else {
+        MainWindow::Hidden
+    }
+}
+
+pub fn is_main_open(app: &AppHandle) -> bool {
+    main_window(app) != MainWindow::Closed
+}
+
 /// Membuka jendela utama langsung di tampilan tertentu.
 pub fn go(app: &AppHandle, destination: Destination) {
     *app.state::<AppState>().destination.lock().unwrap() = Some(destination);
@@ -98,6 +126,10 @@ pub fn go(app: &AppHandle, destination: Destination) {
 }
 
 pub fn open(app: &AppHandle, visible: bool) {
+    #[cfg(windows)]
+    if !wants_web() {
+        return crate::native::app::window::open(app, visible);
+    }
     let app = app.clone();
     // Membuat jendela dari dalam penangan peristiwa bisa mengunci Windows, jadi dikerjakan di thread lain.
     std::thread::spawn(move || {
@@ -128,10 +160,14 @@ pub fn open(app: &AppHandle, visible: bool) {
     });
 }
 
+/// `TOKKI_TEST_WINDOW=web` membuka antarmuka web di Windows, untuk menguji versi macOS dan Linux.
+#[cfg(windows)]
+fn wants_web() -> bool {
+    std::env::var_os("TOKKI_TEST_WINDOW").is_some_and(|value| value == "web")
+}
+
 /// Navigasi Tokki sekaligus menjadi bilah judulnya. Di Linux, bilah judul setiap desktop berbeda, jadi dibiarkan.
 fn title_bar(builder: WindowBuilder<'_>) -> WindowBuilder<'_> {
-    #[cfg(windows)]
-    let builder = builder.decorations(false).shadow(true);
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
     builder

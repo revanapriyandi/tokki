@@ -14,10 +14,11 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+use crate::db;
 use crate::db::settings::{self, Settings};
 use crate::paths::data_dir;
 use crate::state::AppState;
-use crate::{db, tray};
+use crate::tray::{self, MainWindow};
 
 pub const LABEL: &str = "mascot";
 const POSITION: &str = "mascotPosition";
@@ -52,10 +53,9 @@ fn width(settings: &Settings) -> f64 {
 }
 
 fn wanted(app: &AppHandle, settings: &Settings) -> bool {
-    let main = app.get_webview_window(tray::MAIN);
-    let minimized = main.as_ref().is_some_and(|window| window.is_minimized().unwrap_or(false));
-    let closed = main.is_none();
-    let visible = main.is_some_and(|window| window.is_visible().unwrap_or(false)) && !minimized;
+    let main = tray::main_window(app);
+    let (closed, minimized) = (main == MainWindow::Closed, main == MainWindow::Minimized);
+    let visible = main == MainWindow::Visible;
     if visible {
         *app.state::<Mascot>().dismissed.lock().unwrap() = false;
     }
@@ -260,14 +260,22 @@ pub fn mascot_look(app: AppHandle) -> Option<(f64, f64)> {
     Some(((x / reach).clamp(-1.0, 1.0), (y / reach).clamp(-1.0, 1.0)))
 }
 
-fn image_path() -> PathBuf {
+pub fn image_path() -> PathBuf {
     data_dir().join("mascot.png")
 }
 
 /// Gambar yang sudah diolah antarmuka, dikirim sebagai PNG dalam base64.
 #[tauri::command(async)]
 pub fn save_mascot_image(data: String) -> Result<(), String> {
-    fs::write(image_path(), decode_png(&data)?).map_err(|error| error.to_string())
+    store_image(&decode_png(&data)?).map_err(Into::into)
+}
+
+/// Menyimpan PNG yang sudah diolah.
+pub fn store_image(png: &[u8]) -> Result<(), &'static str> {
+    if png.len() > MAX_IMAGE_BYTES {
+        return Err("imageTooLarge");
+    }
+    fs::write(image_path(), png).map_err(|_| "imageInvalid")
 }
 
 #[tauri::command(async)]

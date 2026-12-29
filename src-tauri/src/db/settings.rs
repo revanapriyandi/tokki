@@ -26,6 +26,10 @@ pub struct Settings {
     pub monthly_budget: Option<f64>,
     pub close_to_tray: bool,
     pub check_updates: bool,
+    /// Satu pemberitahuan untuk setiap versi baru.
+    pub notify_updates: bool,
+    /// Memasang versi baru sendiri. Hanya berlaku untuk pemasangan lewat installer Windows.
+    pub auto_update: bool,
     /// Seberapa sering log dibaca.
     pub scan_seconds: u64,
     /// Alat yang lognya tidak dibaca.
@@ -63,6 +67,8 @@ impl Default for Settings {
             monthly_budget: None,
             close_to_tray: true,
             check_updates: true,
+            notify_updates: true,
+            auto_update: false,
             scan_seconds: 30,
             disabled_sources: Vec::new(),
             update_prices: true,

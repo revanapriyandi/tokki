@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 pub const HOUR_MS: i64 = 3_600_000;
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Filter {
     /// Jumlah hari: 1 berarti 24 jam terakhir.

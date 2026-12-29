@@ -1,7 +1,8 @@
 //! Tata letak dan gambar pratinjau. Tidak mengenal jendela, jadi bisa diuji tanpa menampilkan apa pun.
 
-use super::canvas::{Align, Canvas, Font, Ink, Rect};
+use super::canvas::{Align, Canvas, Font, Ink, Picture, Rect};
 use super::content::Content;
+use super::theme::{BODY, SMALL, STRONG, Theme, tool_color};
 
 pub const WIDTH: f32 = 360.0;
 /// Ruang di sekeliling panel untuk bayangannya, sekaligus jarak dari taskbar.
@@ -16,70 +17,11 @@ const STEP: f32 = 0.03;
 /// Lama seluruh animasi pembuka.
 pub const OPENING: f32 = RISE + 14.0 * STEP;
 
-const CAT_SIDE: usize = 192;
-const CAT: &[u8] = include_bytes!("cat-sleep.zst");
+pub const CAT_SIDE: usize = 264;
+const CAT: &[u8] = include_bytes!("assets/cat-sleep.zst");
 
-const fn font(size: f32, weight: i32) -> Font {
-    Font { size, weight }
-}
-const LARGE: Font = font(28.0, 700);
-const TITLE: Font = font(16.0, 600);
-const BODY: Font = font(14.0, 400);
-const STRONG: Font = font(14.0, 600);
-const SMALL: Font = font(12.0, 400);
-
-/// Sama dengan warna di `src/styles.css`.
-pub struct Theme {
-    panel: u32,
-    line: u32,
-    edge: u32,
-    ink: u32,
-    muted: u32,
-    good: u32,
-    activity: u32,
-    focus: u32,
-    is_dark: bool,
-}
-
-pub const DARK: Theme = Theme {
-    panel: 0x161616,
-    line: 0x2A2A2A,
-    edge: 0x7A7A7A,
-    ink: 0xF2F2F2,
-    muted: 0xA6A6A6,
-    good: 0x4FCE82,
-    activity: 0x6AA5FF,
-    focus: 0x6AA5FF,
-    is_dark: true,
-};
-
-pub const LIGHT: Theme = Theme {
-    panel: 0xFFFFFF,
-    line: 0xE2E2E0,
-    edge: 0x8A8A86,
-    ink: 0x171717,
-    muted: 0x5C5C59,
-    good: 0x0B7A34,
-    activity: 0x1F6FE0,
-    focus: 0x1F6FE0,
-    is_dark: false,
-};
-
-fn tool_color(tool: &str, theme: &Theme) -> u32 {
-    let (light, dark) = match tool {
-        "claude" => (0xD9591C, 0xE76624),
-        "codex" => (0x191919, 0xEFEFEF),
-        "opencode" => (0x008F83, 0x00A888),
-        "copilot" => (0x6A4CE2, 0x9887EF),
-        "gemini" => (0x1F6FE0, 0x5C9BFF),
-        "qwen" => (0xC2337F, 0xEE73B3),
-        "kilo" => (0x8A7000, 0xD9C02F),
-        "hermes" => (0xA05A2C, 0xCF9468),
-        "pi" => (0x5F6B7A, 0x94A3B8),
-        _ => (theme.edge, theme.edge),
-    };
-    if theme.is_dark { dark } else { light }
-}
+const LARGE: Font = Font { size: 28.0, weight: 600 };
+const HEAD: Font = Font { size: 16.0, weight: 600 };
 
 /// Tujuan sebuah klik.
 #[derive(Debug, Clone, PartialEq)]
@@ -165,7 +107,7 @@ pub fn backdrop(canvas: &mut Canvas, height: f32, theme: &Theme) {
         MARGIN - 2.0,
         Ink(0, if theme.is_dark { 0.45 } else { 0.22 }),
     );
-    canvas.fill(panel, RADIUS, Ink(theme.panel, 1.0));
+    canvas.fill(panel, RADIUS, Ink(theme.raised, 1.0));
     canvas.stroke(panel, RADIUS, 1.0, Ink(theme.line, 1.0));
 }
 
@@ -198,7 +140,7 @@ pub fn paint(canvas: &mut Canvas, content: &Content, layout: &Layout, theme: &Th
     let rise = (1.0 - shown) * 10.0;
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(origin.0 + x, origin.1 + y, w, h);
     canvas.text(&content.tokens, at(PADDING, 12.0 + rise, 190.0, 38.0), LARGE, ink(shown), Align::Left);
-    canvas.text(&content.cost, at(PADDING, 24.0 + rise, INNER, 22.0), TITLE, ink(shown), Align::Right);
+    canvas.text(&content.cost, at(PADDING, 24.0 + rise, INNER, 22.0), HEAD, ink(shown), Align::Right);
     canvas.text(content.words.today, at(PADDING, 50.0 + rise, 150.0, 18.0), SMALL, muted(shown), Align::Left);
     canvas.text(
         content.words.value,
@@ -218,7 +160,8 @@ pub fn paint(canvas: &mut Canvas, content: &Content, layout: &Layout, theme: &Th
         let button = layout.items.last().map_or(0.0, |item| item.area.y);
         let cat = at((WIDTH - 96.0) / 2.0, button - 140.0 + (1.0 - shown) * 10.0, 96.0, 96.0);
         if let Ok(pixels) = zstd::decode_all(CAT) {
-            canvas.image(&pixels, CAT_SIDE, cat, shown);
+            let picture = Picture { key: 0, pixels: &pixels, width: CAT_SIDE, height: CAT_SIDE };
+            canvas.picture(&picture, cat, shown);
         }
         canvas.text(
             content.words.empty,
@@ -297,6 +240,7 @@ mod tests {
 
     use super::*;
     use crate::db::{self, events::UsageEvent, settings::Settings};
+    use crate::native::theme::{DARK, LIGHT};
 
     fn sample(empty: bool) -> Content {
         let conn = db::memory();
@@ -324,7 +268,7 @@ mod tests {
 
     #[test]
     fn rows_never_overlap_and_all_fit_in_the_panel() {
-        let mut canvas = Canvas::new(1, 1, 1.25).unwrap();
+        let mut canvas = Canvas::new(1, 1, 1.25).unwrap().with_app_font();
         for empty in [false, true] {
             let content = sample(empty);
             let found = layout(&mut canvas, &content);
@@ -351,9 +295,9 @@ mod tests {
         ] {
             let content = sample(empty);
             let scale = 1.25;
-            let found = layout(&mut Canvas::new(1, 1, scale).unwrap(), &content);
+            let found = layout(&mut Canvas::new(1, 1, scale).unwrap().with_app_font(), &content);
             let size = |value: f32| ((value + 2.0 * MARGIN) * scale).round() as i32;
-            let mut canvas = Canvas::new(size(WIDTH), size(found.height), scale).unwrap();
+            let mut canvas = Canvas::new(size(WIDTH), size(found.height), scale).unwrap().with_app_font();
             backdrop(&mut canvas, found.height, theme);
             let look = Look { time, glow: vec![0.0, 1.0], focused: Some(2), hour };
             paint(&mut canvas, &content, &found, theme, &look);

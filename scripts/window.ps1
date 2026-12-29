@@ -1,0 +1,127 @@
+# Uji jendela utama native lewat UI Automation, jalur yang sama dengan pembaca layar.
+# Jalankan aplikasinya seperti di CONTRIBUTING.md, dengan TOKKI_TEST_WINDOW=1 dan bahasa Indonesia.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Native {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p, IntPtr a, string c, string t);
+  [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int p);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+}
+'@
+$none = [NullString]::Value
+$handle = [Native]::FindWindowW('TokkiMain', $none)
+if ($handle -eq 0) { throw 'jendela tidak ditemukan' }
+$window = [Windows.Automation.AutomationElement]::FromHandle($handle)
+$everything = [Windows.Automation.Condition]::TrueCondition
+
+function All { $window.FindAll('Descendants', $everything) }
+function Find($name) {
+  foreach ($try in 1..40) {
+    foreach ($one in All) { if ($one.Current.Name -eq $name) { return $one } }
+    Start-Sleep -Milliseconds 100
+  }
+  throw "tidak ada: $name"
+}
+function Has($text) {
+  foreach ($try in 1..40) {
+    foreach ($one in All) { if ($one.Current.Name -like "*$text*") { return $true } }
+    Start-Sleep -Milliseconds 100
+  }
+  $false
+}
+function Press($name) {
+  $one = Find $name
+  $pattern = $null
+  if ($one.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke() }
+  elseif ($one.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $pattern.Toggle() }
+  elseif ($one.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) { $pattern.Select() }
+  else { throw "$name tidak bisa diklik" }
+  Start-Sleep -Milliseconds 500
+}
+function IsOn($name) {
+  (Find $name).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On'
+}
+function Step($name, $test) { & $test; "lulus: $name" }
+function Check($value, $text) { if (-not $value) { throw "gagal: $text" } }
+
+Step 'data asli tampil dan setiap tab terbuka' {
+  Press 'Token'; Check (Has 'token diproses') 'angka token'
+  Press 'Biaya'; Check (Has 'nilai setara harga API') 'biaya'
+  Press 'Limit'; Check (Has 'akun') 'limit'
+  Press 'Koneksi'; Check (Has 'Alat AI di komputer ini') 'alat'
+  Press 'Token'
+}
+Step 'rentang waktu memuat ringkasan baru' {
+  Press '30 hari'; Check (Has '30 hari sebelumnya') 'pembanding 30 hari'
+  Press '7 hari'; Check (Has '7 hari sebelumnya') 'pembanding 7 hari'
+}
+Step 'pengaturan tersimpan dan terbaca lagi' {
+  Press 'Pengaturan'
+  $before = IsOn 'Samarkan email'
+  Press 'Samarkan email'
+  Press 'Tutup'
+  Press 'Pengaturan'
+  Check ((IsOn 'Samarkan email') -ne $before) 'pilihan berubah'
+  Press 'Samarkan email'
+}
+Step 'pencarian pengaturan menerima teks dari luar' {
+  $field = (Find 'Cari pengaturan').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+  $field.SetValue('pembaruan')
+  Start-Sleep -Milliseconds 400
+  Check (-not (All | Where-Object { $_.Current.Name -eq 'Maskot' })) 'hasil disaring'
+  $field.SetValue('')
+}
+Step 'izin Windows terbaca' {
+  Press 'Izin Windows'
+  Check (Has 'Notifikasi: ') 'status notifikasi'
+  Check (Has 'Berjalan saat komputer menyala: ') 'status autostart'
+  Press 'Tutup'
+}
+Step 'isi di balik dialog tidak ikut dibaca' {
+  Press 'Pintasan papan ketik'
+  Check (-not (All | Where-Object { $_.Current.Name -eq 'Biaya' })) 'halaman tersembunyi'
+  Press 'Tutup'
+}
+# Tokki yang terpasang bisa ikut berjalan, jadi hanya jendela milik proses yang diuji yang dipakai.
+function Own($parent, $class) {
+  $one = [IntPtr]::Zero
+  while (($one = [Native]::FindWindowExW($parent, $one, $class, $none)) -ne 0) {
+    $owner = 0
+    [void][Native]::GetWindowThreadProcessId($one, [ref]$owner)
+    if ($owner -eq $window.Current.ProcessId) { return $one }
+  }
+  [IntPtr]::Zero
+}
+Step 'Enter di pratinjau taskbar membuka pemakaian hari ini' {
+  $strip = Own ([Native]::FindWindowW('Shell_TrayWnd', $none)) 'TokkiTaskbar'
+  Check ($strip -ne 0) 'teks taskbar tampil'
+  Press 'Koneksi'
+  [void][Native]::PostMessageW($strip, 0x202, 0, 0)
+  $preview = [IntPtr]::Zero
+  foreach ($try in 1..40) {
+    Start-Sleep -Milliseconds 50
+    $preview = Own ([IntPtr]::Zero) 'TokkiPreview'
+    if ($preview -ne 0) { break }
+  }
+  Check ($preview -ne 0) 'pratinjau terbuka'
+  Start-Sleep -Milliseconds 600
+  foreach ($key in 9, 13) { [void][Native]::PostMessageW($preview, 0x100, [IntPtr]$key, 0) }
+  Check (Has 'Tutup rincian') 'rincian hari ini terbuka'
+}
+Step 'tombol jendela bekerja' {
+  Press 'Maksimalkan'; Check ([Native]::IsZoomed($handle)) 'maksimal'
+  Press 'Kembalikan ukuran'; Check (-not [Native]::IsZoomed($handle)) 'kembali'
+}
+Step 'menutup jendela tidak menghentikan pemantauan' {
+  $process = $window.Current.ProcessId
+  Press 'Tutup jendela'
+  Start-Sleep -Milliseconds 800
+  Check (-not [Native]::IsWindow($handle)) 'jendela tertutup'
+  Check (Get-Process -Id $process -ErrorAction SilentlyContinue) 'proses tetap hidup'
+}

@@ -130,6 +130,9 @@ export type Settings = {
   monthlyBudget: number | null;
   closeToTray: boolean;
   checkUpdates: boolean;
+  notifyUpdates: boolean;
+  /** Hanya berlaku di Windows. */
+  autoUpdate: boolean;
   scanSeconds: number;
   disabledSources: string[];
   updatePrices: boolean;

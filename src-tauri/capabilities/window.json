@@ -2,15 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "window",
   "description": "Bilah judul milik Tokki, hanya untuk jendela utama.",
-  "windows": [
-    "main"
-  ],
-  "permissions": [
-    "core:window:allow-start-dragging",
-    "core:window:allow-internal-toggle-maximize",
-    "core:window:allow-is-maximized",
-    "core:window:allow-minimize",
-    "core:window:allow-toggle-maximize",
-    "core:window:allow-close"
-  ]
+  "windows": ["main"],
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
 }

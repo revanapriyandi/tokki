@@ -141,16 +141,17 @@ fn limit_body(settings: &Settings, limit: &Limit) -> String {
     }
 }
 
-pub fn update(app: &AppHandle, settings: &Settings, version: &str) {
-    let (title, body) = if settings.language == "en" {
-        (format!("Tokki {version} is available"), "Open Tokki to download it.")
-    } else {
-        (format!("Tokki {version} tersedia"), "Buka Tokki untuk mengunduhnya.")
+pub fn update(app: &AppHandle, settings: &Settings, version: &str, installing: bool) {
+    let (title, body) = match (settings.language == "en", installing) {
+        (true, false) => (format!("Tokki {version} is available"), "Open Tokki to get it."),
+        (true, true) => (format!("Updating Tokki to {version}"), "It opens again by itself."),
+        (false, false) => (format!("Tokki {version} tersedia"), "Buka Tokki untuk memasangnya."),
+        (false, true) => (format!("Tokki diperbarui ke {version}"), "Nanti terbuka lagi sendiri."),
     };
     send(app, &title, body);
 }
 
-fn send(app: &AppHandle, title: &str, body: &str) {
+pub fn send(app: &AppHandle, title: &str, body: &str) {
     if let Err(error) = app.notification().builder().title(title).body(body).show() {
         eprintln!("pemberitahuan gagal: {error}");
     }

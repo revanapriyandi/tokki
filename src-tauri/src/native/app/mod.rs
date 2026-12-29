@@ -1,0 +1,80 @@
+//! Jendela utama native di Windows. Setiap tab hanya membaca `State` dan menitipkan `Command`,
+//! jadi seluruh antarmuka bisa diuji tanpa jendela, database, atau internet.
+
+mod access;
+mod accounts;
+mod breakdown;
+mod chart;
+mod connect;
+mod dialogs;
+mod header;
+mod insights;
+mod limit_math;
+mod limits;
+pub mod mascot_image;
+pub mod model;
+mod parts;
+mod settings;
+#[cfg(test)]
+mod tests;
+mod usage;
+pub mod window;
+mod work;
+
+use model::{Dialog, State, View};
+
+use super::canvas::Rect;
+use super::ui::{Ui, keys};
+
+const FOOTER: f32 = 36.0;
+/// Lebar isi terbesar, supaya barisnya tetap nyaman dibaca di layar lebar.
+const WIDEST: f32 = 1280.0;
+
+/// Menggambar seluruh jendela dan mengerjakan masukannya.
+pub fn draw(ui: &mut Ui, state: &mut State) {
+    let theme = ui.theme;
+    ui.canvas.flood(theme.bg);
+    let top = header::draw(ui, state);
+    let view = Rect::new(0.0, top, ui.size.0, ui.size.1 - top - FOOTER);
+    ui.scroll(("halaman", state.scroll_key()), view, |ui, area| {
+        let wide = area.w.min(WIDEST);
+        let inner = Rect::new(area.x + (area.w - wide) / 2.0 + 32.0, area.y + 20.0, wide - 64.0, area.h);
+        let bottom = match state.view {
+            View::Tokens | View::Cost => usage::draw(ui, state, inner),
+            View::Limits => limits::draw(ui, state, inner),
+            View::Connections => accounts::draw(ui, state, inner),
+        };
+        bottom - area.y + 28.0
+    });
+    header::footer(ui, state, Rect::new(0.0, ui.size.1 - FOOTER, ui.size.0, FOOTER));
+    dialogs::draw(ui, state);
+    shortcuts(ui, state);
+}
+
+/// Pintasan satu tombol. Tidak berlaku saat mengetik atau saat ada dialog.
+fn shortcuts(ui: &mut Ui, state: &mut State) {
+    let palette = ui.take_key(|key| key.ctrl && key.code == u16::from(b'K')).is_some();
+    if palette && matches!(state.dialog, None | Some(Dialog::Palette)) {
+        let next = if state.dialog.is_some() { None } else { Some(Dialog::Palette) };
+        state.open(next);
+        ui.dirty = true;
+    }
+    if ui.is_covered() || ui.is_typing() || state.dialog.is_some() {
+        return;
+    }
+    if ui.key(keys::ESCAPE) && state.day.is_some() {
+        state.show_day(None);
+        ui.dirty = true;
+    }
+    for letter in std::mem::take(&mut ui.input.text).chars() {
+        match letter {
+            '1'..='4' => state.view = View::ALL[letter as usize - '1' as usize],
+            'r' | 'R' => state.refresh(),
+            ',' => state.open(Some(Dialog::Settings)),
+            '?' => state.open(Some(Dialog::Shortcuts)),
+            _ => continue,
+        }
+        ui.focus = None;
+        ui.dirty = true;
+    }
+}

@@ -28,7 +28,8 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use super::canvas::Canvas;
 use super::content::Content;
-use super::view::{self, Action, DARK, LIGHT, Layout, Look, MARGIN, OPENING, Theme, WIDTH};
+use super::theme::{DARK, LIGHT, Theme};
+use super::view::{self, Action, Layout, Look, MARGIN, OPENING, WIDTH};
 use crate::db::{self, settings};
 use crate::preview::{self, Anchor};
 use crate::state::{AppState, Destination};
@@ -190,7 +191,7 @@ impl Scene {
             theme,
             layout: Layout::default(),
             scale: 1.0,
-            canvas: Canvas::new(1, 1, 1.0)?,
+            canvas: Canvas::new(1, 1, 1.0)?.with_app_font(),
             backdrop: Vec::new(),
             look: Look { time: 0.0, glow: Vec::new(), focused: None, hour: None },
             position: (0, 0),
@@ -216,7 +217,7 @@ impl Scene {
             GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut same)?;
         }
         self.scale = dpi as f32 / 96.0;
-        self.layout = view::layout(&mut Canvas::new(1, 1, self.scale)?, &self.content);
+        self.layout = view::layout(&mut Canvas::new(1, 1, self.scale)?.with_app_font(), &self.content);
         let pixels = |value: f32| ((value + 2.0 * MARGIN) * self.scale).round() as i32;
         let size = (pixels(WIDTH), pixels(self.layout.height));
         let work = info.rcWork;
@@ -228,7 +229,7 @@ impl Scene {
         );
         self.position = (left.round() as i32, top.round() as i32);
         self.upward = upward;
-        self.canvas = Canvas::new(size.0, size.1, self.scale)?;
+        self.canvas = Canvas::new(size.0, size.1, self.scale)?.with_app_font();
         view::backdrop(&mut self.canvas, self.layout.height, self.theme);
         self.backdrop = self.canvas.pixels().to_vec();
         self.look.glow = vec![0.0; self.layout.items.len()];

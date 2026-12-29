@@ -1,13 +1,14 @@
 import { createContext, useContext } from 'react';
 import { createFormatter, type Formatter } from '@/lib/format';
 import type { Settings } from '@/lib/types';
-import { en } from './en';
-import { id } from './id';
+import en from './en.json';
+import id from './id.json';
 
+/** Kamusnya JSON supaya dipakai bersama oleh jendela native di `src-tauri/src/native`. */
 export type Key = keyof typeof id;
 export type Translate = (key: Key, values?: Record<string, string | number>) => string;
 
-const DICTIONARIES = { id, en };
+const DICTIONARIES: Record<Settings['language'], Record<Key, string>> = { id, en };
 
 export function createText(language: Settings['language']): { t: Translate; f: Formatter } {
   const dictionary = DICTIONARIES[language];

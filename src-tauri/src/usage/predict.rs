@@ -43,8 +43,8 @@ pub struct Forecast {
 pub struct Forecasts {
     /// `None` selama riwayatnya belum cukup untuk belajar.
     pub tokens_today: Option<Forecast>,
-    cost_today: Option<Forecast>,
-    cost_month: Option<f64>,
+    pub cost_today: Option<Forecast>,
+    pub cost_month: Option<f64>,
 }
 
 pub fn forecasts(conn: &Connection, prices: &Prices, now: DateTime<Local>) -> Result<Forecasts> {

@@ -1,0 +1,731 @@
+//! Memakai seluruh jendela seperti pengguna, dengan data contoh dan tanpa layar.
+
+use std::collections::HashMap;
+
+use accesskit::Role;
+use chrono::{Days, Local};
+
+use super::model::{Command, Dialog, Grouping, State, Tab, Updates, View};
+use crate::accounts::Origin;
+use crate::accounts::view::AccountView;
+use crate::commands::Connections;
+use crate::db::accounts::Limit;
+use crate::db::{self, events::UsageEvent, settings::Settings};
+use crate::native::canvas::Canvas;
+use crate::native::theme::{DARK, LIGHT, Theme};
+use crate::native::ui::{Input, Key, Node, Request, Ui, keys};
+use crate::native::words::Words;
+use crate::permissions::{Access, Permissions};
+use crate::sources::Progress;
+use crate::sync;
+use crate::tools::{ServerView, ToolView};
+use crate::usage::live::LiveTool;
+use crate::usage::predict::{Forecast, Forecasts};
+use crate::usage::pricing::Prices;
+use crate::usage::range::Filter;
+use crate::usage::summary;
+
+const HOUR: i64 = 3_600_000;
+
+struct Window {
+    ui: Ui,
+    state: State,
+    clock: f64,
+    conn: rusqlite::Connection,
+}
+
+fn events(now: i64) -> Vec<UsageEvent> {
+    let mut all = Vec::new();
+    for day in 0..40i64 {
+        let models = [
+            ("claude", "claude-opus-5-6", "C:/kerja/toko-daring", 9),
+            ("codex", "gpt-6.3-astra", "C:/kerja/aplikasi-kasir", 5),
+            ("claude", "claude-haiku-5-5", "C:/kerja/situs-profil", 2),
+            ("gemini", "gemini-3.8-flash", "C:/kerja/toko-daring", 1),
+            ("codex", "model-tanpa-harga", "", 1),
+        ];
+        for (index, (tool, model, project, weight)) in models.into_iter().enumerate() {
+            // Jumlah permintaannya dibuat berbeda supaya urutannya bisa diuji.
+            for part in 0..if index == 4 { 1 } else { 3i64 } {
+                let size =
+                    weight * (3 + (day * 7 + part * 5 + index as i64) % 6) * if day == 2 { 6 } else { 1 };
+                all.push(UsageEvent {
+                    key: format!("{day}/{index}/{part}"),
+                    tool,
+                    model: model.into(),
+                    session: format!("sesi-{}-{index}", day / 2),
+                    project: project.into(),
+                    ts: now - day * 24 * HOUR - part * 3 * HOUR - index as i64 * 60_000,
+                    input: size * 20_000,
+                    cache_read: size * 900_000 * i64::from(index != 1) + size * 30_000,
+                    write_5m: size * 40_000,
+                    output: size * 9_000,
+                    thinking: size * 3_000,
+                    ..Default::default()
+                });
+            }
+        }
+    }
+    all
+}
+
+fn limit(window: &str, minutes: i64, used: f64, resets_at: i64, now: i64) -> Limit {
+    Limit {
+        window: window.into(),
+        minutes,
+        used,
+        resets_at: Some(resets_at),
+        observed_at: now - 120_000,
+        origin: "api".into(),
+    }
+}
+
+fn account(
+    id: &str,
+    tool: &'static str,
+    status: &str,
+    active: bool,
+    limits: Vec<Limit>,
+    now: i64,
+) -> AccountView {
+    let history: HashMap<_, _> = limits
+        .iter()
+        .map(|limit| {
+            let start = limit.resets_at.unwrap_or(now) - limit.minutes * 60_000;
+            let step = (now - start) / 5;
+            let points =
+                (0..=5).map(|index| (start + step * index, limit.used * index as f64 / 5.0)).collect();
+            (limit.window.clone(), points)
+        })
+        .collect();
+    let allowed = match status {
+        "pending" => None,
+        "declined" => Some(false),
+        _ => Some(true),
+    };
+    AccountView {
+        id: id.into(),
+        tool,
+        email: format!("{id}@contoh.id"),
+        plan: Some("max".into()),
+        source: if tool == "claude" { "Claude Code" } else { "Codex" },
+        origin: Origin::Detected,
+        allowed,
+        active,
+        auto_check: true,
+        checkable: allowed == Some(true) && status != "signedOut",
+        switchable: !active && allowed == Some(true),
+        status: status.into(),
+        checked_at: Some(now - 5 * 60_000),
+        next_at: Some(now + 55 * 60_000),
+        expires_at: Some(now + 72 * HOUR),
+        limits,
+        history,
+    }
+}
+
+impl Window {
+    fn new(theme: &'static Theme) -> Self {
+        let conn = db::memory();
+        let now = Local::now().timestamp_millis();
+        db::events::upsert(&conn, &events(now)).unwrap();
+        let accounts = vec![
+            account(
+                "kerja-utama",
+                "claude",
+                "connected",
+                true,
+                vec![
+                    limit("five_hour", 300, 62.0, now + 2 * HOUR, now),
+                    limit("seven_day", 10_080, 81.0, now + 70 * HOUR, now),
+                    limit("seven_day_opus", 10_080, 24.0, now + 70 * HOUR, now),
+                    limit("seven_day_sonnet", 10_080, 3.0, now + 70 * HOUR, now),
+                ],
+                now,
+            ),
+            account(
+                "tim",
+                "codex",
+                "connected",
+                true,
+                vec![limit("five_hour", 300, 18.0, now + 3 * HOUR, now)],
+                now,
+            ),
+            account(
+                "cadangan",
+                "codex",
+                "connected",
+                false,
+                vec![limit("seven_day", 10_080, 41.0, now + 90 * HOUR, now)],
+                now,
+            ),
+            account(
+                "jarang",
+                "codex",
+                "connected",
+                false,
+                vec![limit("seven_day", 10_080, 0.0, now + 90 * HOUR, now)],
+                now,
+            ),
+            account("lama", "claude", "expired", false, Vec::new(), now),
+            account("baru", "codex", "pending", false, Vec::new(), now),
+            account("ditolak", "codex", "declined", false, Vec::new(), now),
+            account("keluar", "codex", "signedOut", false, Vec::new(), now),
+        ];
+        let tool = |name, installed, tracked| ToolView {
+            name,
+            installed,
+            location: "C:/Program Files/Contoh".into(),
+            last_used: Some(now - 3 * HOUR),
+            tracked,
+        };
+        let source = |tool, requests| sync::Source {
+            tool,
+            location: "C:/log/contoh".into(),
+            present: requests > 0,
+            enabled: true,
+            requests,
+            last_used: Some(now - HOUR),
+        };
+        let guess = Forecast { low: 4e8, expected: 5.2e8, high: 7.2e8 };
+        let state = State {
+            settings: Some(
+                Settings { monthly_budget: Some(900.0), hide_emails: true, ..Default::default() }.into(),
+            ),
+            accounts: Some(accounts.into()),
+            connections: Some(
+                Connections {
+                    tools: vec![
+                        tool("Claude Code", true, true),
+                        tool("Codex", true, true),
+                        tool("Gemini CLI", true, true),
+                        tool("Cursor", true, false),
+                        tool("Windsurf", false, false),
+                        tool("Aider", true, false),
+                        tool("Zed", true, false),
+                    ],
+                    servers: vec![
+                        ServerView { name: "Ollama", port: 11434, online: true },
+                        ServerView { name: "LM Studio", port: 1234, online: false },
+                    ],
+                    metered: false,
+                }
+                .into(),
+            ),
+            forecasts: Some(
+                Forecasts { tokens_today: Some(guess), cost_today: Some(guess), cost_month: Some(980.0) }
+                    .into(),
+            ),
+            month_cost: Some(512.4),
+            live: vec![LiveTool {
+                tool: "claude".into(),
+                last_used: now - 30_000,
+                model: "claude-opus-5-6".into(),
+                project: "C:/kerja/toko-daring".into(),
+            }],
+            progress: Some(Progress { finished_at: Some(now - 20_000), ..Default::default() }),
+            sync: Some(
+                sync::Status {
+                    sources: vec![
+                        source("claude", 81_204),
+                        source("codex", 20_118),
+                        source("gemini", 40),
+                        source("pi", 0),
+                    ],
+                    database_bytes: 42_000_000,
+                    prices_updated_at: Some(now - 9 * HOUR),
+                    accounts_checked_at: Some(now - HOUR),
+                }
+                .into(),
+            ),
+            unpriced: Some(vec!["model-tanpa-harga".into()]),
+            permissions: Some(Permissions {
+                notifications: Access::Blocked,
+                startup: Access::Off,
+                tray: Access::Allowed,
+            }),
+            updates: Updates {
+                available: Some("9.1.0".into()),
+                checked_at: Some(now - 2 * HOUR),
+                installed: true,
+                ..Default::default()
+            },
+            reviewed: true,
+            ..Default::default()
+        };
+        let canvas = Canvas::new(1550, 1075, 1.25).unwrap().with_app_font();
+        let mut window = Self { ui: Ui::new(canvas, theme, Words::new("id")), state, clock: 0.0, conn };
+        // Tanpa animasi, jadi setiap langkah langsung selesai.
+        window.ui.still = true;
+        window.answer();
+        window.settle();
+        window.state.commands.clear();
+        window
+    }
+
+    /// Memuat ringkasan seperti yang dikerjakan thread pekerja.
+    fn answer(&mut self) {
+        let prices = Prices::load(&self.conn, &self.state.settings().prices).unwrap();
+        let built = summary::build(&self.conn, &self.state.filter(), &prices).unwrap();
+        (self.state.summary, self.state.loading) = (Some(built.into()), false);
+    }
+
+    fn frame(&mut self, input: Input) {
+        self.clock += 0.016;
+        self.ui.now = Local::now().timestamp_millis();
+        self.ui.words = Words::new(&self.state.settings().language);
+        let Self { ui, state, clock, .. } = self;
+        ui.frame(input, *clock, |ui| super::draw(ui, state));
+    }
+
+    /// Bingkai kedua memastikan ukuran yang baru diketahui sudah terpakai.
+    fn settle(&mut self) {
+        self.clock += 1.0;
+        self.frame(Input::default());
+        self.frame(Input::default());
+    }
+
+    fn find(&self, label: &str) -> Node {
+        let top = self.ui.nodes.iter().map(|node| node.layer).max().unwrap();
+        let known = self.ui.nodes.iter().filter(|node| node.layer == top && node.clickable);
+        let exact = known.clone().find(|node| node.label == label);
+        let found = exact.or_else(|| known.clone().find(|node| node.label.contains(label)));
+        let names = || known.map(|node| node.label.clone()).collect::<Vec<_>>();
+        found.cloned().unwrap_or_else(|| panic!("{label} tidak ada di {:#?}", names()))
+    }
+
+    fn has(&self, text: &str) -> bool {
+        self.ui.nodes.iter().any(|node| node.label.contains(text) || node.value.contains(text))
+    }
+
+    /// Klik memakai letak sebenarnya, supaya bagian yang tertutup ikut ketahuan.
+    fn click(&mut self, label: &str) {
+        let node = self.find(label);
+        self.frame(Input { requests: vec![Request::Focus(node.id)], ..Default::default() });
+        let area = self.find(label).area;
+        let mouse = Some((area.x + area.w / 2.0, area.y + area.h / 2.0));
+        self.frame(Input { mouse, ..Default::default() });
+        self.frame(Input { mouse, pressed: true, down: true, ..Default::default() });
+        self.frame(Input { mouse, released: true, ..Default::default() });
+        self.settle();
+    }
+
+    fn key(&mut self, code: u16) {
+        self.frame(Input { keys: vec![Key { code, ctrl: false, shift: false }], ..Default::default() });
+        self.settle();
+    }
+
+    fn write(&mut self, text: &str) {
+        self.frame(Input { text: text.into(), ..Default::default() });
+        self.settle();
+    }
+
+    fn commands(&mut self) -> Vec<Command> {
+        std::mem::take(&mut self.state.commands)
+    }
+}
+
+#[test]
+fn every_view_opens_from_its_tab_and_from_its_key() {
+    let mut window = Window::new(&DARK);
+    for (key, view, name) in [
+        ("2", View::Cost, "Biaya"),
+        ("3", View::Limits, "Limit"),
+        ("4", View::Connections, "Koneksi"),
+        ("1", View::Tokens, "Token"),
+    ] {
+        window.write(key);
+        assert_eq!(window.state.view, view);
+        window.state.view = View::Tokens;
+        window.settle();
+        window.click(name);
+        assert_eq!(window.state.view, view);
+    }
+}
+
+#[test]
+fn filters_ask_for_a_new_summary() {
+    let mut window = Window::new(&DARK);
+    window.click("30 hari");
+    let wanted = Filter { days: 30, ..Default::default() };
+    assert!(window.commands().contains(&Command::LoadSummary(wanted)));
+    window.answer();
+    window.settle();
+
+    // Klik alat di daftar menyaring, klik lagi melepasnya.
+    window.click("Codex, ");
+    assert_eq!(window.state.tool.as_deref(), Some("codex"));
+    window.answer();
+    window.settle();
+    assert_eq!(window.state.summary.as_ref().unwrap().tools.len(), 1);
+    window.click("Codex, ");
+    assert_eq!(window.state.tool, None);
+
+    // Menu pilihan bisa dipakai dengan papan ketik saja.
+    window.click("Alat");
+    window.write("g");
+    window.key(keys::ENTER);
+    assert_eq!(window.state.tool.as_deref(), Some("gemini"));
+    window.click("Alat");
+    window.key(keys::ESCAPE);
+    assert_eq!(window.state.tool.as_deref(), Some("gemini"));
+}
+
+#[test]
+fn a_day_opens_by_the_hour_and_escape_returns() {
+    let mut window = Window::new(&DARK);
+    window.click("Hari");
+    assert_eq!(window.state.grouping, Grouping::Day);
+    let today = Local::now().date_naive();
+    window.click(&window.ui.words.weekday(crate::usage::range::midnight(today)));
+    assert_eq!(window.state.day, Some(today));
+    window.answer();
+    window.settle();
+    assert!(window.state.summary.as_ref().unwrap().hourly && window.has("Tutup rincian"));
+    window.key(keys::ESCAPE);
+    assert_eq!(window.state.day, None);
+
+    // Grafiknya juga bisa dibaca dengan panah lalu dibuka dengan Enter.
+    window.answer();
+    window.settle();
+    let chart = window.ui.nodes.iter().find(|node| node.role == Role::Slider).unwrap().id;
+    window.frame(Input { requests: vec![Request::Focus(chart)], ..Default::default() });
+    window.key(keys::LEFT);
+    window.key(keys::ENTER);
+    assert_eq!(window.state.day, today.checked_sub_days(Days::new(1)));
+}
+
+#[test]
+fn rows_open_and_sort_and_search() {
+    let mut window = Window::new(&DARK);
+    window.click("Rincian claude-opus-5-6");
+    assert!(window.has("Token per permintaan"));
+    window.click("Permintaan");
+    window.click("Permintaan");
+    let name = |window: &Window| {
+        let known = window.ui.nodes.iter().find(|node| node.label.starts_with("Rincian ") && node.clickable);
+        known.unwrap().label.clone()
+    };
+    let first = name(&window);
+    window.click("Permintaan");
+    assert_ne!(name(&window), first);
+    window.click("Sesi");
+    window.click("Saring daftar");
+    window.write("kasir");
+    assert_eq!(window.state.query, "kasir");
+    assert!(name(&window).contains("aplikasi-kasir"));
+    // Huruf yang diketik di isian tidak menjalankan pintasan.
+    window.write("r,2");
+    assert_eq!((window.state.view, window.state.dialog.clone()), (View::Tokens, None));
+}
+
+#[test]
+fn accounts_are_managed_only_after_a_confirmation() {
+    let mut window = Window::new(&DARK);
+    window.write("4");
+    window.commands();
+    window.click("Cek ca•••an@contoh.id sekarang");
+    assert_eq!(window.commands(), [Command::Check(Some("cadangan".into()))]);
+    window.click("Pakai ca•••an@contoh.id di Codex");
+    assert!(window.commands().is_empty());
+    window.click("Batal");
+    assert_eq!(window.state.dialog, None);
+    window.click("Pakai ca•••an@contoh.id di Codex");
+    window.click("Pakai akun ini");
+    assert_eq!(window.commands(), [Command::Switch { tool: "codex".into(), account: "cadangan".into() }]);
+    // Selama berjalan, dialognya tidak bisa ditutup.
+    window.key(keys::ESCAPE);
+    assert!(matches!(window.state.dialog, Some(Dialog::Switch(_))));
+    window.state.attempt.busy = false;
+    window.settle();
+    window.key(keys::ESCAPE);
+    assert_eq!(window.state.dialog, None);
+    window.commands();
+
+    window.click("Putuskan ca•••an@contoh.id");
+    window.click("Putuskan");
+    assert_eq!(window.commands(), [Command::Disconnect("cadangan".into())]);
+    window.click("Cek otomatis untuk ca•••an@contoh.id");
+    assert_eq!(window.commands(), [Command::SetAutoCheck("cadangan".into(), false)]);
+}
+
+#[test]
+fn found_accounts_wait_for_a_choice() {
+    let mut window = Window::new(&DARK);
+    window.write("4");
+    window.click("Tinjau akun");
+    assert_eq!(window.state.dialog, Some(Dialog::Review));
+    window.commands();
+    window.click("b•••@contoh.id");
+    assert!(window.find_disabled("Sambungkan 0 akun"));
+    window.click("b•••@contoh.id");
+    window.click("Sambungkan 1 akun");
+    let wanted = Command::Decide { allowed: vec!["baru".into()], declined: Vec::new() };
+    assert_eq!(window.commands(), [wanted]);
+}
+
+#[test]
+fn keys_are_typed_hidden_and_forgotten_when_the_dialog_closes() {
+    let mut window = Window::new(&DARK);
+    window.write("4");
+    window.click("Hubungkan akun");
+    window.commands();
+    window.click("Nama");
+    window.write("kerja");
+    window.click("Kunci");
+    window.write("rahasia-123");
+    assert!(!window.has("rahasia"), "kunci tidak boleh terbaca di layar");
+    window.key(keys::ENTER);
+    let sent = window.commands();
+    assert!(matches!(&sent[..], [Command::Key { tool, name, key }]
+        if tool == "openai-api" && name == "kerja" && key.0 == "rahasia-123"));
+    assert!(!format!("{sent:?}").contains("rahasia"));
+    window.state.attempt.busy = false;
+    window.settle();
+    window.key(keys::ESCAPE);
+    assert_eq!((window.state.dialog.clone(), window.state.key.as_str()), (None, ""));
+    assert!(window.commands().contains(&Command::LoginCancel));
+}
+
+#[test]
+fn settings_are_found_changed_and_saved() {
+    let mut window = Window::new(&DARK);
+    window.write(",");
+    assert_eq!(window.state.dialog, Some(Dialog::Settings));
+    window.commands();
+    window.click("Samarkan email");
+    assert!(!window.state.settings().hide_emails);
+    assert!(matches!(&window.commands()[..], [Command::SaveSettings(saved)] if !saved.hide_emails));
+
+    window.click("Bahasa");
+    window.key(keys::DOWN);
+    window.key(keys::ENTER);
+    assert!(window.has("Settings") && window.has("Language"));
+    window.click("Language");
+    window.key(keys::UP);
+    window.key(keys::ENTER);
+
+    window.click("Cari pengaturan");
+    window.write("anggaran");
+    window.click("Pemberitahuan");
+    assert_eq!(window.state.tab, Tab::Alerts);
+    window.click("Anggaran bulanan (USD)");
+    window.frame(Input {
+        keys: vec![Key { code: u16::from(b'A'), ctrl: true, shift: false }],
+        ..Default::default()
+    });
+    window.write("1250,5");
+    window.commands();
+    // Menutup dialog tetap menyimpan angka yang baru diketik.
+    window.key(keys::ESCAPE);
+    assert_eq!(window.state.settings().monthly_budget, Some(1250.5));
+}
+
+#[test]
+fn updates_and_windows_permissions_have_their_own_pages() {
+    let mut window = Window::new(&DARK);
+    window.write(",");
+    window.click("Pembaruan");
+    window.commands();
+    window.click("Pasang pembaruan otomatis");
+    window.click("Beri tahu saat ada versi baru");
+    assert!(window.state.settings().auto_update && !window.state.settings().notify_updates);
+    window.click("Cek versi baru otomatis");
+    assert!(window.find_disabled("Pasang pembaruan otomatis"));
+    window.commands();
+    window.click("Pasang versi 9.1.0");
+    assert_eq!(window.commands(), [Command::InstallUpdate]);
+
+    window.click("Izin Windows");
+    window.commands();
+    window.click("Atur Notifikasi di Windows");
+    window.click("Berjalan saat komputer menyala");
+    let page = crate::permissions::Page::Notifications;
+    assert_eq!(window.commands(), [Command::OpenWindowsSettings(page), Command::SetAutostart(true)]);
+}
+
+#[test]
+fn the_palette_works_with_the_keyboard_alone() {
+    let mut window = Window::new(&DARK);
+    let open = Key { code: u16::from(b'K'), ctrl: true, shift: false };
+    window.frame(Input { keys: vec![open], ..Default::default() });
+    window.settle();
+    window.write("kasir");
+    window.key(keys::ENTER);
+    assert_eq!(
+        (window.state.dialog.clone(), window.state.project.as_deref()),
+        (None, Some("C:/kerja/aplikasi-kasir"))
+    );
+    window.frame(Input { keys: vec![open], ..Default::default() });
+    window.settle();
+    assert_eq!(window.state.palette_query, "");
+    window.key(keys::DOWN);
+    window.key(keys::DOWN);
+    window.key(keys::ENTER);
+    assert_eq!(window.state.view, View::Limits);
+}
+
+/// Jendela yang tidak disentuh tidak boleh terus menggambar, karena itu menghabiskan CPU.
+#[test]
+fn an_untouched_window_comes_to_rest() {
+    let mut window = Window::new(&DARK);
+    window.ui.still = false;
+    let screens = [
+        (View::Tokens, None),
+        (View::Cost, None),
+        (View::Limits, None),
+        (View::Connections, None),
+        (View::Tokens, Some(Dialog::Settings)),
+        (View::Tokens, Some(Dialog::Palette)),
+        (View::Tokens, Some(Dialog::Connect)),
+    ];
+    for (view, dialog) in screens {
+        (window.state.view, window.state.dialog) = (view, dialog.clone());
+        // Dua detik cukup untuk semua animasi masuk, dan jatuh di luar denyut titik hijau.
+        window.clock = (window.clock / 4.0).ceil() * 4.0 - 0.5;
+        for _ in 0..45 {
+            window.clock += 0.05;
+            window.frame(Input::default());
+        }
+        assert!(!window.ui.moving && !window.ui.dirty, "{view:?} {dialog:?} terus bergerak");
+    }
+}
+
+/// Setiap bagian yang bisa diklik harus punya nama, terjangkau Tab, dan tidak keluar dari jendela.
+#[test]
+fn everything_clickable_is_named_and_reachable() {
+    let mut window = Window::new(&LIGHT);
+    let dialogs =
+        [None, Some(Dialog::Settings), Some(Dialog::Connect), Some(Dialog::Review), Some(Dialog::Shortcuts)];
+    let tabs = [
+        Tab::General,
+        Tab::Sync,
+        Tab::Accounts,
+        Tab::Alerts,
+        Tab::Prices,
+        Tab::Mascot,
+        Tab::Updates,
+        Tab::Permissions,
+    ];
+    let mut screens: Vec<(View, Option<Dialog>, Tab)> = Vec::new();
+    screens.extend(View::ALL.map(|view| (view, None, Tab::General)));
+    screens.extend(tabs.map(|tab| (View::Tokens, dialogs[1].clone(), tab)));
+    screens.extend(dialogs[2..].iter().map(|dialog| (View::Connections, dialog.clone(), Tab::General)));
+    for (view, dialog, tab) in screens {
+        (window.state.view, window.state.dialog, window.state.tab) = (view, dialog.clone(), tab);
+        window.settle();
+        let place = format!("{view:?} {dialog:?} {tab:?}");
+        let mut seen = std::collections::HashSet::new();
+        for node in &window.ui.nodes {
+            assert!(!node.clickable || !node.label.trim().is_empty(), "{place}: {node:?}");
+            assert!(node.area.x >= -1.0 && node.area.right() <= window.ui.size.0 + 1.0, "{place}: {node:?}");
+            assert!(seen.insert(node.id) || !node.clickable, "{place}: pengenal ganda {node:?}");
+        }
+        let top = window.ui.nodes.iter().map(|node| node.layer).max().unwrap();
+        let mut left: std::collections::HashSet<u64> = window
+            .ui
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.layer == top && node.clickable && !node.disabled && node.role != Role::RadioButton
+            })
+            .map(|node| node.id)
+            .collect();
+        for _ in 0..left.len() + 12 {
+            window.frame(Input {
+                keys: vec![Key { code: keys::TAB, ctrl: false, shift: false }],
+                ..Default::default()
+            });
+            left.remove(&window.ui.focus.unwrap());
+        }
+        let missed: Vec<_> = window.ui.nodes.iter().filter(|node| left.contains(&node.id)).collect();
+        assert!(missed.is_empty(), "{place}: {missed:#?}");
+    }
+}
+
+impl Window {
+    fn find_disabled(&self, label: &str) -> bool {
+        self.ui.nodes.iter().any(|node| node.label == label && node.disabled)
+    }
+
+    fn save(&self, name: &str) {
+        let folder = std::path::PathBuf::from(std::env::var("TOKKI_SHOTS").unwrap());
+        let (width, height) = self.ui.canvas.size();
+        let bytes: Vec<u8> = self.ui.canvas.pixels().iter().flat_map(|pixel| pixel.to_le_bytes()).collect();
+        std::fs::write(folder.join(format!("{name}-{width}x{height}.bgra")), bytes).unwrap();
+    }
+}
+
+/// Biaya satu bingkai: `cargo test --release costs_of_a_frame -- --ignored --nocapture`
+#[test]
+#[ignore = "pengukuran"]
+fn costs_of_a_frame() {
+    let mut window = Window::new(&DARK);
+    for (view, dialog) in
+        [(View::Tokens, None), (View::Connections, None), (View::Tokens, Some(Dialog::Settings))]
+    {
+        (window.state.view, window.state.dialog) = (view, dialog.clone());
+        window.settle();
+        let start = std::time::Instant::now();
+        for _ in 0..50 {
+            window.frame(Input::default());
+        }
+        println!("{view:?} {dialog:?}: {:.1} ms", start.elapsed().as_secs_f64() * 20.0);
+    }
+}
+
+/// Menyimpan gambar semua layar: `TOKKI_SHOTS=<folder> cargo test draws_every_screen -- --ignored`
+#[test]
+#[ignore = "menulis gambar"]
+fn draws_every_screen() {
+    for (theme, prefix) in [(&DARK, "gelap"), (&LIGHT, "terang")] {
+        let mut window = Window::new(theme);
+        for view in View::ALL {
+            window.state.view = view;
+            window.settle();
+            window.save(&format!("{prefix}-{}", view.name()));
+            window.frame(Input { mouse: Some((600.0, 500.0)), wheel: -5000.0, ..Default::default() });
+            window.settle();
+            window.save(&format!("{prefix}-{}-bawah", view.name()));
+        }
+        window.state.view = View::Tokens;
+        let tabs = [
+            Tab::General,
+            Tab::Sync,
+            Tab::Accounts,
+            Tab::Alerts,
+            Tab::Prices,
+            Tab::Mascot,
+            Tab::Updates,
+            Tab::Permissions,
+        ];
+        for tab in tabs {
+            (window.state.dialog, window.state.tab) = (Some(Dialog::Settings), tab);
+            window.settle();
+            window.save(&format!("{prefix}-atur-{tab:?}"));
+        }
+        for (name, dialog) in [
+            ("hubungkan", Dialog::Connect),
+            ("tinjau", Dialog::Review),
+            ("ganti", Dialog::Switch("cadangan".into())),
+            ("palet", Dialog::Palette),
+            ("pintasan", Dialog::Shortcuts),
+        ] {
+            window.state.dialog = Some(dialog);
+            window.settle();
+            window.save(&format!("{prefix}-{name}"));
+        }
+        window.state.dialog = None;
+        window.settle();
+        window.click("Alat");
+        window.save(&format!("{prefix}-pilihan"));
+        window.key(keys::ESCAPE);
+        window.frame(Input { mouse: Some((800.0, 330.0)), ..Default::default() });
+        window.frame(Input { mouse: Some((800.0, 330.0)), ..Default::default() });
+        window.save(&format!("{prefix}-sorot"));
+        window.state.project = Some("tidak-ada".into());
+        window.answer();
+        window.settle();
+        window.save(&format!("{prefix}-kosong"));
+    }
+}

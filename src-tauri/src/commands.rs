@@ -33,9 +33,9 @@ fn text(error: impl std::fmt::Display) -> String {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Connections {
-    tools: Vec<ToolView>,
-    servers: Vec<ServerView>,
-    metered: bool,
+    pub tools: Vec<ToolView>,
+    pub servers: Vec<ServerView>,
+    pub metered: bool,
 }
 
 fn prices(conn: &rusqlite::Connection) -> Answer<Prices> {
