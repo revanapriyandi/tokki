@@ -1,13 +1,14 @@
 import { Keyboard, RefreshCw, Search, Settings as SettingsIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
+import { LoadingBar } from '@/components/ui/Loading';
 import { Picker } from '@/components/ui/Picker';
 import { Segmented } from '@/components/ui/Segmented';
+import { useProgress } from '@/hooks/useProgress';
 import { useText, type Key } from '@/i18n';
 import { folderName } from '@/lib/format';
 import { toolName, USAGE_TOOLS } from '@/lib/tools';
 import type { Filter } from '@/lib/types';
-import { UpdateButton } from './UpdateButton';
-import { ScanStatus } from './ScanStatus';
 
 export const VIEWS = ['tokens', 'cost', 'limits', 'connections'] as const;
 export type View = (typeof VIEWS)[number];
@@ -18,27 +19,30 @@ const ALL = '*';
 type Props = {
   view: View;
   onView: (view: View) => void;
+  /** Akun yang menunggu persetujuan. */
+  pending: number;
   filter: Filter;
   onFilter: (change: Partial<Filter>) => void;
   projects: string[];
-  /** Akun yang menunggu persetujuan. */
-  pending: number;
+  loading: boolean;
   onSearch: () => void;
   onRefresh: () => void;
   onSettings: () => void;
   onShortcuts: () => void;
 };
 
+/** Satu bilah alat untuk seluruh aplikasi: tampilan, saringan pemakaian, dan perintah. */
 export function Header(props: Props) {
   const { t } = useText();
-  const { view, onView } = props;
-  const filtered = view === 'tokens' || view === 'cost';
+  const scanning = useProgress()?.scanning ?? false;
+  const filtered = props.view === 'tokens' || props.view === 'cost';
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-6 py-3">
+    <header className="relative flex h-14 shrink-0 items-center gap-4 border-b px-8">
       <Segmented
         label={t('view.label')}
-        value={view}
-        onChange={onView}
+        value={props.view}
+        onChange={props.onView}
+        className="shrink-0"
         options={VIEWS.map((value) => ({
           value,
           label: t(`view.${value}`),
@@ -46,43 +50,35 @@ export function Header(props: Props) {
         }))}
       />
       {filtered && <Filters {...props} />}
-      <div className="ml-auto flex items-center gap-1">
-        <ScanStatus />
-        <UpdateButton />
-        <Button
-          variant="icon"
-          aria-label={t('palette.title')}
-          title={`${t('palette.title')} (Ctrl+K)`}
-          onClick={props.onSearch}
-        >
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <Command label={t('palette.title')} keys="Ctrl+K" onClick={props.onSearch}>
           <Search aria-hidden className="size-4" />
-        </Button>
-        <Button
-          variant="icon"
-          aria-label={t('app.refresh')}
-          title={`${t('app.refresh')} (R)`}
-          onClick={props.onRefresh}
-        >
-          <RefreshCw aria-hidden className="size-4" />
-        </Button>
-        <Button
-          variant="icon"
-          aria-label={t('app.shortcuts')}
-          title={`${t('app.shortcuts')} (?)`}
-          onClick={props.onShortcuts}
-        >
+        </Command>
+        <Command label={t('app.refresh')} keys="R" onClick={props.onRefresh}>
+          <RefreshCw
+            aria-hidden
+            className={scanning ? 'size-4 motion-safe:animate-spin' : 'size-4'}
+          />
+        </Command>
+        <Command label={t('app.shortcuts')} keys="?" onClick={props.onShortcuts}>
           <Keyboard aria-hidden className="size-4" />
-        </Button>
-        <Button
-          variant="icon"
-          aria-label={t('app.settings')}
-          title={`${t('app.settings')} (,)`}
-          onClick={props.onSettings}
-        >
+        </Command>
+        <Command label={t('app.settings')} keys="," onClick={props.onSettings}>
           <SettingsIcon aria-hidden className="size-4" />
-        </Button>
+        </Command>
       </div>
+      <LoadingBar active={props.loading || scanning} />
     </header>
+  );
+}
+
+type CommandProps = { label: string; keys: string; onClick: () => void; children: ReactNode };
+
+function Command({ label, keys, onClick, children }: CommandProps) {
+  return (
+    <Button variant="icon" aria-label={label} title={`${label} (${keys})`} onClick={onClick}>
+      {children}
+    </Button>
   );
 }
 
@@ -118,6 +114,7 @@ function Filters({ filter, onFilter, projects }: Props) {
         />
       </div>
       <Segmented
+        className="shrink-0"
         label={t('filter.range')}
         value={filter.day ? null : (String(filter.days) as (typeof RANGES)[number])}
         onChange={(value) => onFilter({ days: Number(value), day: null })}

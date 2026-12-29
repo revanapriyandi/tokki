@@ -50,11 +50,11 @@ fn step(
     let settings = settings::load(conn)?;
     if request.is_none() {
         update::check_if_due(app, conn, agent, &settings)?;
-        let waiting = now_ms() - *last_request < settings.gap_seconds * 1000;
-        if !settings.auto_check || waiting || (settings.pause_on_metered && network::is_metered()) {
+        if now_ms() - *last_request < settings.gap_seconds * 1000 {
             return Ok(());
         }
     }
+    let paused = !settings.auto_check || (settings.pause_on_metered && network::is_metered());
     let mut known = view::known(conn)?;
     let now = now_ms();
     let manual = request.is_some();
@@ -63,7 +63,7 @@ fn step(
             for entry in &known {
                 if policy::can_send(&entry.facts(), &entry.check, now) {
                     let mut check = entry.check.clone();
-                    check.next_at = 1;
+                    check.next_at = policy::REQUESTED;
                     accounts::save_check(conn, &entry.account.id, &check)?;
                 }
             }
@@ -82,7 +82,10 @@ fn step(
         None => known
             .iter()
             .enumerate()
-            .filter(|(_, entry)| policy::is_due(&entry.facts(), &entry.check, &settings, now))
+            .filter(|(_, entry)| {
+                (!paused || entry.check.next_at == policy::REQUESTED)
+                    && policy::is_due(&entry.facts(), &entry.check, &settings, now)
+            })
             .min_by_key(|(_, entry)| (!entry.account.active, entry.check.next_at))
             .map(|(index, _)| index),
     };

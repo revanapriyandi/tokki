@@ -26,6 +26,8 @@ pub struct Settings {
     pub monthly_budget: Option<f64>,
     pub close_to_tray: bool,
     pub check_updates: bool,
+    /// Token dan limit di taskbar Windows, menu bar macOS, atau panel Linux.
+    pub taskbar: bool,
     /// Kapan maskot muncul: `off`, `minimized`, atau `hidden` (juga saat ditutup ke tray).
     pub mascot: String,
     /// `boss`, `cool`, `cute`, `rabbit`, atau `image`.
@@ -55,6 +57,7 @@ impl Default for Settings {
             monthly_budget: None,
             close_to_tray: true,
             check_updates: true,
+            taskbar: false,
             mascot: "minimized".into(),
             mascot_kind: "boss".into(),
             mascot_coat: "black".into(),

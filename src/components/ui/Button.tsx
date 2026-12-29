@@ -1,9 +1,21 @@
 import clsx from 'clsx';
+import { LoaderCircle } from 'lucide-react';
 import type { ComponentProps } from 'react';
 
-type Props = ComponentProps<'button'> & { variant?: 'outline' | 'solid' | 'quiet' | 'icon' };
+type Props = ComponentProps<'button'> & {
+  variant?: 'outline' | 'solid' | 'quiet' | 'icon';
+  /** Pekerjaannya sedang berjalan: tombol dikunci dan menampilkan lingkaran berputar. */
+  busy?: boolean;
+};
 
-export function Button({ variant = 'outline', className, ...props }: Props) {
+export function Button({
+  variant = 'outline',
+  className,
+  busy,
+  disabled,
+  children,
+  ...props
+}: Props) {
   return (
     <button
       type="button"
@@ -16,7 +28,12 @@ export function Button({ variant = 'outline', className, ...props }: Props) {
         variant === 'icon' && 'w-8 text-muted hover:text-ink',
         className,
       )}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
       {...props}
-    />
+    >
+      {busy && <LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />}
+      {children}
+    </button>
   );
 }

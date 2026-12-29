@@ -21,12 +21,15 @@ const RECENT = 0.2;
 /** Kenaikan persen per milidetik belakangan ini, atau `null` bila riwayatnya terlalu pendek. */
 function recentRate(limit: Limit, points: Point[], now: number) {
   const length = limit.minutes * MINUTE;
-  const since = Math.max(now - length * RECENT, limit.resetsAt! - length);
+  const start = limit.resetsAt! - length;
+  const since = Math.max(now - length * RECENT, start);
   const before =
     points.findLast(([time]) => time <= since) ?? points.find(([time]) => time > since);
   if (!before) return null;
   const from = Math.max(before[0], since);
-  return now - from >= length * MIN_ELAPSED ? (limit.used - before[1]) / (now - from) : null;
+  // Titik dari periode sebelumnya tidak berlaku lagi, karena periode ini mulai dari nol.
+  const used = before[0] < start ? 0 : before[1];
+  return now - from >= length * MIN_ELAPSED ? (limit.used - used) / (now - from) : null;
 }
 
 /** Perkiraan waktu habis bila laju saat ini berlanjut, atau `null` bila cukup sampai reset. */
@@ -40,6 +43,9 @@ export function runsOutAt(limit: Limit, now: number, points: Point[] = []) {
   const time = now + (100 - limit.used) / rate;
   return time < limit.resetsAt! ? time : null;
 }
+
+/** Sepadan dengan `REQUESTED` di `policy.rs`: pengguna meminta cek dan akunnya menunggu giliran. */
+export const isRequested = (account: Account) => account.checkable && account.nextAt === 1;
 
 export function highest(account: Account, now: number) {
   return account.limits

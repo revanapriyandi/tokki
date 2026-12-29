@@ -25,13 +25,13 @@ export function Segmented<T extends string>({
       value={value ?? ''}
       onValueChange={(next) => onChange(next as T)}
       orientation="horizontal"
-      className={clsx('inline-flex max-w-full flex-wrap rounded-lg bg-sunken p-0.5', className)}
+      className={clsx('inline-flex max-w-full rounded-lg bg-sunken p-0.5', className)}
     >
       {options.map((option) => (
         <RadioGroup.Item
           key={option.value}
           value={option.value}
-          className="relative h-7 rounded-md px-3 text-muted transition-colors hover:text-ink data-[state=checked]:text-ink"
+          className="relative h-7 rounded-md px-3 whitespace-nowrap text-muted transition-colors hover:text-ink data-[state=checked]:text-ink"
         >
           {option.value === value && (
             <motion.span

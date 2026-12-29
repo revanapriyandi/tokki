@@ -36,7 +36,7 @@ export function MascotSection() {
 
   return (
     <Section title={t('mascot.section')} hint={t('mascot.sectionHint')}>
-      <div className="grid gap-5 sm:grid-cols-[190px_1fr]">
+      <div className="grid gap-5 grid-cols-[190px_1fr]">
         <Preview settings={settings} version={version} />
         <div className="grid content-start gap-4">
           <PickerField

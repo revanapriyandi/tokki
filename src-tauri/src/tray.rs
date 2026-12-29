@@ -1,5 +1,7 @@
 //! Ikon di system tray.
 
+use std::sync::Mutex;
+
 use rusqlite::{Connection, Result};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -9,12 +11,16 @@ use tauri::{AppHandle, Manager, WebviewWindowBuilder};
 use crate::accounts::checker::Request;
 use crate::accounts::view;
 use crate::db::settings;
+use crate::glance;
 use crate::notify::{is_current, tool_name};
 use crate::paths::now_ms;
+use crate::preview;
 use crate::state::AppState;
 
-const ID: &str = "tray";
+pub const ID: &str = "tray";
 pub const MAIN: &str = "main";
+/// Klik ganda di ikon tidak boleh membuat dua jendela sebelum yang pertama terdaftar.
+static OPENING: Mutex<()> = Mutex::new(());
 
 pub fn create(app: &AppHandle, language: &str) -> tauri::Result<()> {
     let menu = menu(app, language)?;
@@ -24,6 +30,7 @@ pub fn create(app: &AppHandle, language: &str) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show(app),
+            "preview" => preview::toggle(app, None),
             "check" => {
                 app.state::<AppState>().check.send(Request::All).ok();
             }
@@ -37,7 +44,12 @@ pub fn create(app: &AppHandle, language: &str) -> tauri::Result<()> {
                 ..
             } = event
             {
-                show(tray.app_handle());
+                // Di menu bar macOS, mengeklik ikon lazimnya membuka ringkasan.
+                if cfg!(target_os = "macos") {
+                    preview::toggle(tray.app_handle(), None);
+                } else {
+                    show(tray.app_handle());
+                }
             }
         });
     if let Some(icon) = app.default_window_icon() {
@@ -49,16 +61,17 @@ pub fn create(app: &AppHandle, language: &str) -> tauri::Result<()> {
 
 fn menu(app: &AppHandle, language: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let labels = if language == "en" {
-        ["Open Tokki", "Check all accounts", "Quit"]
+        ["Open Tokki", "Quick look", "Check all accounts", "Quit"]
     } else {
-        ["Buka Tokki", "Cek semua akun", "Keluar"]
+        ["Buka Tokki", "Lihat sekilas", "Cek semua akun", "Keluar"]
     };
     Menu::with_items(
         app,
         &[
             &MenuItem::with_id(app, "open", labels[0], true, None::<&str>)?,
-            &MenuItem::with_id(app, "check", labels[1], true, None::<&str>)?,
-            &MenuItem::with_id(app, "quit", labels[2], true, None::<&str>)?,
+            &MenuItem::with_id(app, "preview", labels[1], true, None::<&str>)?,
+            &MenuItem::with_id(app, "check", labels[2], true, None::<&str>)?,
+            &MenuItem::with_id(app, "quit", labels[3], true, None::<&str>)?,
         ],
     )
 }
@@ -80,6 +93,7 @@ pub fn open(app: &AppHandle, visible: bool) {
     let app = app.clone();
     // Membuat jendela dari dalam penangan peristiwa bisa mengunci Windows, jadi dikerjakan di thread lain.
     std::thread::spawn(move || {
+        let _turn = OPENING.lock().unwrap();
         if let Some(window) = app.get_webview_window(MAIN) {
             if visible {
                 window.show().ok();
@@ -120,5 +134,5 @@ pub fn refresh(app: &AppHandle, conn: &Connection) -> Result<()> {
     if let Some(tray) = app.tray_by_id(ID) {
         tray.set_tooltip(Some(lines.join("\n"))).ok();
     }
-    Ok(())
+    glance::refresh(app, conn)
 }

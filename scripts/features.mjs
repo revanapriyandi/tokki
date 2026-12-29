@@ -60,6 +60,13 @@ await step('rincian sesi dan jam tersibuk sejalan dengan total', async () => {
 
 await step('anggaran bulan ini tampil di Biaya', async () => {
   await click(byText('[role=radio]', 'Biaya'));
+  for (
+    let turn = 0;
+    turn < 30 && !(await run(`!!document.querySelector('[role=meter]')`));
+    turn++
+  ) {
+    await sleep(100);
+  }
   const text = await run(`document.querySelector('[role=meter]').ariaValueText`);
   assert.match(text, /5\.000,00/);
   const cost = await invoke('month_cost');

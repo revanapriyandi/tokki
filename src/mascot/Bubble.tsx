@@ -1,18 +1,15 @@
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { windowName } from '@/components/limits/windowName';
-import { useSettings } from '@/hooks/useSettings';
+import { MiniMeter } from '@/components/limits/MiniMeter';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
 import { highest } from '@/lib/limits';
-import { toolName } from '@/lib/tools';
 import type { Account, Summary } from '@/lib/types';
 
 type Props = { accounts: Account[]; today: Summary | null; now: number; onClose: () => void };
 
 export function Bubble({ accounts, today, now, onClose }: Props) {
   const { t, f } = useText();
-  const { settings } = useSettings();
   return (
     <section
       aria-label={t('mascot.title')}
@@ -37,35 +34,7 @@ export function Bubble({ accounts, today, now, onClose }: Props) {
       {accounts.slice(0, 2).map((account) => {
         const limit = highest(account, now);
         if (!limit) return null;
-        const color =
-          limit.used >= settings.criticalPercent
-            ? 'bad'
-            : limit.used >= settings.warnPercent
-              ? 'warn'
-              : 'good';
-        return (
-          <div key={account.id} className="text-xs">
-            <p className="flex justify-between gap-2">
-              <span className="truncate font-medium">
-                {toolName(account.tool)}, {windowName(t, limit).toLowerCase()}
-              </span>
-              <span className="tabular-nums">{f.wholePercent(limit.used / 100)}</span>
-            </p>
-            <span
-              aria-hidden
-              className="mt-1 block h-1.5 overflow-hidden rounded-full"
-              style={{ background: `color-mix(in oklab, var(--${color}-fill) 24%, var(--bg))` }}
-            >
-              <span
-                className="block h-full rounded-full"
-                style={{
-                  width: `${Math.min(100, limit.used)}%`,
-                  background: `var(--${color}-fill)`,
-                }}
-              />
-            </span>
-          </div>
-        );
+        return <MiniMeter key={account.id} tool={account.tool} limit={limit} />;
       })}
       <footer className="flex gap-2">
         <Button className="flex-1" onClick={() => void api.showMain()}>

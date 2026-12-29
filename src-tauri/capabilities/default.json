@@ -3,7 +3,8 @@
   "identifier": "default",
   "windows": [
     "main",
-    "mascot"
+    "mascot",
+    "preview"
   ],
   "permissions": [
     "core:event:default"

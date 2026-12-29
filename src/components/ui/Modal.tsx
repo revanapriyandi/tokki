@@ -14,8 +14,13 @@ type Props = {
 
 export function Modal({ open, onClose, title, note, children }: Props) {
   const { t } = useText();
+  const close = () => {
+    // Escape tidak memicu blur, padahal isian baru disimpan saat fokusnya lepas.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    onClose();
+  };
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog.Root open={open} onOpenChange={(next) => !next && close()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 transition-opacity duration-200 starting:opacity-0" />
         <Dialog.Content

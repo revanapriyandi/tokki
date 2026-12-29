@@ -21,7 +21,11 @@ export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () =>
     <Modal open={open} onClose={onClose} title={t('connect.title')}>
       <p
         role={connect.failed ? 'alert' : 'status'}
-        className={connect.message ? 'mb-4 rounded-lg bg-sunken px-4 py-2.5' : undefined}
+        className={
+          connect.message
+            ? 'sticky top-0 z-10 mb-4 rounded-lg border bg-sunken px-4 py-2.5'
+            : undefined
+        }
       >
         {connect.message}
       </p>
@@ -91,7 +95,7 @@ function KeySection({ connect }: { connect: Connect }) {
 
   return (
     <Section title={t('connect.key')} hint={t('connect.keyHint')}>
-      <form onSubmit={(event) => void submit(event)} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={(event) => void submit(event)} className="grid gap-3 grid-cols-2">
         <div className="grid content-start gap-1 text-xs text-muted">
           <span>{t('connect.provider')}</span>
           <div className="text-sm text-ink *:w-full">
@@ -115,7 +119,7 @@ function KeySection({ connect }: { connect: Connect }) {
             className={FIELD}
           />
         </label>
-        <label htmlFor={`${id}-key`} className="text-xs text-muted sm:col-span-2">
+        <label htmlFor={`${id}-key`} className="text-xs text-muted col-span-2">
           {t('connect.secret')}
           <input
             id={`${id}-key`}
@@ -127,7 +131,7 @@ function KeySection({ connect }: { connect: Connect }) {
             className={FIELD}
           />
         </label>
-        <Button type="submit" disabled={connect.busy} className="justify-self-start">
+        <Button type="submit" busy={connect.busy} className="justify-self-start">
           {t('connect.save')}
         </Button>
       </form>

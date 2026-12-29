@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use rusqlite::{Connection, Result};
 use serde::Serialize;
 
-use super::policy::{Facts, REJECTED};
+use super::policy::{Facts, REJECTED, REQUESTED};
 use super::{Account, Origin, all};
 use crate::db::accounts::{self, Check, History, Limit};
 use crate::db::connections;
@@ -88,11 +88,16 @@ impl Known {
         if account.disabled {
             return "disabled".into();
         }
-        if account.credential.is_none() {
+        // Limit yang disimpan aplikasi lain bisa ditampilkan tanpa login, asal pengguna menyetujuinya.
+        let cached = !account.cached_limits.is_empty();
+        if account.credential.is_none() && !cached {
             return "signedOut".into();
         }
         if self.allowed != Some(true) {
             return if self.allowed.is_none() { "pending" } else { "declined" }.into();
+        }
+        if account.credential.is_none() {
+            return "connected".into();
         }
         if account.expires_at.is_some_and(|time| time <= now) {
             return "expired".into();
@@ -108,7 +113,9 @@ impl Known {
 
     pub fn view(self, now: i64) -> AccountView {
         let status = self.status(now);
-        let scheduled = self.check.enabled && self.check.next_at > 0 && self.check.next_at < i64::MAX;
+        let requested = self.check.next_at == REQUESTED;
+        let scheduled =
+            requested || self.check.enabled && self.check.next_at > 0 && self.check.next_at < i64::MAX;
         AccountView {
             status,
             auto_check: self.check.enabled,
@@ -133,4 +140,30 @@ impl Known {
 pub fn list(conn: &Connection) -> Result<Vec<AccountView>> {
     let now = now_ms();
     Ok(known(conn)?.into_iter().map(|known| known.view(now)).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::accounts::claude::signed_out;
+
+    #[test]
+    fn saved_limits_wait_for_consent_instead_of_looking_signed_out() {
+        let limit = Limit {
+            window: "Gemini".into(),
+            minutes: 0,
+            used: 40.0,
+            resets_at: None,
+            observed_at: 1,
+            origin: "cache".into(),
+        };
+        let status = |cached_limits: Vec<Limit>, allowed| {
+            let account = Account { cached_limits, expires_at: Some(1), ..signed_out() };
+            let (check, history) = (Check::default(), History::default());
+            Known { account, check, limits: Vec::new(), history, allowed }.status(10)
+        };
+        assert_eq!(status(vec![limit.clone()], None), "pending");
+        assert_eq!(status(vec![limit], Some(true)), "connected");
+        assert_eq!(status(Vec::new(), None), "signedOut");
+    }
 }

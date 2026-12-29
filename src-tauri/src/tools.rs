@@ -150,7 +150,7 @@ fn search_folders() -> Vec<PathBuf> {
     // Folder relatif akan menunjuk ke tempat aplikasi dijalankan, yang isinya belum tentu dipercaya.
     folders.retain(|folder| folder.is_absolute());
     folders.push(home().join(".local/bin"));
-    folders.push(home().join("@config/npm"));
+    folders.push(config_dir().join("npm"));
     folders
 }
 

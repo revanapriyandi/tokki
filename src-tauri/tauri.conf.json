@@ -15,8 +15,8 @@
         "title": "Tokki",
         "width": 1240,
         "height": 860,
-        "minWidth": 420,
-        "minHeight": 520,
+        "minWidth": 1100,
+        "minHeight": 640,
         "visible": false,
         "label": "main",
         "create": false

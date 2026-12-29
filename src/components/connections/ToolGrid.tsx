@@ -1,8 +1,12 @@
+import { useShortList } from '@/components/ui/Expand';
 import { useText } from '@/i18n';
 import type { Tool } from '@/lib/types';
 
+const VISIBLE = 6;
+
 export function ToolGrid({ tools }: { tools: Tool[] }) {
   const { t, f } = useText();
+  const [visible, showAll] = useShortList(tools, VISIBLE);
   return (
     <section>
       <h2 className="mb-3 text-[15px] font-semibold">
@@ -10,7 +14,7 @@ export function ToolGrid({ tools }: { tools: Tool[] }) {
         <span className="font-normal text-muted">{f.number(tools.length)}</span>
       </h2>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-x-8 border-t">
-        {tools.map((tool) => (
+        {visible.map((tool) => (
           <li key={tool.name} className="min-w-0 border-b py-3">
             <p className="flex items-baseline justify-between gap-3">
               <span className="font-medium">{tool.name}</span>
@@ -29,6 +33,7 @@ export function ToolGrid({ tools }: { tools: Tool[] }) {
           </li>
         ))}
       </ul>
+      {showAll}
     </section>
   );
 }

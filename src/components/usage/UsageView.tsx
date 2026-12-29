@@ -49,7 +49,7 @@ export function UsageView({ summary, measure, filter, loading, onFilter, onSetPr
       aria-busy={loading}
       className={clsx('grid gap-10 transition-opacity delay-200', loading && 'opacity-60')}
     >
-      <section className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(270px,1fr)_minmax(0,2.3fr)]">
+      <section className="grid gap-x-10 gap-y-8 grid-cols-[minmax(270px,1fr)_minmax(0,2.3fr)]">
         <div className="grid content-start gap-7">
           <Headline summary={summary} measure={measure} filter={filter} />
           <ToolList

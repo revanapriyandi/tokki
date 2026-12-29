@@ -32,6 +32,14 @@ akun, tanpa isi percakapan dan token login.
 - Mendapat pemberitahuan sebelum limit habis.
 - Memakai semuanya dari papan ketik: `Ctrl+K` mencari perintah dan proyek.
 - Mengekspor tampilan apa pun ke CSV.
+- Membuka rincian setiap model, proyek, sesi, dan akun, atau menyaringnya dengan kata kunci.
+
+## Di taskbar dan menu bar
+
+Nyalakan **Tampilkan pemakaian di taskbar** di Pengaturan untuk melihat token hari ini dan jatah tertinggi tanpa
+membuka Tokki. Di Windows angkanya ada di kiri ikon sistem, di macOS di menu bar, dan di Linux di samping ikon panel.
+Klik angkanya untuk pratinjau: pemakaian per jam, per alat, per model, dan sisa limit. Di Linux pratinjau dibuka
+lewat menu ikon, **Lihat sekilas**.
 
 ## Teman di desktop
 
@@ -73,6 +81,8 @@ Akun yang ditemukan otomatis baru dicek setelah Anda menyetujuinya. Akun lain bi
 - Claude Code di macOS menyimpan login di Keychain. Tokki belum membacanya, jadi hubungkan akunnya lewat
   kunci API. Pemakaian tetap terhitung.
 - Login Claude Code lewat Tokki berlaku beberapa jam, lalu perlu masuk ulang.
+- Teks di taskbar hanya muncul di monitor utama, dan tidak di taskbar yang tegak. Di Linux, panelnya harus mendukung
+  AppIndicator. GNOME memerlukan ekstensi untuk itu.
 - Penanda internet berkuota hanya tersedia di Windows.
 - Sekali sehari Tokki menanyakan versi terbaru ke GitHub. Bisa dimatikan di Pengaturan.
 - Installer belum ditandatangani. Windows dan macOS akan menampilkan peringatan saat pertama dibuka.

@@ -145,6 +145,12 @@ function AppSection() {
   return (
     <Section title={t('settings.app')}>
       <ToggleField
+        label={t('settings.taskbar')}
+        hint={t('settings.taskbarHint')}
+        checked={settings.taskbar}
+        onChange={(taskbar) => update({ taskbar })}
+      />
+      <ToggleField
         label={t('settings.autostart')}
         hint={t('settings.autostartHint')}
         checked={autostart.data ?? false}

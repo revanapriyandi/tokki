@@ -23,6 +23,10 @@ describe('format', () => {
     expect(createFormatter('id').compact(950)).toBe('950');
   });
 
+  it('menulis 59,6 menit sebagai satu jam', () => {
+    expect(createFormatter('id').relative(-59.6 * 60_000, 0)).toBe('1 jam yang lalu');
+  });
+
   it('menyamarkan email dan memendekkan folder', () => {
     expect(maskEmail('nama@contoh.id')).toBe('n•••@contoh.id');
     expect(maskEmail('namapanjang@contoh.id')).toBe('na•••ng@contoh.id');
@@ -45,6 +49,11 @@ describe('limit', () => {
     expect(runsOutAt(limit(80, 3 * HOUR), 0, [[-HOUR, 80]])).toBeNull();
     // Naik 40% dalam satu jam terakhir: sisa 20% habis dalam setengah jam.
     expect(runsOutAt(limit(80, 3 * HOUR), 0, [[-HOUR, 40]])).toBe(HOUR / 2);
+  });
+
+  it('tidak memakai titik dari periode sebelumnya sebagai awal', () => {
+    // Setengah jam berjalan dan sudah 60%, padahal periode lalu berakhir di 90%.
+    expect(runsOutAt(limit(60, 4.5 * HOUR), 0, [[-HOUR, 90]])).toBeCloseTo(HOUR / 3);
   });
 
   it('mengabaikan periode yang sudah berganti', () => {

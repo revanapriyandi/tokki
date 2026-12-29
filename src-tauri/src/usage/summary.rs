@@ -169,6 +169,13 @@ pub fn cost_since(conn: &Connection, start: i64, overrides: &Overrides) -> Resul
     Ok(total(&rows(conn, start, i64::MAX, &Filter::default())?, overrides).cost)
 }
 
+/// Sejak tengah malam waktu setempat.
+pub fn today(conn: &Connection, overrides: &Overrides) -> Result<Totals> {
+    let filter = Filter { day: Some(Local::now().date_naive()), ..Default::default() };
+    let range = range::resolve(&filter, Local::now());
+    Ok(total(&rows(conn, range.start, range.end, &filter)?, overrides))
+}
+
 pub fn build(conn: &Connection, filter: &Filter, overrides: &Overrides) -> Result<Summary> {
     let range = range::resolve(filter, Local::now());
     let current = rows(conn, range.start, range.end, filter)?;

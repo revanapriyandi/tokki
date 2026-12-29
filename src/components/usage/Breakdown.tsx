@@ -1,11 +1,13 @@
 import { Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { matches, SearchField } from '@/components/ui/SearchField';
 import { Segmented } from '@/components/ui/Segmented';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
 import { folderName, isoDay } from '@/lib/format';
-import type { Filter, Measure, Summary } from '@/lib/types';
+import { toolName } from '@/lib/tools';
+import type { Filter, Measure, Summary, Totals } from '@/lib/types';
 import { BreakdownTable, type Row } from './BreakdownTable';
 
 export type Grouping = 'model' | 'project' | 'session' | 'day';
@@ -19,9 +21,32 @@ type Props = {
   onFilter: (change: Partial<Filter>) => void;
 };
 
+const NOTHING: Totals = {
+  tokens: 0,
+  input: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  output: 0,
+  thinking: 0,
+  requests: 0,
+  cost: 0,
+  savings: 0,
+  unpricedTokens: 0,
+};
+
+function addUp(all: Totals[]) {
+  const sum = { ...NOTHING };
+  for (const item of all) {
+    for (const field of Object.keys(NOTHING) as (keyof Totals)[]) sum[field] += item[field];
+  }
+  return sum;
+}
+
 export function Breakdown({ summary, measure, filter, grouping, onGrouping, onFilter }: Props) {
   const { t, f } = useText();
   const [message, setMessage] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [query, setQuery] = useState('');
   const timeLabel = t(summary.hourly ? 'breakdown.hour' : 'breakdown.day');
 
   const rows = useMemo<Row[]>(() => {
@@ -50,27 +75,32 @@ export function Breakdown({ summary, measure, filter, grouping, onGrouping, onFi
       }));
     }
     return summary.buckets.map(({ start, tools }) => {
-      const all = Object.values(tools);
-      const sum = (pick: 'tokens' | 'cost' | 'requests' | 'unpricedTokens') =>
-        all.reduce((total, item) => total + item[pick], 0);
       return {
+        ...addUp(Object.values(tools)),
         key: String(start),
         label: summary.hourly ? f.dateTime(start) : f.weekday(start),
         order: start,
-        tokens: sum('tokens'),
-        cost: sum('cost'),
-        requests: sum('requests'),
-        unpricedTokens: sum('unpricedTokens'),
         onOpen: summary.hourly ? undefined : () => onFilter({ day: isoDay(start) }),
       };
     });
   }, [grouping, summary, filter.project, onFilter, t, f]);
 
-  const exportCsv = () =>
-    api.exportCsv(filter).then(
-      (path) => setMessage(t('breakdown.exported', { path })),
-      (error: unknown) => setMessage(t('app.failed', { error: String(error) })),
-    );
+  const searchable = grouping !== 'day' && rows.length > 5;
+  const found =
+    searchable && query
+      ? rows.filter((row) => matches(query, row.label, row.detail, toolName(row.tool ?? '')))
+      : rows;
+
+  const exportCsv = () => {
+    setExporting(true);
+    void api
+      .exportCsv(filter)
+      .then(
+        (path) => setMessage(t('breakdown.exported', { path })),
+        (error: unknown) => setMessage(t('app.failed', { error: String(error) })),
+      )
+      .finally(() => setExporting(false));
+  };
 
   return (
     <section>
@@ -79,8 +109,9 @@ export function Breakdown({ summary, measure, filter, grouping, onGrouping, onFi
         <p role="status" className="min-w-0 truncate text-xs text-muted">
           {message}
         </p>
-        <Button variant="quiet" onClick={exportCsv}>
-          <Download aria-hidden className="size-4" />
+        {searchable && <SearchField label={t('filter.search')} value={query} onChange={setQuery} />}
+        <Button variant="quiet" busy={exporting} onClick={exportCsv}>
+          {!exporting && <Download aria-hidden className="size-4" />}
           {t('breakdown.export')}
         </Button>
         <Segmented
@@ -97,10 +128,11 @@ export function Breakdown({ summary, measure, filter, grouping, onGrouping, onFi
       </div>
       <BreakdownTable
         key={grouping}
-        rows={rows}
+        rows={found}
         measure={measure}
         firstColumn={grouping === 'day' ? timeLabel : t(`breakdown.${grouping}`)}
       />
+      {found.length === 0 && <p className="py-6 text-muted">{t('palette.empty')}</p>}
     </section>
   );
 }

@@ -16,6 +16,9 @@ pub const REJECTED: &str = "rejected";
 pub const UNREACHABLE: &str = "unreachable";
 pub const UNREADABLE: &str = "unreadable";
 
+/// Nilai `next_at` untuk akun yang ceknya diminta pengguna lewat "Cek semua akun".
+pub const REQUESTED: i64 = 1;
+
 pub enum Outcome {
     Connected {
         limits: Vec<Limit>,
@@ -56,7 +59,10 @@ pub fn is_due(facts: &Facts, check: &Check, settings: &Settings, now: i64) -> bo
     let fresh = facts.log_seen_at.is_some_and(|time| now - time < interval);
     let new_login =
         check.outcome.as_deref() == Some(REJECTED) && check.credential_mark != facts.credential_mark;
-    check.enabled && can_send(facts, check, now) && !fresh && (new_login || now >= check.next_at)
+    // Permintaan pengguna tetap dijalankan walau cek otomatisnya mati atau lognya masih segar.
+    let requested = check.next_at == REQUESTED;
+    can_send(facts, check, now)
+        && (requested || check.enabled && !fresh && (new_login || now >= check.next_at))
 }
 
 /// Menentukan giliran berikutnya. `changed` berarti angka limit berbeda dari cek sebelumnya.
@@ -164,5 +170,16 @@ mod tests {
         assert!(!can_send(&Facts { allowed: false, ..facts() }, &check(), HOUR));
         let logged = Facts { log_seen_at: Some(HOUR), ..facts() };
         assert!(!is_due(&logged, &check(), &settings, HOUR + 5 * MINUTE));
+    }
+
+    #[test]
+    fn a_requested_check_runs_even_when_automatic_checks_would_not() {
+        let settings = Settings::default();
+        let asked = Check { enabled: false, next_at: REQUESTED, ..check() };
+        let logged = Facts { log_seen_at: Some(HOUR), ..facts() };
+        assert!(is_due(&logged, &asked, &settings, HOUR));
+        assert!(!is_due(&Facts { allowed: false, ..facts() }, &asked, &settings, HOUR));
+        let done = after(&connected(), &asked, false, false, &settings, HOUR);
+        assert!(!is_due(&facts(), &done, &settings, 90 * HOUR));
     }
 }

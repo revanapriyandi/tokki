@@ -22,7 +22,8 @@ $env:TOKKI_TEST_WINDOW = "1"
 Then, with an empty data folder, run `node scripts/connect.mjs`, `node scripts/interact.mjs`, and
 `node scripts/drive.mjs shots`. They use the accounts on your computer and send a few limit checks.
 
-`node scripts/features.mjs` covers the command palette, sessions, and budget. For `node scripts/mascot.mjs`, start
+`node scripts/features.mjs` covers the command palette, sessions, and budget. `node scripts/glance.mjs`
+covers the taskbar text, the preview, row details, and filters. For `node scripts/mascot.mjs`, start
 the app without `TOKKI_TEST_WINDOW` and set the mascot to appear when Tokki is closed.
 
 To compare indexing speed and totals against your own logs:

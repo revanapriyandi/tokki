@@ -12,6 +12,6 @@ export default defineConfig({
   build: {
     target: 'chrome120',
     chunkSizeWarningLimit: 800,
-    rolldownOptions: { input: ['index.html', 'mascot.html'] },
+    rolldownOptions: { input: ['index.html', 'mascot.html', 'preview.html'] },
   },
 });

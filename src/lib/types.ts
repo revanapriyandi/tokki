@@ -128,6 +128,7 @@ export type Settings = {
   monthlyBudget: number | null;
   closeToTray: boolean;
   checkUpdates: boolean;
+  taskbar: boolean;
   mascot: 'off' | 'minimized' | 'hidden';
   mascotKind: 'boss' | 'cool' | 'cute' | 'meme' | 'rabbit' | 'image';
   mascotCoat: 'black' | 'white' | 'gray' | 'orange';

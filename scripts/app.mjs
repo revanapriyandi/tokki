@@ -2,7 +2,10 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const pages = await (await fetch('http://127.0.0.1:9333/json')).json();
-const socket = new WebSocket(pages.find((page) => page.type === 'page').webSocketDebuggerUrl);
+const socket = new WebSocket(
+  pages.find((page) => page.type === 'page' && !page.url.endsWith('preview.html'))
+    .webSocketDebuggerUrl,
+);
 await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
 let count = 0;
 const waiting = new Map();

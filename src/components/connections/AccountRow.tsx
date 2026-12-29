@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { AccountName, useEmail } from '@/components/AccountName';
 import { Button } from '@/components/ui/Button';
+import { Expand, Facts } from '@/components/ui/Expand';
 import { Toggle } from '@/components/ui/Toggle';
+import { windowName } from '@/components/limits/windowName';
 import { useNow } from '@/hooks/useNow';
 import { useText, type Key } from '@/i18n';
 import { api } from '@/lib/api';
+import { isCurrent, isRequested } from '@/lib/limits';
 import type { Account } from '@/lib/types';
 import { DisconnectDialog } from './DisconnectDialog';
 import { STATUS } from './status';
@@ -17,11 +20,13 @@ export function AccountRow({ account, paused }: { account: Account; paused: bool
   const { t, f } = useText();
   const now = useNow();
   const email = useEmail();
+  const [open, setOpen] = useState(false);
   const [checkingSince, setCheckingSince] = useState<number | null>(null);
   const checking = checkingSince !== null && (account.checkedAt ?? 0) < checkingSince;
   const { icon: Icon, color } = STATUS[account.status];
   const name = email(account.email);
-  const unusable = account.status === 'disabled' || account.status === 'signedOut';
+  const saved = account.tool === 'antigravity';
+  const unusable = account.status === 'disabled' || account.status === 'signedOut' || saved;
 
   useEffect(() => {
     if (checkingSince === null) return;
@@ -41,7 +46,7 @@ export function AccountRow({ account, paused }: { account: Account; paused: bool
           : '',
   });
   const next =
-    !paused && account.autoCheck && account.checkable && account.nextAt
+    (isRequested(account) || (!paused && account.autoCheck && account.checkable)) && account.nextAt
       ? account.nextAt <= now
         ? t('connections.soon')
         : t('connections.next', { time: f.relative(account.nextAt, now) })
@@ -53,41 +58,71 @@ export function AccountRow({ account, paused }: { account: Account; paused: bool
   };
 
   return (
-    <li className="grid items-center gap-x-6 gap-y-2 border-b py-3 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_8.5rem_auto]">
-      <AccountName account={account} />
-      <div className="flex min-w-0 gap-2.5">
-        <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${color}`} />
-        <div className="min-w-0">
-          <p className="font-medium">{t(`status.${account.status}`)}</p>
-          <p className="text-xs text-pretty text-muted">{hint}</p>
+    <li className="border-b">
+      <div className="grid items-center gap-x-6 gap-y-2 py-3 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_15.75rem]">
+        <AccountName account={account} />
+        <div className="flex min-w-0 gap-2.5">
+          <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${color}`} />
+          <div className="min-w-0">
+            <p className="truncate">
+              <span className="font-medium">{t(`status.${account.status}`)}</span>
+              <span className="text-xs text-muted">
+                {account.checkedAt &&
+                  ` · ${t('connections.lastCheck', { time: f.relative(account.checkedAt, now) })}`}
+                {next && ` · ${next}`}
+              </span>
+            </p>
+            <p className="text-xs text-pretty text-muted">{hint}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 justify-self-end">
+          {account.allowed && (
+            <Toggle
+              checked={account.autoCheck && !unusable}
+              disabled={unusable}
+              label={t('connections.autoFor', { account: name })}
+              onChange={(enabled) => void api.setAutoCheck(account.id, enabled)}
+            />
+          )}
+          <MainAction account={account} name={name} checking={checking} onCheck={check} />
+          {account.allowed && <DisconnectDialog account={account} name={name} />}
+          <Expand open={open} label={name} onToggle={() => setOpen(!open)} />
         </div>
       </div>
-      <div className="text-xs text-muted">
-        <p>
-          {account.checkedAt
-            ? t('connections.lastCheck', { time: f.relative(account.checkedAt, now) })
-            : t('connections.never')}
-        </p>
-        {next && <p>{next}</p>}
-      </div>
-      <div className="flex items-center gap-3 md:justify-self-end">
-        {account.allowed && (
-          <Toggle
-            checked={account.autoCheck && !unusable}
-            disabled={unusable}
-            label={t('connections.autoFor', { account: name })}
-            onChange={(enabled) => void api.setAutoCheck(account.id, enabled)}
-          />
-        )}
-        <MainAction account={account} name={name} checking={checking} onCheck={check} />
-        {account.allowed && <DisconnectDialog account={account} name={name} />}
-      </div>
+      {open && <AccountDetails account={account} now={now} />}
     </li>
   );
 }
 
+function AccountDetails({ account, now }: { account: Account; now: number }) {
+  const { t, f } = useText();
+  const facts: [string, string][] = [
+    [t('details.source'), account.source || t('origin.key')],
+    [t('details.plan'), account.plan ?? '–'],
+    [t('details.expires'), account.expiresAt ? f.dateTime(account.expiresAt) : '–'],
+    [t('details.checked'), account.checkedAt ? f.dateTime(account.checkedAt) : '–'],
+    ...account.limits.map((limit): [string, string] => [
+      windowName(t, limit),
+      !isCurrent(limit, now)
+        ? t('limits.stale')
+        : [
+            t('limits.used', { percent: f.wholePercent(limit.used / 100) }),
+            limit.resetsAt !== null && t('limits.resets', { time: f.dateTime(limit.resetsAt) }),
+          ]
+            .filter(Boolean)
+            .join('. '),
+    ]),
+  ];
+  return (
+    <div className="mb-3 rounded-lg bg-sunken p-4 transition duration-200 starting:-translate-y-1 starting:opacity-0">
+      <Facts items={facts} />
+    </div>
+  );
+}
+
 /** Kunci API dan login lewat Tokki punya langkah perbaikan yang berbeda dari login bawaan. */
-function hintKey({ status, origin }: Account): Key {
+function hintKey({ status, origin, tool }: Account): Key {
+  if (tool === 'antigravity' && status === 'connected') return 'statusHint.connectedSaved';
   if (origin === 'key' && (status === 'connected' || status === 'rejected'))
     return `statusHint.${status}Key`;
   if (origin === 'login' && (status === 'expired' || status === 'rejected'))
@@ -120,7 +155,7 @@ function MainAction({ account, name, checking, onCheck }: ActionProps) {
     return (
       <Button
         className="w-28"
-        disabled={connect.busy}
+        busy={connect.busy}
         title={connect.message}
         aria-label={t('connections.signInFor', { account: name })}
         onClick={() =>
@@ -138,7 +173,8 @@ function MainAction({ account, name, checking, onCheck }: ActionProps) {
   return (
     <Button
       className="w-28"
-      disabled={!account.checkable || checking}
+      busy={checking}
+      disabled={!account.checkable}
       aria-label={t('connections.checkFor', { account: name })}
       onClick={onCheck}
     >

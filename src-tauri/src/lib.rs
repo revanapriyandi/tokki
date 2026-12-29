@@ -3,13 +3,17 @@
 mod accounts;
 mod commands;
 mod db;
+mod glance;
 mod mascot;
 mod network;
 mod notify;
 mod paths;
+mod preview;
 mod scanner;
 mod sources;
 mod state;
+#[cfg(windows)]
+mod taskbar;
 mod tools;
 mod tray;
 mod update;
@@ -55,6 +59,8 @@ pub fn run() {
             mascot::mascot_image,
             mascot::save_mascot_image,
             mascot::show_main,
+            preview::preview_fit,
+            preview::preview_close,
             commands::list_accounts,
             commands::list_connections,
             commands::check_account,
@@ -76,6 +82,7 @@ pub fn run() {
             commands::set_autostart,
         ])
         .manage(mascot::Mascot::default())
+        .manage(preview::Preview::default())
         .setup(setup)
         .build(tauri::generate_context!())
         .expect("Tokki gagal dijalankan")
@@ -88,6 +95,11 @@ pub fn run() {
                 event: WindowEvent::Resized(_) | WindowEvent::Focused(_) | WindowEvent::Destroyed,
                 ..
             } if label == tray::MAIN => mascot::sync(app),
+            RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. }
+                if label == preview::LABEL =>
+            {
+                preview::blurred(app);
+            }
             _ => {}
         });
 }

@@ -48,8 +48,9 @@ fn step(app: &AppHandle, path: &Path) -> Result<(), Box<dyn std::error::Error>> 
         app.emit(ACCOUNTS_CHANGED, ())?;
         notify::limits(app, &conn, &settings)?;
         notify::budget(app, &conn, &settings)?;
-        tray::refresh(app, &conn)?;
     }
+    // Juga saat tidak ada log baru: hari bisa berganti dan limit bisa kembali penuh.
+    tray::refresh(app, &conn)?;
     Ok(())
 }
 

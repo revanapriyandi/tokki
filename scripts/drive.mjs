@@ -13,7 +13,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const out = process.argv[2] ?? 'shots';
 mkdirSync(out, { recursive: true });
 const pages = await (await fetch('http://127.0.0.1:9333/json')).json();
-const socket = new WebSocket(pages.find((page) => page.type === 'page').webSocketDebuggerUrl);
+const socket = new WebSocket(
+  pages.find((page) => page.type === 'page' && !page.url.endsWith('preview.html'))
+    .webSocketDebuggerUrl,
+);
 await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
 
 let count = 0;
@@ -104,6 +107,7 @@ for (const mode of ['dark', 'light']) {
 await theme('dark');
 await run('document.activeElement.blur()');
 await key('1');
+await sleep(700);
 await run(`document.querySelector('[role=slider]').focus()`);
 await key('End');
 await key('ArrowLeft');
@@ -115,7 +119,7 @@ await shot('dark-per-jam');
 console.log('rincian hari:', await run(`document.querySelector('main button').textContent`));
 await run('document.activeElement.blur()');
 await key('Escape');
-await sleep(400);
+await sleep(1500);
 console.log('kembali ke rentang:', await run(`document.querySelector('figcaption').textContent`));
 
 for (const [name, digit] of [
@@ -146,7 +150,8 @@ await axe('hubungkan');
 await key('Escape');
 await sleep(300);
 
-await size(420, 800);
+// Ukuran jendela terkecil yang diizinkan.
+await size(1100, 640);
 for (const [digit, view] of [
   ['1', 'token'],
   ['3', 'limit'],
@@ -154,8 +159,8 @@ for (const [digit, view] of [
 ]) {
   await run('document.activeElement.blur()');
   await key(digit);
-  await shot(`sempit-${view}`);
-  await axe(`sempit ${view}`);
+  await shot(`kecil-${view}`);
+  await axe(`kecil ${view}`);
 }
 const small = await run(
   `[...document.querySelectorAll('button,a,input,[role=switch]')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.width < 24 || b.height < 24); }).map((e) => e.outerHTML.slice(0, 90))`,

@@ -4,7 +4,9 @@ import type { Measure, Summary } from '@/lib/types';
 export function TotalsRow({ summary, measure }: { summary: Summary; measure: Measure }) {
   const { t, f } = useText();
   const { totals } = summary;
-  const days = summary.hourly ? 1 : summary.buckets.length;
+  // Hari sebelum log pertama tidak ikut membagi rata-rata.
+  const first = summary.buckets.findIndex(({ tools }) => Object.keys(tools).length > 0);
+  const days = summary.hourly ? 1 : summary.buckets.length - Math.max(0, first);
   const priced = totals.tokens - totals.unpricedTokens;
   const items =
     measure === 'tokens'
@@ -25,7 +27,7 @@ export function TotalsRow({ summary, measure }: { summary: Summary; measure: Mea
   return (
     <section>
       <h2 className="mb-3 text-[15px] font-semibold">{t('totals.title')}</h2>
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-x-6 gap-y-5">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-x-6 gap-y-5">
         {items.map(([label, value]) => (
           <div key={label}>
             <dt className="text-muted">{label}</dt>

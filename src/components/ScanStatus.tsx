@@ -11,7 +11,7 @@ export function ScanStatus() {
 
   if (!progress.scanning) {
     return (
-      <p className="hidden text-xs whitespace-nowrap text-muted xl:block">
+      <p className="text-xs text-muted">
         {progress.finishedAt && t('scan.updated', { time: f.relative(progress.finishedAt, now) })}
       </p>
     );
@@ -21,12 +21,12 @@ export function ScanStatus() {
     total: f.bytes(progress.totalBytes),
   });
   return (
-    <div className="flex items-center gap-2 text-xs whitespace-nowrap text-muted">
+    <div className="flex items-center gap-2 text-xs text-muted">
       <progress
         aria-label={text}
         value={progress.doneBytes}
         max={Math.max(1, progress.totalBytes)}
-        className="h-1.5 w-24 accent-(--ink)"
+        className="h-1.5 w-40 accent-(--ink)"
       />
       <span aria-hidden>{text}</span>
     </div>

@@ -10,7 +10,7 @@ export function UpdateButton() {
   const { data: version } = useLive(api.availableUpdate, 'update-found');
   if (!version) return null;
   return (
-    <Button onClick={() => void api.openRelease()}>
+    <Button variant="quiet" className="text-xs" onClick={() => void api.openRelease()}>
       <Download aria-hidden className="size-4" />
       {t('update.available', { version })}
     </Button>

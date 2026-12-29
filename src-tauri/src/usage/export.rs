@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Local, TimeZone};
 use rusqlite::Connection;
@@ -11,14 +11,18 @@ use rusqlite::Connection;
 use super::pricing::{self, Overrides};
 use super::range::{self, Filter};
 use super::summary::{Totals, rows};
-use crate::paths;
 
 const HEADER: &str =
     "date,tool,model,project,requests,input,cache_read,cache_write,output,thinking,tokens,cost_usd\n";
 
-pub fn write(conn: &Connection, filter: &Filter, overrides: &Overrides) -> Result<PathBuf, Box<dyn Error>> {
+pub fn write(
+    folder: &Path,
+    conn: &Connection,
+    filter: &Filter,
+    overrides: &Overrides,
+) -> Result<PathBuf, Box<dyn Error>> {
     let now = Local::now();
-    let path = paths::home().join("Downloads").join(format!("tokki-{}.csv", now.format("%Y%m%d-%H%M%S")));
+    let path = folder.join(format!("tokki-{}.csv", now.format("%Y%m%d-%H%M%S")));
     std::fs::write(&path, csv(conn, filter, overrides, now)?)?;
     Ok(path)
 }

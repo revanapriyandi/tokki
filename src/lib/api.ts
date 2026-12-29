@@ -7,6 +7,9 @@ export const api = {
   availableUpdate: () => invoke<string | null>('available_update'),
   openRelease: () => invoke<void>('open_release'),
   showMain: () => invoke<void>('show_main'),
+  /** Menyesuaikan tinggi jendela pratinjau, lalu menampilkannya. `true` bila terbuka ke atas. */
+  previewFit: (height: number) => invoke<boolean>('preview_fit', { height }),
+  previewClose: () => invoke<void>('preview_close'),
   mascotReady: () => invoke<void>('mascot_ready'),
   mascotOpen: (open: boolean) => invoke<void>('mascot_open', { open }),
   mascotDrag: () => invoke<void>('mascot_drag'),

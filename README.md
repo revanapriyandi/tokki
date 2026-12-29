@@ -33,6 +33,14 @@ project folders, session IDs, and account identities. It never holds conversatio
 - Get a notification before a limit runs out.
 - Do everything from the keyboard: `Ctrl+K` searches commands and projects.
 - Export any view to CSV.
+- Open the details of any model, project, session, or account, or filter the list by keyword.
+
+## In the taskbar and menu bar
+
+Turn on **Show usage in the taskbar** in Settings to see today's tokens and your highest limit without opening
+Tokki. The numbers sit left of the system icons on Windows, in the menu bar on macOS, and beside the panel icon on
+Linux. Click them for a preview: usage by hour, tool, and model, plus remaining limits. On Linux, open the preview
+from the icon menu with **Quick look**.
 
 ## A companion on your desktop
 
@@ -74,6 +82,8 @@ Accounts found automatically are only checked after you approve them. You can ad
 - Logs do not record which account was used, so usage is split by tool, not by account.
 - On macOS, Claude Code keeps its login in Keychain, which Tokki does not read yet. Usage still works.
 - A Claude Code login made through Tokki lasts a few hours before you need to sign in again.
+- Taskbar text appears only on the main monitor, and not on a vertical taskbar. On Linux the panel must support
+  AppIndicator, which GNOME provides through an extension.
 - Metered connection detection only works on Windows.
 - Once a day Tokki asks GitHub for the latest version. You can turn this off in Settings.
 - Installers are not signed yet, so Windows and macOS show a warning the first time.

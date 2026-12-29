@@ -58,8 +58,8 @@ export function createFormatter(language: Language) {
       minute: '2-digit',
     }),
     relative(time: number, now = Date.now()) {
-      const minutes = (time - now) / 60_000;
-      if (Math.abs(minutes) < 60) return relative.format(Math.round(minutes), 'minute');
+      const minutes = Math.round((time - now) / 60_000);
+      if (Math.abs(minutes) < 60) return relative.format(minutes, 'minute');
       if (Math.abs(minutes) < 48 * 60) return relative.format(Math.round(minutes / 60), 'hour');
       return relative.format(Math.round(minutes / 1440), 'day');
     },

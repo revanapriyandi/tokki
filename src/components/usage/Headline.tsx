@@ -2,6 +2,9 @@ import { useText } from '@/i18n';
 import type { Key } from '@/i18n';
 import type { Filter, Measure, Summary } from '@/lib/types';
 
+/** Lonjakan di atas ini hampir selalu berarti log periode sebelumnya tidak lengkap, bukan pemakaian yang naik. */
+const COMPARABLE = 10;
+
 type Props = { summary: Summary; measure: Measure; filter: Filter };
 
 export function Headline({ summary, measure, filter }: Props) {
@@ -9,7 +12,7 @@ export function Headline({ summary, measure, filter }: Props) {
   const value = summary.totals[measure];
   const before = summary.previous[measure];
   const period = filter.day ? t('usage.dayBefore') : t(`range.${filter.days}` as Key);
-  const change = before > 0 ? value / before - 1 : null;
+  const change = before > 0 && value < before * COMPARABLE ? value / before - 1 : null;
 
   return (
     <div>

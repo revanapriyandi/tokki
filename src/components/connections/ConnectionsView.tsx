@@ -1,10 +1,15 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { useShortList } from '@/components/ui/Expand';
 import { Notice } from '@/components/ui/Notice';
+import { Picker } from '@/components/ui/Picker';
+import { ListSkeleton } from '@/components/ui/Loading';
+import { matches, SearchField } from '@/components/ui/SearchField';
 import { Segmented } from '@/components/ui/Segmented';
 import { useSettings } from '@/hooks/useSettings';
 import { useText } from '@/i18n';
+import { toolName } from '@/lib/tools';
 import type { Account, Connections } from '@/lib/types';
 import { AccountRow } from './AccountRow';
 import { ServerList } from './ServerList';
@@ -13,6 +18,10 @@ import { ToolGrid } from './ToolGrid';
 
 const RANK = Object.keys(STATUS);
 const ORDER: StatusGroup[] = ['ready', 'attention', 'idle'];
+/** Yang perlu tindakan tidak boleh tersembunyi di bagian yang terpotong. */
+const URGENCY: StatusGroup[] = ['attention', 'ready', 'idle'];
+const VISIBLE = 6;
+const ALL = '*';
 
 type Props = {
   accounts: Account[];
@@ -24,18 +33,27 @@ type Props = {
 export function ConnectionsView({ accounts, connections, onConnect, onReview }: Props) {
   const { t, f } = useText();
   const { settings } = useSettings();
+  const [query, setQuery] = useState('');
+  const [tool, setTool] = useState(ALL);
   const [group, setGroup] = useState<StatusGroup | 'all'>('all');
   const groupOf = (account: Account) => STATUS[account.status].group;
   const count = (name: StatusGroup) =>
     accounts.filter((account) => groupOf(account) === name).length;
-  const visible = accounts
-    .filter((account) => group === 'all' || groupOf(account) === group)
+  const matching = accounts
+    .filter(
+      (account) =>
+        (group === 'all' || groupOf(account) === group) &&
+        (tool === ALL || account.tool === tool) &&
+        matches(query, account.email, account.plan, account.source),
+    )
     .toSorted(
       (a, b) =>
         Number(b.active) - Number(a.active) ||
+        URGENCY.indexOf(groupOf(a)) - URGENCY.indexOf(groupOf(b)) ||
         RANK.indexOf(a.status) - RANK.indexOf(b.status) ||
         a.tool.localeCompare(b.tool),
     );
+  const [visible, showAll] = useShortList(matching, VISIBLE);
   const waiting = accounts.filter((account) => account.status === 'pending').length;
   const paused = !settings.autoCheck
     ? 'off'
@@ -56,7 +74,7 @@ export function ConnectionsView({ accounts, connections, onConnect, onReview }: 
             {t('connections.add')}
           </Button>
         </div>
-        <div className="mb-4">
+        <div className="mb-4 flex items-center gap-3">
           <Segmented
             label={t('connections.filter')}
             value={group}
@@ -69,6 +87,21 @@ export function ConnectionsView({ accounts, connections, onConnect, onReview }: 
               })),
             ]}
           />
+          <div className="ml-auto flex items-center gap-2">
+            <Picker
+              label={t('filter.tool')}
+              value={tool}
+              onChange={setTool}
+              options={[
+                { value: ALL, label: t('filter.allTools') },
+                ...[...new Set(accounts.map((account) => account.tool))].map((value) => ({
+                  value,
+                  label: toolName(value),
+                })),
+              ]}
+            />
+            <SearchField label={t('filter.searchAccount')} value={query} onChange={setQuery} />
+          </div>
         </div>
         {waiting > 0 && (
           <div className="mb-3">
@@ -83,12 +116,14 @@ export function ConnectionsView({ accounts, connections, onConnect, onReview }: 
             <AccountRow key={account.id} account={account} paused={Boolean(paused)} />
           ))}
         </ul>
+        {showAll}
         {visible.length === 0 && (
           <p className="py-6 text-muted">
             {t(accounts.length === 0 ? 'connections.noAccounts' : 'connections.noneMatch')}
           </p>
         )}
       </section>
+      {!connections && <ListSkeleton rows={3} title={false} />}
       {connections && (
         <>
           <ToolGrid tools={connections.tools} />

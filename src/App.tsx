@@ -6,10 +6,12 @@ import { ReviewDialog } from '@/components/connections/ReviewDialog';
 import { ConnectionsView } from '@/components/connections/ConnectionsView';
 import { CommandPalette, projectAction, type PaletteGroup } from '@/components/CommandPalette';
 import { Header, RANGES, VIEWS, type View } from '@/components/Header';
+import { StatusBar } from '@/components/StatusBar';
 import { LimitsView } from '@/components/limits/LimitsView';
 import { SettingsDialog } from '@/components/settings/SettingsDialog';
 import { ShortcutsDialog } from '@/components/ShortcutsDialog';
 import { Button } from '@/components/ui/Button';
+import { ListSkeleton, UsageSkeleton } from '@/components/ui/Loading';
 import { Notice } from '@/components/ui/Notice';
 import { UsageView } from '@/components/usage/UsageView';
 import { useLive } from '@/hooks/useLive';
@@ -144,6 +146,9 @@ function Dashboard() {
   ];
 
   const showsUsage = view === 'tokens' || view === 'cost';
+  const source = showsUsage ? usage : accounts;
+  const loading = source.loading || (view === 'connections' && connections.loading);
+  const waiting = !source.data && !source.error;
   const failure = showsUsage
     ? usage
     : view === 'limits'
@@ -163,22 +168,27 @@ function Dashboard() {
       <Header
         view={view}
         onView={setView}
+        pending={pending.length}
+        onSettings={() => setDialog('settings')}
+        onShortcuts={() => setDialog('shortcuts')}
         filter={filter}
         onFilter={changeFilter}
         projects={usage.data?.projectOptions ?? []}
-        pending={pending.length}
+        loading={loading}
         onSearch={() => setPalette(true)}
         onRefresh={refresh}
-        onSettings={() => setDialog('settings')}
-        onShortcuts={() => setDialog('shortcuts')}
       />
       <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
-        <div className="mx-auto grid max-w-6xl gap-6 px-6 py-8">
+        <div
+          key={showsUsage ? 'usage' : view}
+          className="mx-auto grid max-w-7xl gap-6 px-8 py-7 transition-opacity duration-200 starting:opacity-0"
+        >
           {failure.error && (
             <Notice action={<Button onClick={failure.reload}>{t('app.retry')}</Button>}>
               <span role="alert">{t('app.failed', { error: failure.error })}</span>
             </Notice>
           )}
+          {waiting && (showsUsage ? <UsageSkeleton /> : <ListSkeleton />)}
           {showsUsage && filter.day && (
             <Button className="justify-self-start" onClick={() => changeFilter({ day: null })}>
               <X aria-hidden className="size-4" />
@@ -208,6 +218,7 @@ function Dashboard() {
           )}
         </div>
       </main>
+      <StatusBar />
       <CommandPalette open={palette} onOpenChange={setPalette} groups={groups} />
       <SettingsDialog open={dialog === 'settings'} onClose={() => setDialog(null)} />
       <ConnectDialog open={dialog === 'connect'} onClose={() => setDialog(null)} />

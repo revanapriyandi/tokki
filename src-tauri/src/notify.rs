@@ -13,6 +13,13 @@ use crate::usage::{range, summary};
 
 const HOUR_MS: i64 = 3_600_000;
 const RESET_NEWS_MS: i64 = 6 * HOUR_MS;
+const RESET_SLACK_MS: i64 = HOUR_MS / 8;
+
+/// Waktu reset bisa bergeser beberapa detik antarjawaban, dan biasanya jatuh tepat di jam bulat.
+/// Batas pembulatannya digeser agar 14.59.59 dan 15.00.01 tetap satu periode.
+fn period(resets_at: i64) -> i64 {
+    (resets_at + RESET_SLACK_MS) / HOUR_MS
+}
 
 pub fn limits(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result<()> {
     if !settings.notify {
@@ -26,8 +33,7 @@ pub fn limits(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result
                 used if used >= settings.warn_percent => "warn",
                 _ => continue,
             };
-            // Waktu reset bisa bergeser beberapa detik antarjawaban, jadi dibulatkan ke jam.
-            let period = limit.resets_at.unwrap_or(0) / HOUR_MS;
+            let period = period(limit.resets_at.unwrap_or(0));
             let key = format!("{}|{}|{period}|{level}", account.id, limit.window);
             if first_notice(conn, &key)? {
                 let name = tool_name(account.tool);
@@ -49,7 +55,7 @@ pub fn resets(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result
             let Some(time) = limit.resets_at.filter(|time| (now - RESET_NEWS_MS..=now).contains(time)) else {
                 continue;
             };
-            let key = format!("{}|{}|{}|reset", account.id, limit.window, time / HOUR_MS);
+            let key = format!("{}|{}|{}|reset", account.id, limit.window, period(time));
             if limit.used >= settings.warn_percent && first_notice(conn, &key)? {
                 let (name, window) = (tool_name(account.tool), window_name(settings, limit));
                 let title = if settings.language == "en" {
@@ -140,5 +146,18 @@ pub fn update(app: &AppHandle, settings: &Settings, version: &str) {
 fn send(app: &AppHandle, title: &str, body: &str) {
     if let Err(error) = app.notification().builder().title(title).body(body).show() {
         eprintln!("pemberitahuan gagal: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HOUR_MS, period};
+
+    #[test]
+    fn a_reset_that_shifts_by_seconds_stays_one_period() {
+        for reset in [15 * HOUR_MS, 15 * HOUR_MS + HOUR_MS / 2] {
+            assert_eq!(period(reset - 1000), period(reset + 1000));
+        }
+        assert_ne!(period(15 * HOUR_MS), period(20 * HOUR_MS));
     }
 }

@@ -1,7 +1,7 @@
 //! Perintah yang bisa dipanggil antarmuka.
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -64,7 +64,9 @@ pub fn open_release(app: AppHandle) -> Answer<()> {
 pub fn export_csv(app: AppHandle, state: State<AppState>, filter: Filter) -> Answer<String> {
     let conn = db::open(&state.database).map_err(text)?;
     let prices = settings::load(&conn).map_err(text)?.prices;
-    let path = export::write(&conn, &filter, &prices).map_err(text)?;
+    // Folder Downloads bisa dipindahkan pengguna, misalnya ke drive lain.
+    let folder = app.path().download_dir().map_err(text)?;
+    let path = export::write(&folder, &conn, &filter, &prices).map_err(text)?;
     app.opener().reveal_item_in_dir(&path).ok();
     Ok(path.to_string_lossy().into_owned())
 }
@@ -245,6 +247,7 @@ pub fn save_settings(
         app.emit(USAGE_CHANGED, ()).map_err(text)?;
     }
     app.emit(SETTINGS_CHANGED, ()).map_err(text)?;
+    tray::refresh(&app, &conn).map_err(text)?;
     mascot::sync(&app);
     Ok(settings)
 }
