@@ -13,9 +13,7 @@ use crate::db::connections::{self, Connection};
 use crate::db::{self, accounts, settings};
 use crate::paths::{home, now_ms};
 use crate::sources::Progress;
-use crate::state::{
-    ACCOUNTS_CHANGED, AppState, Destination, LOGIN_PAGE, NAVIGATE, SETTINGS_CHANGED, USAGE_CHANGED,
-};
+use crate::state::{ACCOUNTS_CHANGED, AppState, Destination, LOGIN_PAGE, SETTINGS_CHANGED, USAGE_CHANGED};
 use crate::tools::{self, ServerView, ToolView};
 use crate::usage::export;
 use crate::usage::live::{self, LiveTool};
@@ -58,10 +56,8 @@ pub fn live_tools(state: State<AppState>) -> Answer<Vec<LiveTool>> {
 
 /// Membuka jendela utama langsung di tampilan yang diklik.
 #[tauri::command]
-pub fn open_view(app: AppHandle, state: State<AppState>, destination: Destination) -> Answer<()> {
-    *state.destination.lock().unwrap() = Some(destination);
-    tray::show(&app);
-    app.emit(NAVIGATE, ()).map_err(text)
+pub fn open_view(app: AppHandle, destination: Destination) {
+    tray::go(&app, destination);
 }
 
 #[tauri::command]

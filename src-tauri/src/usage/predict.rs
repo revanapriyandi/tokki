@@ -42,7 +42,7 @@ pub struct Forecast {
 #[serde(rename_all = "camelCase")]
 pub struct Forecasts {
     /// `None` selama riwayatnya belum cukup untuk belajar.
-    tokens_today: Option<Forecast>,
+    pub tokens_today: Option<Forecast>,
     cost_today: Option<Forecast>,
     cost_month: Option<f64>,
 }

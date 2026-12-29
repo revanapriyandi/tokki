@@ -48,7 +48,7 @@ pub fn refresh(app: &AppHandle, conn: &Connection) -> Result<()> {
 }
 
 /// Tiga angka penting dengan satuan K, M, dan B, sama seperti `compact` di `format.ts`.
-fn compact(value: i64, language: &str) -> String {
+pub fn compact(value: i64, language: &str) -> String {
     let units = [(1e9, "B"), (1e6, "M"), (1e3, "K")];
     let Some((size, unit)) = units.into_iter().find(|(size, _)| value as f64 >= size * 0.9995) else {
         return value.to_string();

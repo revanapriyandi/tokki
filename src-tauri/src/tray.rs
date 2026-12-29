@@ -6,7 +6,7 @@ use rusqlite::{Connection, Result};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Manager, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder};
 
 use crate::accounts::checker::Request;
 use crate::accounts::view;
@@ -15,7 +15,7 @@ use crate::glance;
 use crate::notify::{is_current, tool_name};
 use crate::paths::now_ms;
 use crate::preview;
-use crate::state::AppState;
+use crate::state::{AppState, Destination, NAVIGATE};
 
 pub const ID: &str = "tray";
 pub const MAIN: &str = "main";
@@ -90,6 +90,13 @@ pub fn show(app: &AppHandle) {
     open(app, true);
 }
 
+/// Membuka jendela utama langsung di tampilan tertentu.
+pub fn go(app: &AppHandle, destination: Destination) {
+    *app.state::<AppState>().destination.lock().unwrap() = Some(destination);
+    show(app);
+    app.emit(NAVIGATE, ()).ok();
+}
+
 pub fn open(app: &AppHandle, visible: bool) {
     let app = app.clone();
     // Membuat jendela dari dalam penangan peristiwa bisa mengunci Windows, jadi dikerjakan di thread lain.
@@ -144,5 +151,7 @@ pub fn refresh(app: &AppHandle, conn: &Connection) -> Result<()> {
     if let Some(tray) = app.tray_by_id(ID) {
         tray.set_tooltip(Some(lines.join("\n"))).ok();
     }
+    #[cfg(windows)]
+    crate::native::window::refresh(app);
     glance::refresh(app, conn)
 }

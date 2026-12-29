@@ -7,6 +7,8 @@ mod glance;
 mod mascot;
 #[cfg(windows)]
 mod memory;
+#[cfg(windows)]
+mod native;
 mod network;
 mod notify;
 mod paths;
@@ -71,8 +73,8 @@ pub fn run() {
             mascot::mascot_image,
             mascot::save_mascot_image,
             mascot::show_main,
-            preview::preview_fit,
-            preview::preview_close,
+            preview::web::preview_fit,
+            preview::web::preview_close,
             commands::list_accounts,
             commands::list_connections,
             commands::check_account,
@@ -97,7 +99,7 @@ pub fn run() {
             commands::set_autostart,
         ])
         .manage(mascot::Mascot::default())
-        .manage(preview::Preview::default())
+        .manage(preview::web::Preview::default())
         .setup(setup)
         .build(tauri::generate_context!())
         .expect("Tokki gagal dijalankan")
@@ -115,9 +117,9 @@ pub fn run() {
                 mascot::sync(app);
             }
             RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. }
-                if label == preview::LABEL =>
+                if label == preview::web::LABEL =>
             {
-                preview::blurred(app);
+                preview::web::blurred(app);
             }
             _ => {}
         });

@@ -10,13 +10,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use tauri::AppHandle;
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, ANTIALIASED_QUALITY, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
-    CLIP_DEFAULT_PRECIS, CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DIB_RGB_COLORS,
-    DT_CALCRECT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DeleteDC, DeleteObject, DrawTextW, GdiFlush, HDC,
-    OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
-};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -26,12 +20,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowExW, FindWindowW,
     GetMessageExtraInfo, GetMessageW, GetWindowRect, HWND_TOP, IDC_HAND, KillTimer, LoadCursorW, MSG,
     PostQuitMessage, RegisterClassW, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, SetTimer, SetWindowPos, SetWindowTextW, ShowWindow, ULW_ALPHA, UpdateLayeredWindow,
-    WM_DESTROY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_CHILD,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    SWP_SHOWWINDOW, SetTimer, SetWindowPos, SetWindowTextW, ShowWindow, WM_DESTROY, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_CHILD, WS_EX_LAYERED, WS_EX_NOACTIVATE,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
+use crate::native::canvas::{Align, Canvas, Font, Ink, Rect};
 use crate::preview::{self, Anchor};
 use crate::tray;
 
@@ -41,8 +35,8 @@ const FOLLOW_MS: u32 = 500;
 /// Setelah Explorer dimulai ulang, taskbar baru butuh waktu untuk muncul.
 const RETRY: Duration = Duration::from_secs(2);
 /// Ukuran huruf jam bawaan Windows 11, dalam piksel pada skala 100%.
-const FONT: i32 = 12;
-const PADDING: i32 = 8;
+const FONT: Font = Font { size: 12.0, weight: 400 };
+const PADDING: f32 = 8.0;
 
 const FOLLOW_TIMER: usize = 1;
 const FADE_TIMER: usize = 2;
@@ -52,8 +46,8 @@ const HOVERED: u32 = 24;
 const PRESSED: u32 = 44;
 const FADE_STEP: u32 = 5;
 /// Jarak sorotan dari tepi taskbar dan lengkung sudutnya, seperti tombol lain di Windows 11.
-const INSET: i32 = 5;
-const RADIUS: i32 = 4;
+const INSET: f32 = 5.0;
+const RADIUS: f32 = 4.0;
 /// Penanda resmi Windows untuk klik yang berasal dari sentuhan atau pena.
 const TOUCH_MARK: isize = 0xFF51_5700;
 const TOUCH_MASK: isize = 0xFFFF_FF00;
@@ -169,7 +163,8 @@ extern "system" fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LP
     LRESULT(0)
 }
 
-fn is_touch() -> bool {
+/// Klik ini berasal dari jari atau pena.
+pub fn is_touch() -> bool {
     unsafe { GetMessageExtraInfo() }.0 & TOUCH_MASK == TOUCH_MARK
 }
 
@@ -224,7 +219,7 @@ unsafe fn follow(window: HWND) {
         return;
     };
     let mut drawn = DRAWN.lock().unwrap();
-    if drawn.as_ref() != Some(&look) && unsafe { draw(window, &look) }.is_ok() {
+    if drawn.as_ref() != Some(&look) && draw(window, &look).is_ok() {
         *drawn = Some(look);
     }
     // Explorer kadang menyusun ulang isi taskbar, jadi urutannya dipulihkan setiap kali.
@@ -251,21 +246,21 @@ unsafe fn look(text: [String; 2]) -> Option<Look> {
             right: icons.left - bar.left,
             height,
             dpi,
-            light: uses_light_theme(),
+            light: uses_light_theme(w!("SystemUsesLightTheme")),
             glow: GLOW.load(Ordering::Relaxed),
         })
     }
 }
 
-/// Taskbar punya tema sendiri yang bisa berbeda dari tema aplikasi.
-fn uses_light_theme() -> bool {
+/// Taskbar (`SystemUsesLightTheme`) dan aplikasi (`AppsUseLightTheme`) punya tema masing-masing.
+pub fn uses_light_theme(name: PCWSTR) -> bool {
     let mut value = 0u32;
     let mut size = size_of::<u32>() as u32;
     let found = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
             w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
-            w!("SystemUsesLightTheme"),
+            name,
             RRF_RT_REG_DWORD,
             None,
             Some((&raw mut value).cast::<c_void>()),
@@ -275,138 +270,36 @@ fn uses_light_theme() -> bool {
     found.is_ok() && value == 1
 }
 
-unsafe fn draw(window: HWND, look: &Look) -> windows::core::Result<()> {
-    unsafe {
-        let canvas = CreateCompatibleDC(None);
-        let scaled = |value: i32| value * look.dpi / 96;
-        let font = CreateFontW(
-            -scaled(FONT),
-            0,
-            0,
-            0,
-            400,
-            0,
-            0,
-            0,
-            DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS,
-            CLIP_DEFAULT_PRECIS,
-            ANTIALIASED_QUALITY,
-            0,
-            w!("Segoe UI"),
-        );
-        let old_font = SelectObject(canvas, font.into());
-        let result = paint(window, look, canvas, scaled(PADDING));
-        SelectObject(canvas, old_font);
-        DeleteObject(font.into()).ok().ok();
-        DeleteDC(canvas).ok().ok();
-        result
-    }
-}
+fn draw(window: HWND, look: &Look) -> windows::core::Result<()> {
+    let scale = look.dpi as f32 / 96.0;
+    let mut ruler = Canvas::new(1, 1, scale)?;
+    let sizes = look.text.each_ref().map(|line| ruler.measure(line, FONT));
+    let (width, line) = (sizes[0].0.max(sizes[1].0) + 2.0 * PADDING, sizes[0].1);
+    let height = look.height as f32 / scale;
+    let mut canvas = Canvas::new((width * scale).ceil() as i32, look.height, scale)?;
 
-unsafe fn paint(window: HWND, look: &Look, canvas: HDC, padding: i32) -> windows::core::Result<()> {
-    unsafe {
-        let mut lines = look.text.each_ref().map(|line| line.encode_utf16().collect::<Vec<u16>>());
-        let sizes = lines.each_mut().map(|line| {
-            let mut area = RECT::default();
-            DrawTextW(canvas, line, &mut area, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
-            (area.right, area.bottom)
-        });
-        let width = sizes[0].0.max(sizes[1].0) + 2 * padding;
-        let line_height = sizes[0].1;
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: width,
-                biHeight: -look.height,
-                biPlanes: 1,
-                biBitCount: 32,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let mut bits: *mut c_void = std::ptr::null_mut();
-        let bitmap = CreateDIBSection(Some(canvas), &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
-        let old = SelectObject(canvas, bitmap.into());
-        SetBkMode(canvas, TRANSPARENT);
-        SetTextColor(canvas, COLORREF(0x00FF_FFFF));
-        let mut top = (look.height - 2 * line_height) / 2;
-        for line in &mut lines {
-            let mut area = RECT { left: 0, top, right: width - padding, bottom: top + line_height };
-            DrawTextW(canvas, line, &mut area, DT_RIGHT | DT_SINGLELINE | DT_NOPREFIX);
-            top += line_height;
-        }
-        GdiFlush().ok().ok();
-        let count = (width * look.height) as usize;
-        let scaled = |value: i32| value * look.dpi / 96;
-        let (inset, radius) = (scaled(INSET), scaled(RADIUS));
-        for (index, pixel) in std::slice::from_raw_parts_mut(bits.cast::<u32>(), count).iter_mut().enumerate()
-        {
-            let (x, y) = (index as i32 % width, index as i32 / width - inset);
-            let lit = is_inside(x, y, width, look.height - 2 * inset, radius);
-            *pixel = tint(*pixel, look.light, if lit { look.glow } else { 0 });
-        }
-        let blend = BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER as u8,
-            SourceConstantAlpha: 255,
-            AlphaFormat: AC_SRC_ALPHA as u8,
-            ..Default::default()
-        };
-        let size = SIZE { cx: width, cy: look.height };
-        let place = SWP_NOACTIVATE | SWP_NOZORDER;
-        SetWindowPos(window, None, look.right - width, 0, width, look.height, place)?;
-        let result = UpdateLayeredWindow(
-            window,
-            None,
-            None,
-            Some(&size),
-            Some(canvas),
-            Some(&POINT::default()),
-            COLORREF(0),
-            Some(&blend),
-            ULW_ALPHA,
-        );
-        SelectObject(canvas, old);
-        DeleteObject(bitmap.into()).ok().ok();
-        result
+    let color = if look.light { 0 } else { 0xFF_FFFF };
+    let all = Rect::new(0.0, 0.0, width + 1.0, height);
+    // Bagian kosong tetap sedikit terlihat, karena piksel yang sepenuhnya bening tidak menerima klik.
+    canvas.fill(all, 0.0, Ink(color, 1.0 / 255.0));
+    let lit = Rect::new(0.0, INSET, width, height - 2.0 * INSET);
+    canvas.fill(lit, RADIUS, Ink(color, look.glow as f32 / 255.0));
+    for (index, text) in look.text.iter().enumerate() {
+        let top = height / 2.0 - line + index as f32 * line;
+        canvas.text(text, Rect::new(0.0, top, width - PADDING, line), FONT, Ink(color, 1.0), Align::Right);
     }
-}
-
-/// GDI tidak menulis transparansi, jadi terang huruf putih di atas hitam dipakai sebagai gantinya.
-/// Bagian kosong tetap sedikit terlihat, karena piksel yang sepenuhnya bening tidak menerima klik.
-fn tint(pixel: u32, light: bool, glow: u32) -> u32 {
-    let text = pixel & 0xFF;
-    let cover = (text + glow * (255 - text) / 255).max(1);
-    let shade = if light { 0 } else { cover };
-    cover << 24 | shade << 16 | shade << 8 | shade
-}
-
-/// Apakah titik ini berada di dalam persegi bersudut lengkung.
-fn is_inside(x: i32, y: i32, width: i32, height: i32, radius: i32) -> bool {
-    if x < 0 || y < 0 || x >= width || y >= height {
-        return false;
-    }
-    let over = |at: i32, length: i32| (radius - at).max(at - (length - 1 - radius)).max(0);
-    let (dx, dy) = (over(x, width), over(y, height));
-    dx * dx + dy * dy <= radius * radius
+    let (wide, high) = canvas.size();
+    let place = SWP_NOACTIVATE | SWP_NOZORDER;
+    unsafe { SetWindowPos(window, None, look.right - wide, 0, wide, high, place) }?;
+    canvas.present(window, None, 1.0)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{HOVERED, is_inside, step, tint};
+    use super::step;
 
     #[test]
-    fn text_follows_the_theme_and_empty_space_still_takes_clicks() {
-        assert_eq!(tint(0x00FF_FFFF, false, 0), 0xFFFF_FFFF);
-        assert_eq!(tint(0x00FF_FFFF, true, HOVERED), 0xFF00_0000);
-        assert_eq!(tint(0, true, 0) >> 24, 1);
-        assert_eq!(tint(0, false, HOVERED) >> 24, HOVERED);
-    }
-
-    #[test]
-    fn the_highlight_has_round_corners_and_stops_at_its_goal() {
-        assert!(!is_inside(0, 0, 40, 20, 4) && is_inside(4, 0, 40, 20, 4) && is_inside(20, 19, 40, 20, 4));
-        assert!(!is_inside(39, 19, 40, 20, 4) && !is_inside(5, 20, 40, 20, 4));
+    fn the_highlight_stops_at_its_goal() {
         assert_eq!((step(0, 24), step(22, 24), step(3, 0)), (5, 24, 0));
     }
 }

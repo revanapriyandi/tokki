@@ -183,6 +183,8 @@ Tokki menemukan sendiri akun Claude Code, Codex, Codex Switcher, dan Antigravity
 - Teks di taskbar hanya muncul di monitor utama, dan tidak di taskbar yang tegak.
 - Di Linux, panelnya harus mendukung AppIndicator. GNOME memerlukan ekstensi untuk itu.
 - Jeda cek saat internet berkuota hanya bekerja di Windows.
+- Di Windows, Tokki memakai sekitar 4 MB memori di tray dan 7 MB saat pratinjaunya terbuka. Jendela utamanya memakai
+  sekitar 110 MB.
 - Maskot memakai sekitar 220 MB memori selama tampil, dan tidak memakai apa pun bila dimatikan.
 
 ## Pengembangan
