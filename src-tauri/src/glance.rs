@@ -3,25 +3,35 @@
 use rusqlite::{Connection, Result};
 use tauri::AppHandle;
 
-use crate::accounts::view;
 use crate::db::settings::{self, Settings};
-use crate::notify::{is_current, tool_name};
+use crate::notify::tool_name;
 use crate::paths::now_ms;
-use crate::usage::summary;
+use crate::usage::pricing::Prices;
+use crate::usage::{live, summary};
 
-/// Baris pertama selalu token hari ini. Baris kedua jatah tertinggi, atau biaya bila belum ada data limit.
+/// Taskbar sempit, jadi alat selebihnya hanya disebut jumlahnya.
+const SHOWN_TOOLS: usize = 2;
+
+/// Hanya pemakaian hari ini: tokennya, lalu alat yang sedang bekerja.
 pub fn lines(conn: &Connection, settings: &Settings) -> Result<[String; 2]> {
-    let today = summary::today(conn, &settings.prices)?;
+    let today = summary::today(conn, &Prices::load(conn, &settings.prices)?)?;
     let now = now_ms();
-    let peak = view::list(conn)?
-        .iter()
-        .filter(|account| account.active && account.allowed == Some(true))
-        .flat_map(|account| account.limits.iter().map(move |limit| (account.tool, limit)))
-        .filter(|(_, limit)| is_current(limit, now))
-        .max_by(|(_, a), (_, b)| a.used.total_cmp(&b.used))
-        .map(|(tool, limit)| format!("{} {:.0}%", tool_name(tool), limit.used));
-    let tokens = format!("{} token", compact(today.tokens, &settings.language));
-    Ok([tokens, peak.unwrap_or_else(|| format!("${:.0}", today.cost))])
+    let live = live::tools(conn, now)?;
+    let tokens = format!("{} token", compact(today.totals.tokens, &settings.language));
+    if live.is_empty() {
+        return Ok([tokens, format!("${:.0}", today.totals.cost)]);
+    }
+    let used = |tool: &str| today.tools.get(tool).copied().unwrap_or_default();
+    if let [only] = live.as_slice() {
+        // Tokennya sudah ada di baris pertama, jadi nilainya yang ditampilkan.
+        return Ok([tokens, format!("{} ${:.0}", tool_name(&only.tool), used(&only.tool).1)]);
+    }
+    let describe = |tool: &str| format!("{} {}", tool_name(tool), compact(used(tool).0, &settings.language));
+    let mut text: Vec<String> = live.iter().take(SHOWN_TOOLS).map(|one| describe(&one.tool)).collect();
+    if live.len() > SHOWN_TOOLS {
+        text.push(format!("+{}", live.len() - SHOWN_TOOLS));
+    }
+    Ok([tokens, text.join(" · ")])
 }
 
 pub fn refresh(app: &AppHandle, conn: &Connection) -> Result<()> {
@@ -63,7 +73,26 @@ fn compact(value: i64, language: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::compact;
+    use super::*;
+    use crate::db::{self, events::UsageEvent};
+
+    #[test]
+    fn the_second_line_names_the_tools_at_work() {
+        let conn = db::memory();
+        let settings = Settings::default();
+        let event = |key: &str, tool| UsageEvent {
+            key: key.into(),
+            tool,
+            ts: now_ms(),
+            input: 2_500_000,
+            ..Default::default()
+        };
+        assert_eq!(lines(&conn, &settings).unwrap(), ["0 token", "$0"]);
+        db::events::upsert(&conn, &[event("1", "claude")]).unwrap();
+        assert_eq!(lines(&conn, &settings).unwrap(), ["2,5M token", "Claude $0"]);
+        db::events::upsert(&conn, &[event("2", "codex"), event("3", "gemini")]).unwrap();
+        assert!(lines(&conn, &settings).unwrap()[1].ends_with(" · +1"));
+    }
 
     #[test]
     fn numbers_match_the_dashboard() {

@@ -42,7 +42,7 @@ export function Bar({ used, color }: { used: number; color: string }) {
     >
       <span
         data-mark
-        className="block h-full rounded-full"
+        className="grow-x block h-full rounded-full"
         style={{ width: `${Math.min(100, used)}%`, background: `var(--${color}-fill)` }}
       />
     </span>

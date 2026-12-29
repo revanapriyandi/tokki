@@ -1,5 +1,11 @@
 import { Keyboard, RefreshCw, Search, Settings as SettingsIcon } from 'lucide-react';
+import clsx from 'clsx';
+import { motion } from 'motion/react';
+import { RadioGroup } from 'radix-ui';
 import type { ReactNode } from 'react';
+import logo from '@/assets/icon.svg';
+import { WindowControls } from '@/components/WindowControls';
+import { IS_MAC, IS_WINDOWS } from '@/lib/platform';
 import { Button } from '@/components/ui/Button';
 import { LoadingBar } from '@/components/ui/Loading';
 import { Picker } from '@/components/ui/Picker';
@@ -31,44 +37,88 @@ type Props = {
   onShortcuts: () => void;
 };
 
-/** Satu bilah alat untuk seluruh aplikasi: tampilan, saringan pemakaian, dan perintah. */
+/** Bilah judul sekaligus navigasi, lalu saringan untuk tampilan pemakaian. Bagian kosongnya menggeser jendela. */
 export function Header(props: Props) {
   const { t } = useText();
   const scanning = useProgress()?.scanning ?? false;
   const filtered = props.view === 'tokens' || props.view === 'cost';
   return (
-    <header className="relative flex h-14 shrink-0 items-center gap-4 border-b px-8">
-      <Segmented
-        label={t('view.label')}
-        value={props.view}
-        onChange={props.onView}
-        className="shrink-0"
-        options={VIEWS.map((value) => ({
-          value,
-          label: t(`view.${value}`),
-          badge: value === 'connections' && props.pending > 0 ? String(props.pending) : undefined,
-        }))}
-      />
-      {filtered && <Filters {...props} />}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
-        <Command label={t('palette.title')} keys="Ctrl+K" onClick={props.onSearch}>
-          <Search aria-hidden className="size-4" />
-        </Command>
-        <Command label={t('app.refresh')} keys="R" onClick={props.onRefresh}>
-          <RefreshCw
-            aria-hidden
-            className={scanning ? 'size-4 motion-safe:animate-spin' : 'size-4'}
-          />
-        </Command>
-        <Command label={t('app.shortcuts')} keys="?" onClick={props.onShortcuts}>
-          <Keyboard aria-hidden className="size-4" />
-        </Command>
-        <Command label={t('app.settings')} keys="," onClick={props.onSettings}>
-          <SettingsIcon aria-hidden className="size-4" />
-        </Command>
+    <header className="shrink-0">
+      <div
+        data-tauri-drag-region
+        className={clsx('relative flex h-12 items-stretch border-b pl-5', IS_MAC && 'pl-22')}
+      >
+        <img
+          src={logo}
+          alt="Tokki"
+          width={22}
+          height={22}
+          className="pointer-events-none mr-5 self-center"
+        />
+        <Views view={props.view} onView={props.onView} pending={props.pending} />
+        <div className="ml-auto flex items-center gap-0.5 pr-2">
+          <Command label={t('palette.title')} keys="Ctrl+K" onClick={props.onSearch}>
+            <Search aria-hidden className="size-4" />
+          </Command>
+          <Command label={t('app.refresh')} keys="R" onClick={props.onRefresh}>
+            <RefreshCw
+              aria-hidden
+              className={scanning ? 'size-4 motion-safe:animate-spin' : 'size-4'}
+            />
+          </Command>
+          <Command label={t('app.shortcuts')} keys="?" onClick={props.onShortcuts}>
+            <Keyboard aria-hidden className="size-4" />
+          </Command>
+          <Command label={t('app.settings')} keys="," onClick={props.onSettings}>
+            <SettingsIcon aria-hidden className="size-4" />
+          </Command>
+        </div>
+        {IS_WINDOWS && <WindowControls />}
+        <LoadingBar active={props.loading || scanning} />
       </div>
-      <LoadingBar active={props.loading || scanning} />
+      {filtered && (
+        <div className="flex h-13 items-center justify-between px-6">
+          <Filters {...props} />
+        </div>
+      )}
     </header>
+  );
+}
+
+/** Tampilan utama. Garis bawahnya meluncur ke tampilan yang dipilih. */
+function Views({ view, onView, pending }: Pick<Props, 'view' | 'onView' | 'pending'>) {
+  const { t } = useText();
+  return (
+    <RadioGroup.Root
+      aria-label={t('view.label')}
+      value={view}
+      onValueChange={(next) => onView(next as View)}
+      orientation="horizontal"
+      className="flex shrink-0 gap-5"
+    >
+      {VIEWS.map((name) => (
+        <RadioGroup.Item
+          key={name}
+          value={name}
+          className="relative flex items-center gap-2 text-muted transition-colors hover:text-ink data-[state=checked]:font-medium data-[state=checked]:text-ink"
+        >
+          {t(`view.${name}`)}
+          {name === 'connections' && pending > 0 && (
+            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-xs font-medium text-bg">
+              {pending}
+            </span>
+          )}
+          {name === view && (
+            <motion.span
+              layoutId="view"
+              aria-hidden
+              transition={{ type: 'spring', duration: 0.45, bounce: 0.15 }}
+              className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-ink"
+            />
+          )}
+        </RadioGroup.Item>
+      ))}
+    </RadioGroup.Root>
   );
 }
 

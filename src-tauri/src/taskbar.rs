@@ -27,12 +27,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageExtraInfo, GetMessageW, GetWindowRect, HWND_TOP, IDC_HAND, KillTimer, LoadCursorW, MSG,
     PostQuitMessage, RegisterClassW, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SWP_SHOWWINDOW, SetTimer, SetWindowPos, SetWindowTextW, ShowWindow, ULW_ALPHA, UpdateLayeredWindow,
-    WM_DESTROY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_TIMER, WNDCLASSW, WS_CHILD, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE,
+    WM_DESTROY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_CHILD,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::preview::{self, Anchor};
+use crate::tray;
 
 const CLASS: PCWSTR = w!("TokkiTaskbar");
 /// Letak taskbar bisa berubah kapan saja, dan Windows tidak mengabari jendela milik program lain.
@@ -155,6 +156,12 @@ extern "system" fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LP
             // Jari yang diangkat tidak meninggalkan kursor di atas teks.
             glow_to(window, if is_touch() { 0 } else { HOVERED });
             open_preview(window);
+        }
+        // Klik kanan langsung membuka jendela utama.
+        WM_RBUTTONUP => {
+            if let Some(app) = APP.get() {
+                tray::show(app);
+            }
         }
         WM_DESTROY => unsafe { PostQuitMessage(0) },
         _ => return unsafe { DefWindowProcW(window, message, wparam, lparam) },

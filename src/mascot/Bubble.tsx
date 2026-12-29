@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { MiniMeter } from '@/components/limits/MiniMeter';
+import { Tap } from '@/components/Tap';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
 import { highest } from '@/lib/limits';
@@ -34,7 +35,11 @@ export function Bubble({ accounts, today, now, onClose }: Props) {
       {accounts.slice(0, 2).map((account) => {
         const limit = highest(account, now);
         if (!limit) return null;
-        return <MiniMeter key={account.id} tool={account.tool} limit={limit} />;
+        return (
+          <Tap key={account.id} label={t('view.limits')} view="limits">
+            <MiniMeter tool={account.tool} limit={limit} />
+          </Tap>
+        );
       })}
       <footer className="flex gap-2">
         <Button className="flex-1" onClick={() => void api.showMain()}>

@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { matches, SearchField } from '@/components/ui/SearchField';
 import { Segmented } from '@/components/ui/Segmented';
 import { useText } from '@/i18n';
@@ -132,7 +133,7 @@ export function Breakdown({ summary, measure, filter, grouping, onGrouping, onFi
         measure={measure}
         firstColumn={grouping === 'day' ? timeLabel : t(`breakdown.${grouping}`)}
       />
-      {found.length === 0 && <p className="py-6 text-muted">{t('palette.empty')}</p>}
+      {found.length === 0 && <EmptyState cat="curious" title={t('palette.empty')} small />}
     </section>
   );
 }

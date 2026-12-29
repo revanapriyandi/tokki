@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useLive } from '@/hooks/useLive';
+import { useLiveTools } from '@/hooks/useLiveTools';
 import { useNow } from '@/hooks/useNow';
 import { useSettings } from '@/hooks/useSettings';
 import { useText } from '@/i18n';
@@ -36,7 +37,8 @@ export function Mascot() {
   const { canvas, stage, still } = useStage({ ...settings, onReady: api.mascotReady });
   const { reaction, react, poke, pet, lift, carried, drop } = useTemper();
 
-  const watched = followed(accounts.data ?? [], settings.mascotAccount);
+  const live = useLiveTools().map((one) => one.tool);
+  const watched = followed(accounts.data ?? [], settings.mascotAccount, live);
   const [first = 0, second = 0] = watched.map((account) => highest(account, now)?.used ?? 0);
   const quiet = today.data?.buckets
     .slice(-2)

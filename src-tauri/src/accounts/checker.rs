@@ -13,6 +13,7 @@ use super::view::{self, Known};
 use crate::db::{self, accounts, settings};
 use crate::paths::now_ms;
 use crate::state::ACCOUNTS_CHANGED;
+use crate::usage::price_update;
 use crate::{network, notify, tray, update};
 
 const TICK: Duration = Duration::from_secs(10);
@@ -50,6 +51,9 @@ fn step(
     let settings = settings::load(conn)?;
     if request.is_none() {
         update::check_if_due(app, conn, agent, &settings)?;
+        if !(settings.pause_on_metered && network::is_metered()) {
+            price_update::check_if_due(app, conn, agent, &settings)?;
+        }
         if now_ms() - *last_request < settings.gap_seconds * 1000 {
             return Ok(());
         }

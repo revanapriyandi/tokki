@@ -14,6 +14,7 @@ const account = (used: number, extra: Partial<Account> = {}, points: Point[] = [
   active: true,
   autoCheck: true,
   checkable: true,
+  switchable: false,
   status: 'connected',
   checkedAt: 0,
   nextAt: null,

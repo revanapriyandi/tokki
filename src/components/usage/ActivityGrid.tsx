@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useText } from '@/i18n';
+import { sceneOf } from '@/lib/motion';
 import type { Measure, Summary } from '@/lib/types';
 
 /** Senin, 1 Januari 2024: titik awal untuk menulis nama hari menurut bahasa. */
@@ -35,7 +36,8 @@ export function ActivityGrid({ summary, measure }: { summary: Summary; measure: 
       <div
         role="img"
         aria-label={`${t('activity.title')}. ${sentence}`}
-        className="grid grid-cols-[2.5rem_repeat(24,minmax(0,1fr))] gap-0.5 text-xs text-muted"
+        key={sceneOf(summary, measure)}
+        className="wipe grid grid-cols-[2.5rem_repeat(24,minmax(0,1fr))] gap-0.5 text-xs text-muted"
         onPointerLeave={() => setHovered(null)}
       >
         {summary.activity.map((hours, day) => [

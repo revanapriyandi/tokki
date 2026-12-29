@@ -19,6 +19,7 @@ use crate::state::AppState;
 
 pub const ID: &str = "tray";
 pub const MAIN: &str = "main";
+type WindowBuilder<'a> = WebviewWindowBuilder<'a, tauri::Wry, AppHandle>;
 /// Klik ganda di ikon tidak boleh membuat dua jendela sebelum yang pertama terdaftar.
 static OPENING: Mutex<()> = Mutex::new(());
 
@@ -104,7 +105,7 @@ pub fn open(app: &AppHandle, visible: bool) {
         }
         let Some(config) = app.config().app.windows.first() else { return };
         let window = WebviewWindowBuilder::from_config(&app, config).and_then(|builder| {
-            builder
+            title_bar(builder)
                 .on_page_load(move |window, page| {
                     // Ditampilkan setelah halaman siap agar tidak berkedip putih.
                     if visible && matches!(page.event(), PageLoadEvent::Finished) {
@@ -118,6 +119,15 @@ pub fn open(app: &AppHandle, visible: bool) {
             eprintln!("jendela gagal dibuka: {error}");
         }
     });
+}
+
+/// Navigasi Tokki sekaligus menjadi bilah judulnya. Di Linux, bilah judul setiap desktop berbeda, jadi dibiarkan.
+fn title_bar(builder: WindowBuilder<'_>) -> WindowBuilder<'_> {
+    #[cfg(windows)]
+    let builder = builder.decorations(false).shadow(true);
+    #[cfg(target_os = "macos")]
+    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    builder
 }
 
 /// Menampilkan jatah tertinggi dari setiap akun yang sedang dipakai.

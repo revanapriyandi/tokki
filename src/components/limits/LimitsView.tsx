@@ -1,17 +1,23 @@
 import { useState } from 'react';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
+import { useLiveTools } from '@/hooks/useLiveTools';
 import { useNow } from '@/hooks/useNow';
 import { useSettings } from '@/hooks/useSettings';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
 import { highest, isCurrent, isRequested } from '@/lib/limits';
+import { nth } from '@/lib/motion';
 import { toolName } from '@/lib/tools';
 import type { Account } from '@/lib/types';
+import { LiveDot } from '@/components/LiveTools';
 import { AccountLimits } from './AccountLimits';
 import { AccountStrip } from './AccountStrip';
 import { windowName } from './windowName';
 
-export function LimitsView({ accounts }: { accounts: Account[] }) {
+type Props = { accounts: Account[]; onConnections: () => void };
+
+export function LimitsView({ accounts, onConnections }: Props) {
   const { t, f } = useText();
   const { settings } = useSettings();
   const now = useNow();
@@ -20,11 +26,32 @@ export function LimitsView({ accounts }: { accounts: Account[] }) {
   const known = accounts
     .filter((account) => account.allowed && account.limits.some((limit) => isCurrent(limit, now)))
     .toSorted((a, b) => (highest(b, now)?.used ?? -1) - (highest(a, now)?.used ?? -1));
-  const inUse = known.filter((account) => account.active);
+  const live = useLiveTools().map((one) => one.tool);
+  const isLive = (account: Account) => live.includes(account.tool);
+  // Akun yang alatnya sedang bekerja didahulukan.
+  const inUse = known
+    .filter((account) => account.active)
+    .toSorted((a, b) => Number(isLive(b)) - Number(isLive(a)));
   const others = known.filter((account) => !account.active);
-  const top = inUse[0] ?? others[0];
+  // Kalimat utama tetap tentang akun yang paling mendesak, bukan yang paling baru dipakai.
+  const top = known.find((account) => account.active) ?? others[0];
   const limit = top && highest(top, now);
-  const hidden = accounts.filter((account) => account.allowed).length - known.length;
+  const hidden = accounts.filter(
+    (account) => account.allowed && account.origin !== 'key' && !known.includes(account),
+  ).length;
+
+  if (known.length === 0) {
+    return (
+      <EmptyState cat="calm" title={t('limits.empty')} hint={t('limits.emptyHint')}>
+        {accounts.some((account) => account.checkable) && (
+          <Button onClick={() => void api.check(null)}>{t('limits.checkAll')}</Button>
+        )}
+        <Button variant="solid" onClick={onConnections}>
+          {t('limits.openConnections')}
+        </Button>
+      </EmptyState>
+    );
+  }
 
   const headline = () => {
     if (!top || !limit) return t('limits.none');
@@ -41,7 +68,7 @@ export function LimitsView({ accounts }: { accounts: Account[] }) {
   };
 
   return (
-    <div className="grid gap-9">
+    <div className="scenes grid gap-9">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
           <h1 className="text-[28px] leading-tight font-semibold tracking-tight">{headline()}</h1>
@@ -58,7 +85,7 @@ export function LimitsView({ accounts }: { accounts: Account[] }) {
           {t('limits.checkAll')}
         </Button>
       </header>
-      <InUse accounts={inUse} now={now} />
+      <InUse accounts={inUse} live={live} now={now} />
       <Others accounts={others} now={now} />
     </div>
   );
@@ -66,18 +93,25 @@ export function LimitsView({ accounts }: { accounts: Account[] }) {
 
 type GroupProps = { accounts: Account[]; now: number };
 
-function InUse({ accounts, now }: GroupProps) {
+function InUse({ accounts, live, now }: GroupProps & { live: string[] }) {
   const { t } = useText();
   if (accounts.length === 0) return null;
   return (
     <section>
       <h2 className="mb-3 text-[15px] font-semibold">{t('limits.inUse')}</h2>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))] gap-3">
-        {accounts.map((account) => (
+        {accounts.map((account, index) => (
           <li
             key={account.id}
-            className="rounded-xl border p-5 transition hover:border-edge hover:shadow-lg"
+            style={nth(index)}
+            className="rise rounded-xl border p-5 transition hover:border-edge hover:shadow-lg"
           >
+            {live.includes(account.tool) && (
+              <p className="mb-3 flex items-center gap-2 text-xs font-medium text-good">
+                <LiveDot />
+                {t('live.now')}
+              </p>
+            )}
             <AccountLimits account={account} now={now} />
           </li>
         ))}

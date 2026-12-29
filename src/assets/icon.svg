@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="220" fill="#111111"/>
+  <!-- Telinga adalah dua batang pengukur: yang kiri penuh, yang kanan terisi sebagian. -->
+  <rect x="322" y="150" width="140" height="430" rx="70" fill="#ffffff"/>
+  <rect x="562" y="150" width="140" height="430" rx="70" fill="#4a4a4a"/>
+  <path d="M562 360h140v220H562z" fill="#e76624"/>
+  <rect x="252" y="470" width="520" height="400" rx="200" fill="#ffffff"/>
+  <circle cx="412" cy="660" r="38" fill="#111111"/>
+  <circle cx="612" cy="660" r="38" fill="#111111"/>
+  <path d="M480 742h64l-32 36z" fill="#e76624" stroke="#e76624" stroke-width="16" stroke-linejoin="round"/>
+</svg>

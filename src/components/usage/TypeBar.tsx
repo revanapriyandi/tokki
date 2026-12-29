@@ -20,7 +20,7 @@ export function TypeBar({ totals }: { totals: Totals }) {
   return (
     <section>
       <h2 className="mb-3 text-[15px] font-semibold">{t('types.title')}</h2>
-      <div aria-hidden className="flex h-2.5 gap-0.5 overflow-hidden rounded-full">
+      <div aria-hidden className="grow-x flex h-2.5 gap-0.5 overflow-hidden rounded-full">
         {parts
           .filter((part) => part.value > 0)
           .map((part) => (

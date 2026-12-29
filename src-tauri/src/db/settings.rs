@@ -26,6 +26,12 @@ pub struct Settings {
     pub monthly_budget: Option<f64>,
     pub close_to_tray: bool,
     pub check_updates: bool,
+    /// Seberapa sering log dibaca.
+    pub scan_seconds: u64,
+    /// Alat yang lognya tidak dibaca.
+    pub disabled_sources: Vec<String>,
+    /// Harga model mengikuti daftar terbaru.
+    pub update_prices: bool,
     /// Token dan limit di taskbar Windows, menu bar macOS, atau panel Linux.
     pub taskbar: bool,
     /// Kapan maskot muncul: `off`, `minimized`, atau `hidden` (juga saat ditutup ke tray).
@@ -57,6 +63,9 @@ impl Default for Settings {
             monthly_budget: None,
             close_to_tray: true,
             check_updates: true,
+            scan_seconds: 30,
+            disabled_sources: Vec::new(),
+            update_prices: true,
             taskbar: false,
             mascot: "minimized".into(),
             mascot_kind: "boss".into(),
@@ -74,6 +83,7 @@ impl Settings {
     pub fn sanitized(mut self) -> Self {
         self.interval_minutes = self.interval_minutes.clamp(MIN_INTERVAL_MINUTES, 24 * 60);
         self.gap_seconds = self.gap_seconds.clamp(MIN_GAP_SECONDS, 600);
+        self.scan_seconds = self.scan_seconds.clamp(10, 600);
         self.warn_percent = self.warn_percent.clamp(1.0, 99.0);
         self.critical_percent = self.critical_percent.clamp(self.warn_percent, 100.0);
         self.monthly_budget = self.monthly_budget.filter(|value| *value > 0.0);

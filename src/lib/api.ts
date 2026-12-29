@@ -1,9 +1,32 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Account, Connections, Filter, Progress, Settings, Summary } from './types';
+import type {
+  Account,
+  Connections,
+  Filter,
+  Progress,
+  Settings,
+  Summary,
+  Destination,
+  Forecasts,
+  LiveTool,
+  SyncStatus,
+} from './types';
 
 export const api = {
   summary: (filter: Filter) => invoke<Summary>('usage_summary', { filter }),
   monthCost: () => invoke<number>('month_cost'),
+  /** Perkiraan hari ini dan bulan ini, dipelajari dari pemakaian sebelumnya. */
+  forecasts: () => invoke<Forecasts>('forecasts'),
+  /** Alat yang sedang bekerja menurut lognya. */
+  liveTools: () => invoke<LiveTool[]>('live_tools'),
+  /** Membuka jendela utama di tampilan tertentu. */
+  openView: (destination: Destination) => invoke<void>('open_view', { destination }),
+  takeDestination: () => invoke<Destination | null>('take_destination'),
+  syncStatus: () => invoke<SyncStatus>('sync_status'),
+  readEverythingAgain: () => invoke<void>('read_everything_again'),
+  openDataFolder: () => invoke<void>('open_data_folder'),
+  pricesUpdatedAt: () => invoke<number | null>('prices_updated_at'),
+  refreshPrices: () => invoke<void>('refresh_prices'),
   availableUpdate: () => invoke<string | null>('available_update'),
   openRelease: () => invoke<void>('open_release'),
   showMain: () => invoke<void>('show_main'),
@@ -32,6 +55,11 @@ export const api = {
     invoke<void>('decide_accounts', { allowed, declined }),
   /** Menunggu sampai login resmi di browser selesai atau dibatalkan. */
   connectLogin: (tool: string, id: string | null) => invoke<void>('connect_login', { tool, id }),
+  /** Kode dari halaman login Claude bila browser tidak bisa kembali sendiri. */
+  loginCode: (code: string) => invoke<void>('login_code', { code }),
+  loginCancel: () => invoke<void>('login_cancel'),
+  /** Menjadikan akun ini yang dipakai alatnya. */
+  switchAccount: (id: string) => invoke<void>('switch_account', { id }),
   /** `false` bila pemilih berkas ditutup. */
   connectFile: (tool: string) => invoke<boolean>('connect_file', { tool }),
   connectKey: (tool: string, name: string, key: string) =>

@@ -11,11 +11,14 @@ const RESET_DROP = 20;
 type Levels = Pick<Settings, 'warnPercent' | 'criticalPercent'>;
 export type Feeling = { emotion: Emotion; mood: Mood };
 
-/** Akun yang diikuti maskot: pilihan pengguna, atau semua akun yang sedang dipakai. */
-export function followed(accounts: Account[], chosen: string) {
+/** Akun yang diikuti maskot: pilihan pengguna, akun yang alatnya sedang bekerja, atau semua akun yang sedang masuk. */
+export function followed(accounts: Account[], chosen: string, live: string[] = []) {
   const allowed = accounts.filter((account) => account.allowed);
   const one = allowed.filter((account) => account.id === chosen);
-  return one.length > 0 ? one : allowed.filter((account) => account.active);
+  if (one.length > 0) return one;
+  const active = allowed.filter((account) => account.active);
+  const working = active.filter((account) => live.includes(account.tool));
+  return working.length > 0 ? working : active;
 }
 
 /** Perasaan dari keadaan akun. Yang paling mendesak didahulukan. */

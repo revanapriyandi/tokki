@@ -79,7 +79,7 @@ pub fn month_start(now: DateTime<Local>) -> i64 {
 }
 
 /// Zona dengan pergantian jam bisa melewati tengah malam, jadi jam valid pertama yang dipakai.
-fn midnight(day: NaiveDate) -> i64 {
+pub fn midnight(day: NaiveDate) -> i64 {
     let start = day.and_time(NaiveTime::MIN);
     (0..4)
         .find_map(|hour| Local.from_local_datetime(&(start + TimeDelta::hours(hour))).earliest())

@@ -8,15 +8,22 @@ import { useNow } from '@/hooks/useNow';
 import { useText, type Key } from '@/i18n';
 import { api } from '@/lib/api';
 import { isCurrent, isRequested } from '@/lib/limits';
+import { nth } from '@/lib/motion';
 import type { Account } from '@/lib/types';
+import { Modal } from '@/components/ui/Modal';
+import { toolName } from '@/lib/tools';
 import { DisconnectDialog } from './DisconnectDialog';
+import { LoginWaiting } from './LoginWaiting';
+import { SwitchDialog } from './SwitchDialog';
 import { STATUS } from './status';
 import { useConnect } from './useConnect';
 
 /** Cek yang tidak terjawab dalam waktu ini dianggap selesai agar tombol tidak macet. */
 const CHECK_TIMEOUT = 30_000;
 
-export function AccountRow({ account, paused }: { account: Account; paused: boolean }) {
+type RowProps = { account: Account; paused: boolean; order: number };
+
+export function AccountRow({ account, paused, order }: RowProps) {
   const { t, f } = useText();
   const now = useNow();
   const email = useEmail();
@@ -58,8 +65,8 @@ export function AccountRow({ account, paused }: { account: Account; paused: bool
   };
 
   return (
-    <li className="border-b">
-      <div className="grid items-center gap-x-6 gap-y-2 py-3 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_15.75rem]">
+    <li className="rise border-b" style={nth(order)}>
+      <div className="grid items-center gap-x-6 gap-y-2 py-3 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_18.5rem]">
         <AccountName account={account} />
         <div className="flex min-w-0 gap-2.5">
           <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${color}`} />
@@ -85,6 +92,7 @@ export function AccountRow({ account, paused }: { account: Account; paused: bool
             />
           )}
           <MainAction account={account} name={name} checking={checking} onCheck={check} />
+          {account.switchable && <SwitchDialog account={account} name={name} />}
           {account.allowed && <DisconnectDialog account={account} name={name} />}
           <Expand open={open} label={name} onToggle={() => setOpen(!open)} />
         </div>
@@ -153,21 +161,26 @@ function MainAction({ account, name, checking, onCheck }: ActionProps) {
   }
   if (account.origin === 'login' && ['expired', 'rejected', 'signedOut'].includes(account.status)) {
     return (
-      <Button
-        className="w-28"
-        busy={connect.busy}
-        title={connect.message}
-        aria-label={t('connections.signInFor', { account: name })}
-        onClick={() =>
-          void connect.run(
-            account.tool,
-            () => api.connectLogin(account.tool, account.id),
-            t('connect.waiting'),
-          )
-        }
-      >
-        {t('connections.signIn')}
-      </Button>
+      <>
+        <Button
+          className="w-28"
+          busy={connect.busy}
+          title={connect.message}
+          aria-label={t('connections.signInFor', { account: name })}
+          onClick={() =>
+            void connect.run(account.tool, () => api.connectLogin(account.tool, account.id))
+          }
+        >
+          {t('connections.signIn')}
+        </Button>
+        <Modal
+          open={connect.busy}
+          onClose={() => void api.loginCancel()}
+          title={t('connect.loginWith', { tool: toolName(account.tool) })}
+        >
+          <LoginWaiting tool={account.tool} />
+        </Modal>
+      </>
     );
   }
   return (

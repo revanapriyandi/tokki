@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useShortList } from '@/components/ui/Expand';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { Notice } from '@/components/ui/Notice';
 import { Picker } from '@/components/ui/Picker';
 import { ListSkeleton } from '@/components/ui/Loading';
@@ -60,7 +61,7 @@ export function ConnectionsView({ accounts, connections, onConnect, onReview }: 
     : settings.pauseOnMetered && connections?.metered && 'metered';
 
   return (
-    <div className="grid gap-12">
+    <div className="scenes grid gap-12">
       <section>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -112,15 +113,31 @@ export function ConnectionsView({ accounts, connections, onConnect, onReview }: 
         )}
         {paused && <Notice>{t(`connections.${paused}`)}</Notice>}
         <ul className="mt-3 border-t">
-          {visible.map((account) => (
-            <AccountRow key={account.id} account={account} paused={Boolean(paused)} />
+          {visible.map((account, index) => (
+            <AccountRow key={account.id} order={index} account={account} paused={Boolean(paused)} />
           ))}
         </ul>
         {showAll}
-        {visible.length === 0 && (
-          <p className="py-6 text-muted">
-            {t(accounts.length === 0 ? 'connections.noAccounts' : 'connections.noneMatch')}
-          </p>
+        {accounts.length === 0 ? (
+          <EmptyState cat="calm" title={t('connections.empty')} hint={t('connections.noAccounts')}>
+            <Button variant="solid" onClick={onConnect}>
+              {t('connections.add')}
+            </Button>
+          </EmptyState>
+        ) : (
+          visible.length === 0 && (
+            <EmptyState cat="curious" title={t('connections.noneMatch')} small>
+              <Button
+                onClick={() => {
+                  setGroup('all');
+                  setTool(ALL);
+                  setQuery('');
+                }}
+              >
+                {t('usage.clearFilters')}
+              </Button>
+            </EmptyState>
+          )
         )}
       </section>
       {!connections && <ListSkeleton rows={3} title={false} />}

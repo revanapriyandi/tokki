@@ -15,7 +15,9 @@ export function Section({
     <section className="border-b py-5 first:pt-0 last:border-0 last:pb-0">
       <h3 className="mb-3 text-[15px] font-semibold">{title}</h3>
       {hint && <p className="-mt-2 mb-3 text-pretty text-muted">{hint}</p>}
-      <div className="grid gap-4">{children}</div>
+      <div data-rows className="grid gap-4">
+        {children}
+      </div>
     </section>
   );
 }

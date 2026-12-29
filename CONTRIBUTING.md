@@ -26,6 +26,21 @@ Then, with an empty data folder, run `node scripts/connect.mjs`, `node scripts/i
 covers the taskbar text, the preview, row details, and filters. For `node scripts/mascot.mjs`, start
 the app without `TOKKI_TEST_WINDOW` and set the mascot to appear when Tokki is closed.
 
+`node scripts/accounts.mjs` covers account switching, live tool detection, and sync. It creates its own home folder with
+fake logins and refuses to run against real ones; its header shows how.
+
+Before a release, refresh the built-in prices from `src-tauri`:
+
+```sh
+TOKKI_PRICES=src/usage/prices.json cargo test live_price_list -- --ignored
+```
+
+To check that the forecast still beats a straight line on your own usage:
+
+```sh
+TOKKI_SCAN_DB=/tmp/scan.db cargo test backtest -- --ignored --nocapture
+```
+
 To compare indexing speed and totals against your own logs:
 
 ```sh

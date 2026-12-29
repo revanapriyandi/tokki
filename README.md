@@ -6,7 +6,7 @@
 
 **Know how much of your AI plan is left, before it runs out.**
 
-A desktop app that tracks tokens, cost, and limits for Claude Code, Codex, OpenCode, and Copilot.<br>
+A desktop app that tracks tokens, cost, and limits for Claude Code, Codex, Gemini CLI, and six more tools.<br>
 It reads the logs already on your computer. No Tokki account, no Tokki server.
 
 [![Latest release](https://img.shields.io/github/v/release/revanapriyandi/tokki?label=release)](https://github.com/revanapriyandi/tokki/releases/latest)
@@ -50,6 +50,12 @@ See tokens and their value at API prices by tool, model, project, session, day, 
 share, tokens per request, and savings. Tokki also points out unusual days, shows your busiest hours, compares the
 month with a budget you set, and exports any view to CSV.
 
+### A forecast that learns your habits
+
+A small model, trained on your computer from your own hourly and weekly pattern, estimates where today and this month
+will end. In a backtest on real usage it missed by 33%, against 41% for a straight line. It appears after about three
+weeks of use, and nothing leaves your computer.
+
 ### Limits and pace
 
 ![Limits for two accounts in use, with one predicted to run out before its reset](site/limits.png)
@@ -59,19 +65,32 @@ notifies you before a limit runs out and again when it resets.
 
 ### At a glance
 
-<img src="site/preview.png" alt="Preview with today's tokens, hourly chart, tools, models, and limits" width="300" align="right">
+<img src="site/preview.png" alt="Preview with today's tokens, hourly chart, tools, and models" width="300" align="right">
 
-Keep today's tokens and your highest limit in view without opening the app:
+Keep today's tokens and the tools you are using right now in view without opening the app. Tokki tells them apart
+from their logs, so several can be active at once:
 
 - **Windows:** in the taskbar, next to the system icons
 - **macOS:** in the menu bar
 - **Linux:** beside the panel icon
 
-Click the numbers for a preview by hour, tool, and model. On Linux, open it with **Quick look** in the icon menu.
+Click the numbers for today's usage by hour, tool, and model, then click any row to open it in the app. On Linux, open it with **Quick look** in the icon menu.
 
-Turn this on with **Settings > App > Show usage in the taskbar**.
+Turn this on with **Settings > General > Show usage in the taskbar**.
 
 <br clear="right">
+
+### Several accounts
+
+Choose which account Codex or Claude Code uses with one click. Tokki saves the current login first, so you can switch
+back at any time. For Claude Code it replaces only the account and keeps your connector logins and settings.
+
+Tokki never switches on its own, and not to get around a limit.
+
+### Prices that stay current
+
+Once a day, Tokki matches model prices with the public [LiteLLM list](https://github.com/BerriAI/litellm). Prices are
+dated, so past usage keeps the price it had. Higher rates for long prompts are applied to each request.
 
 ### A desktop companion
 
@@ -96,10 +115,11 @@ The interface is available in English and Indonesian, with light and dark themes
 
 - **Conversations are never stored.** The local database holds numbers, model names, project folders, session IDs,
   and account names.
-- **Logs and logins are opened read-only.** Tokki never changes the files of your other tools.
+- **Logs are opened read-only.** Tokki changes another tool's login only when you choose a different account for it.
 - **No account is checked online without your approval.** Each login is sent only to its own provider.
 - **API keys stay in your system's vault:** Windows Credential Manager, macOS Keychain, or Secret Service.
-- **One other request:** once a day, Tokki asks GitHub for the latest version. You can turn this off.
+- **Two other requests:** once a day, Tokki asks GitHub for its latest version and for the price list. You can turn
+  each off.
 
 Tokki keeps its data in `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`, or `~/.config/Tokki`.
 
@@ -109,13 +129,18 @@ Tokki keeps its data in `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`
 |---|:---:|:---:|---|
 | Claude Code | ✓ | ✓ | `~/.claude/projects` |
 | Codex | ✓ | ✓ | `~/.codex/sessions` |
-| OpenCode | ✓ | | `~/.local/share/opencode/opencode.db` |
 | Copilot CLI | ✓ | ✓ | `~/.copilot/session-store.db`, and GitHub for limits |
+| Gemini CLI | ✓ | | `~/.gemini/tmp` |
+| Qwen Code | ✓ | | `~/.qwen/projects` |
+| OpenCode | ✓ | | `~/.local/share/opencode/opencode.db` |
+| Kilo Code | ✓ | | `~/.local/share/kilo/kilo.db` |
+| Hermes | ✓ | | `state.db` in the Hermes folder |
+| Pi | ✓ | | `~/.pi/agent/sessions` |
 | Antigravity Tools | | ✓ | `~/.antigravity_tools/accounts` |
-| OpenRouter API key | | ✓ | OpenRouter |
 
-You can also connect OpenAI, Anthropic, Gemini, and DeepSeek API keys to confirm they still work. DeepSeek shows its
-remaining balance.
+**API keys** for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, xAI, Mistral, Groq, Kimi, Z.ai, Qwen, Cohere,
+Together, Fireworks, Cerebras, and Hugging Face can be connected to confirm they still work. OpenRouter also shows its
+limit, and OpenRouter, DeepSeek, and Kimi show the remaining balance.
 
 ### Adding more accounts
 
@@ -124,8 +149,8 @@ Tokki finds Claude Code, Codex, Codex Switcher, and Antigravity Tools accounts b
 
 - **GitHub**, for Copilot premium credits. You approve a one-time code on github.com. Tokki asks for no scopes, so it
   cannot open your repositories.
-- **Official login.** Tokki runs `codex login` or `claude auth login` in a separate folder, so your main account stays
-  signed in.
+- **Browser login (OAuth)** for Codex and Claude Code. Tokki runs their official login in a separate folder, so your
+  main account stays signed in.
 - **Login file.** Pick an `auth.json` or `.credentials.json` from another folder.
 - **API key.**
 
@@ -138,8 +163,7 @@ Tokki finds Claude Code, Codex, Codex Switcher, and Antigravity Tools accounts b
 - Accounts that do not change are checked less often, up to eight times the interval.
 - No automatic request is made when the local logs already hold a fresh limit.
 - `429` follows `Retry-After`. `401` or `403` stops checks until a new login appears.
-- Tokki identifies itself as `Tokki/<version>`. It never switches accounts for you or renews logins that belong to
-  other tools.
+- Tokki identifies itself as `Tokki/<version>` and never renews logins that belong to other tools.
 - The limit endpoints of Claude, Codex, and Copilot are not officially documented, so they may change. API keys use
   documented endpoints only.
 
@@ -147,8 +171,11 @@ Tokki finds Claude Code, Codex, Codex Switcher, and Antigravity Tools accounts b
 
 ## Good to know
 
-- Cost is the value at API prices, not your subscription bill. Prices come from the LiteLLM list as of
-  28 December 2026, and you can set your own for unknown models.
+- Cost is the value at API prices, not your subscription bill. You can set your own price for unknown models.
+- Close open sessions before you switch accounts. They can write their old login back.
+- CC Switch and Claude Code Router pass on requests that Claude Code and Codex already log, so they are not counted
+  again.
+- Hermes stores totals per session, so its long-prompt rates cannot be applied.
 - Logs do not record which account was used, so usage is split by tool, not by account.
 - On macOS, Claude Code keeps its login in Keychain, which Tokki does not read yet. Usage still works.
 - A Claude Code login made through Tokki lasts a few hours before you need to sign in again.

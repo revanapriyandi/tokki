@@ -1,11 +1,12 @@
-import { useCallback, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
+import { ListSkeleton } from '@/components/ui/Loading';
 import { Button } from '@/components/ui/Button';
 import { useLive } from '@/hooks/useLive';
 import { useSettings } from '@/hooks/useSettings';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
 import type { Price } from '@/lib/types';
-import { Section } from './fields';
+import { Section, ToggleField } from './fields';
 
 const FIELDS = ['input', 'output', 'cacheRead', 'cacheWrite'] as const;
 
@@ -33,6 +34,8 @@ export function PriceSection() {
 
   return (
     <Section title={t('settings.prices')} hint={t('settings.pricesHint')}>
+      <PriceUpdates />
+      {!data && <ListSkeleton rows={2} title={false} />}
       {data && models.length === 0 && <p>{t('settings.pricesNone')}</p>}
       {models.map((model) => (
         <PriceForm
@@ -44,6 +47,45 @@ export function PriceSection() {
         />
       ))}
     </Section>
+  );
+}
+
+function PriceUpdates() {
+  const { t, f } = useText();
+  const { settings, update } = useSettings();
+  const { data: updatedAt, reload } = useLive(api.pricesUpdatedAt, 'usage-changed');
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const refresh = () => {
+    setState('busy');
+    api.refreshPrices().then(
+      () => {
+        setState('idle');
+        reload();
+      },
+      () => setState('failed'),
+    );
+  };
+  return (
+    <>
+      <ToggleField
+        label={t('settings.updatePrices')}
+        hint={t('settings.updatePricesHint')}
+        checked={settings.updatePrices}
+        onChange={(updatePrices) => update({ updatePrices })}
+      />
+      <div className="flex items-center justify-between gap-4">
+        <p role="status" className="text-muted">
+          {state === 'failed'
+            ? t('settings.pricesFailed')
+            : updatedAt
+              ? t('settings.pricesUpdated', { time: f.dateTime(updatedAt) })
+              : t('settings.pricesBundled')}
+        </p>
+        <Button busy={state === 'busy'} onClick={refresh}>
+          {t('settings.pricesNow')}
+        </Button>
+      </div>
+    </>
   );
 }
 

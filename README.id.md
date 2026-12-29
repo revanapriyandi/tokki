@@ -6,7 +6,7 @@
 
 **Ketahui sisa jatah AI Anda sebelum habis.**
 
-Aplikasi desktop untuk memantau token, biaya, dan limit Claude Code, Codex, OpenCode, dan Copilot.<br>
+Aplikasi desktop untuk memantau token, biaya, dan limit Claude Code, Codex, Gemini CLI, dan enam alat lain.<br>
 Datanya dibaca dari log yang sudah ada di komputer Anda. Tanpa akun Tokki, tanpa server Tokki.
 
 [![Rilis terbaru](https://img.shields.io/github/v/release/revanapriyandi/tokki?label=rilis)](https://github.com/revanapriyandi/tokki/releases/latest)
@@ -50,6 +50,12 @@ Lihat token dan nilainya menurut harga API berdasarkan alat, model, proyek, sesi
 untuk melihat porsi cache, token per permintaan, dan penghematannya. Tokki juga menunjukkan hari yang tidak biasa dan
 jam tersibuk, membandingkan bulan ini dengan anggaran Anda, dan mengekspor tampilan apa pun ke CSV.
 
+### Perkiraan yang belajar dari kebiasaan Anda
+
+Model kecil yang dilatih di komputer Anda, dari pola jam dan hari Anda sendiri, memperkirakan pemakaian sampai akhir
+hari dan akhir bulan. Dalam uji mundur pada pemakaian nyata, galatnya 33%, dibanding 41% untuk garis lurus.
+Perkiraannya muncul setelah sekitar tiga minggu pemakaian, dan tidak ada data yang dikirim.
+
 ### Limit dan laju
 
 ![Limit dua akun yang sedang dipakai, salah satunya diperkirakan habis sebelum reset](site/limits.png)
@@ -59,19 +65,33 @@ itu. Tokki memberi tahu sebelum limit habis dan saat jatahnya kembali penuh.
 
 ### Sekilas pandang
 
-<img src="site/preview.png" alt="Pratinjau token hari ini, grafik per jam, alat, model, dan limit" width="300" align="right">
+<img src="site/preview.png" alt="Pratinjau token hari ini, grafik per jam, alat, dan model" width="300" align="right">
 
-Pantau token hari ini dan jatah tertinggi tanpa membuka aplikasinya:
+Pantau token hari ini dan alat yang sedang Anda pakai tanpa membuka aplikasinya. Tokki mengenalinya dari log
+masing-masing, jadi beberapa alat bisa aktif sekaligus:
 
 - **Windows:** di taskbar, di samping ikon sistem
 - **macOS:** di menu bar
 - **Linux:** di samping ikon panel
 
-Klik angkanya untuk pratinjau per jam, alat, dan model. Di Linux, buka lewat **Lihat sekilas** di menu ikonnya.
+Klik angkanya untuk pemakaian hari ini per jam, alat, dan model, lalu klik baris mana pun untuk membukanya di aplikasi. Di Linux, buka lewat **Lihat sekilas** di menu ikonnya.
 
-Nyalakan di **Pengaturan > Aplikasi > Tampilkan pemakaian di taskbar**.
+Nyalakan di **Pengaturan > Umum > Tampilkan pemakaian di taskbar**.
 
 <br clear="right">
+
+### Beberapa akun
+
+Pilih akun yang dipakai Codex atau Claude Code dengan satu klik. Tokki menyimpan dulu login yang sekarang, jadi Anda
+bisa kembali kapan saja. Di Claude Code, yang diganti hanya akunnya; login konektor dan pengaturan Anda tetap utuh.
+
+Tokki tidak pernah berpindah akun sendiri, apalagi untuk melewati limit.
+
+### Harga yang selalu terbaru
+
+Sekali sehari Tokki mencocokkan harga model dengan [daftar publik LiteLLM](https://github.com/BerriAI/litellm).
+Harganya bertanggal, jadi pemakaian lama tetap memakai harga lamanya. Tarif lebih tinggi untuk prompt panjang dihitung
+per permintaan.
 
 ### Teman di desktop
 
@@ -96,10 +116,11 @@ Antarmukanya tersedia dalam bahasa Indonesia dan Inggris, dengan tema terang dan
 
 - **Percakapan tidak pernah disimpan.** Database lokal hanya berisi angka, nama model, folder proyek, ID sesi, dan
   nama akun.
-- **Log dan login hanya dibaca.** Tokki tidak pernah mengubah berkas milik alat lain.
+- **Log hanya dibaca.** Tokki mengubah login alat lain hanya bila Anda memilih akun lain untuknya.
 - **Tidak ada akun yang dicek ke internet tanpa persetujuan Anda.** Setiap login hanya dikirim ke penyedianya sendiri.
 - **Kunci API tersimpan di brankas sistem:** Windows Credential Manager, macOS Keychain, atau Secret Service.
-- **Satu permintaan lain:** sekali sehari Tokki menanyakan versi terbaru ke GitHub. Ini bisa dimatikan.
+- **Dua permintaan lain:** sekali sehari Tokki mengambil versi terbarunya dan daftar harga dari GitHub. Keduanya bisa
+  dimatikan.
 
 Data Tokki ada di `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`, atau `~/.config/Tokki`.
 
@@ -109,13 +130,18 @@ Data Tokki ada di `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`, atau
 |---|:---:|:---:|---|
 | Claude Code | ✓ | ✓ | `~/.claude/projects` |
 | Codex | ✓ | ✓ | `~/.codex/sessions` |
-| OpenCode | ✓ | | `~/.local/share/opencode/opencode.db` |
 | Copilot CLI | ✓ | ✓ | `~/.copilot/session-store.db`, dan GitHub untuk limit |
+| Gemini CLI | ✓ | | `~/.gemini/tmp` |
+| Qwen Code | ✓ | | `~/.qwen/projects` |
+| OpenCode | ✓ | | `~/.local/share/opencode/opencode.db` |
+| Kilo Code | ✓ | | `~/.local/share/kilo/kilo.db` |
+| Hermes | ✓ | | `state.db` di folder Hermes |
+| Pi | ✓ | | `~/.pi/agent/sessions` |
 | Antigravity Tools | | ✓ | `~/.antigravity_tools/accounts` |
-| Kunci API OpenRouter | | ✓ | OpenRouter |
 
-Kunci API OpenAI, Anthropic, Gemini, dan DeepSeek juga bisa dihubungkan untuk memastikan masih berlaku. DeepSeek
-menampilkan sisa saldonya.
+**Kunci API** OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, xAI, Mistral, Groq, Kimi, Z.ai, Qwen, Cohere, Together,
+Fireworks, Cerebras, dan Hugging Face bisa dihubungkan untuk memastikan masih berlaku. OpenRouter juga menampilkan
+limitnya, dan OpenRouter, DeepSeek, serta Kimi menampilkan sisa saldo.
 
 ### Menambah akun
 
@@ -124,8 +150,8 @@ Tokki menemukan sendiri akun Claude Code, Codex, Codex Switcher, dan Antigravity
 
 - **GitHub**, untuk kredit premium Copilot. Anda menyetujui kode sekali pakai di github.com. Tokki tidak meminta scope
   apa pun, jadi tidak bisa membuka repositori Anda.
-- **Login resmi.** Tokki menjalankan `codex login` atau `claude auth login` di folder terpisah, jadi akun utama tetap
-  masuk.
+- **Login di browser (OAuth)** untuk Codex dan Claude Code. Tokki menjalankan login resminya di folder terpisah, jadi
+  akun utama tetap masuk.
 - **Berkas login.** Pilih `auth.json` atau `.credentials.json` dari folder lain.
 - **Kunci API.**
 
@@ -138,8 +164,7 @@ Tokki menemukan sendiri akun Claude Code, Codex, Codex Switcher, dan Antigravity
 - Akun yang tidak berubah dicek makin jarang, sampai delapan kali interval.
 - Tidak ada permintaan otomatis bila log lokal sudah memuat limit yang baru.
 - `429` mengikuti `Retry-After`. `401` atau `403` menghentikan cek sampai ada login baru.
-- Tokki memperkenalkan diri sebagai `Tokki/<versi>`. Ia tidak pernah berpindah akun atau memperbarui login milik alat
-  lain.
+- Tokki memperkenalkan diri sebagai `Tokki/<versi>` dan tidak pernah memperbarui login milik alat lain.
 - Alamat limit Claude, Codex, dan Copilot tidak didokumentasikan secara resmi, jadi bisa berubah. Kunci API hanya
   memakai alamat yang terdokumentasi.
 
@@ -147,8 +172,11 @@ Tokki menemukan sendiri akun Claude Code, Codex, Codex Switcher, dan Antigravity
 
 ## Yang perlu diketahui
 
-- Biaya adalah nilai menurut harga API, bukan tagihan langganan. Harganya diambil dari daftar LiteLLM pada
-  28 Desember 2026, dan Anda bisa mengisi sendiri harga model yang belum dikenal.
+- Biaya adalah nilai menurut harga API, bukan tagihan langganan. Harga model yang belum dikenal bisa Anda isi sendiri.
+- Tutup sesi yang masih terbuka sebelum pindah akun. Sesi itu bisa menulis ulang login lamanya.
+- CC Switch dan Claude Code Router meneruskan permintaan yang sudah tercatat di log Claude Code dan Codex, jadi tidak
+  dihitung lagi.
+- Hermes hanya menyimpan jumlah per sesi, jadi tarif prompt panjangnya tidak bisa dihitung.
 - Log tidak mencatat pemilik akun, jadi pemakaian dihitung per alat, bukan per akun.
 - Claude Code di macOS menyimpan login di Keychain, yang belum dibaca Tokki. Pemakaian tetap terhitung.
 - Login Claude Code lewat Tokki berlaku beberapa jam, lalu perlu masuk ulang.

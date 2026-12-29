@@ -5,6 +5,8 @@ mod commands;
 mod db;
 mod glance;
 mod mascot;
+#[cfg(windows)]
+mod memory;
 mod network;
 mod notify;
 mod paths;
@@ -12,6 +14,7 @@ mod preview;
 mod scanner;
 mod sources;
 mod state;
+mod sync;
 #[cfg(windows)]
 mod taskbar;
 mod tools;
@@ -45,6 +48,15 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::usage_summary,
             commands::month_cost,
+            commands::forecasts,
+            commands::live_tools,
+            commands::open_view,
+            commands::take_destination,
+            commands::sync_status,
+            commands::read_everything_again,
+            commands::open_data_folder,
+            commands::prices_updated_at,
+            commands::refresh_prices,
             commands::available_update,
             commands::open_release,
             commands::export_csv,
@@ -67,6 +79,9 @@ pub fn run() {
             commands::set_auto_check,
             commands::decide_accounts,
             commands::connect_login,
+            commands::login_code,
+            commands::login_cancel,
+            commands::switch_account,
             commands::connect_file,
             commands::connect_key,
             commands::github_code,
@@ -94,7 +109,11 @@ pub fn run() {
                 label,
                 event: WindowEvent::Resized(_) | WindowEvent::Focused(_) | WindowEvent::Destroyed,
                 ..
-            } if label == tray::MAIN => mascot::sync(app),
+            } if label == tray::MAIN => {
+                #[cfg(windows)]
+                memory::sync(app);
+                mascot::sync(app);
+            }
             RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. }
                 if label == preview::LABEL =>
             {
@@ -120,6 +139,8 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         rescan,
         check,
         github: Mutex::default(),
+        login: Default::default(),
+        destination: Mutex::default(),
     });
     tray::create(app.handle(), &settings.language)?;
 

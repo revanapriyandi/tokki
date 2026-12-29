@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Local, TimeZone};
 use rusqlite::Connection;
 
-use super::pricing::{self, Overrides};
+use super::pricing::Prices;
 use super::range::{self, Filter};
 use super::summary::{Totals, rows};
 
@@ -19,18 +19,18 @@ pub fn write(
     folder: &Path,
     conn: &Connection,
     filter: &Filter,
-    overrides: &Overrides,
+    prices: &Prices,
 ) -> Result<PathBuf, Box<dyn Error>> {
     let now = Local::now();
     let path = folder.join(format!("tokki-{}.csv", now.format("%Y%m%d-%H%M%S")));
-    std::fs::write(&path, csv(conn, filter, overrides, now)?)?;
+    std::fs::write(&path, csv(conn, filter, prices, now)?)?;
     Ok(path)
 }
 
 fn csv(
     conn: &Connection,
     filter: &Filter,
-    overrides: &Overrides,
+    prices: &Prices,
     now: DateTime<Local>,
 ) -> Result<String, Box<dyn Error>> {
     let range = range::resolve(filter, now);
@@ -41,7 +41,7 @@ fn csv(
             .earliest()
             .map(|time| time.format("%Y-%m-%d").to_string())
             .unwrap_or_default();
-        let price = pricing::find(&row.model, overrides);
+        let price = prices.find(&row.model, row.ts, row.prompt);
         let key = [day, row.tool.clone(), row.model.clone(), row.project.clone()];
         grouped.entry(key).or_default().add(&row, price);
     }
@@ -103,7 +103,7 @@ mod tests {
         db::events::upsert(&conn, &[priced, same_day, unpriced]).unwrap();
 
         let filter = Filter { days: 7, ..Default::default() };
-        let text = csv(&conn, &filter, &Overrides::new(), now).unwrap();
+        let text = csv(&conn, &filter, &Prices::default(), now).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 3);
         assert!(lines[1].contains(r#""C:\a ""b"", c",2,2000000,"#));

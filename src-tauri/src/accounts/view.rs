@@ -25,6 +25,8 @@ pub struct AccountView {
     pub active: bool,
     pub auto_check: bool,
     pub checkable: bool,
+    /// Bisa dijadikan akun yang dipakai alatnya.
+    pub switchable: bool,
     pub status: String,
     pub checked_at: Option<i64>,
     pub next_at: Option<i64>,
@@ -120,6 +122,7 @@ impl Known {
             status,
             auto_check: self.check.enabled,
             checkable: super::policy::can_send(&self.facts(), &self.check, now),
+            switchable: super::switch::is_supported(&self.account),
             checked_at: self.check.checked_at,
             next_at: scheduled.then_some(self.check.next_at),
             plan: self.check.plan.or(self.account.plan),

@@ -171,7 +171,7 @@ function Reveal({ id, width, children }: { id: string; width: number; children: 
       key={id}
       initial={{ clipPath: `inset(0 ${width}px 0 0)` }}
       animate={{ clipPath: 'inset(0 0px 0 0)' }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
     >
       {children}
     </motion.g>

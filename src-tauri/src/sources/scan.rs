@@ -9,17 +9,27 @@ use std::time::UNIX_EPOCH;
 
 use rusqlite::Connection;
 
-use super::{CODEX, claude, codex, copilot, lines, opencode};
+use super::{CLAUDE, CODEX, COPILOT, GEMINI, HERMES, KILO, OPENCODE, PI, QWEN};
+use super::{claude, codex, copilot, gemini, hermes, lines, opencode, pi, qwen};
 use crate::db::accounts::{self, Limit};
 use crate::db::events::{self, UsageEvent};
 use crate::db::files::{self, FileMark};
 
 const WORKERS: usize = 4;
 
+#[derive(Clone, Copy)]
+enum Kind {
+    Claude,
+    Codex,
+    Gemini,
+    Qwen,
+    Pi,
+}
+
 struct Job {
     path: PathBuf,
     key: String,
-    is_codex: bool,
+    kind: Kind,
     size: u64,
     mark: FileMark,
 }
@@ -33,12 +43,26 @@ struct Outcome {
 }
 
 /// Mengembalikan benar bila ada data baru.
-pub fn run(conn: &mut Connection, mut on_progress: impl FnMut(u64, u64)) -> Result<bool, Box<dyn Error>> {
+pub fn run(
+    conn: &mut Connection,
+    disabled: &[String],
+    mut on_progress: impl FnMut(u64, u64),
+) -> Result<bool, Box<dyn Error>> {
     let known = files::all(conn)?;
     let mut jobs = Vec::new();
-    collect(&claude::root(), false, &mut jobs);
-    for root in codex::roots() {
-        collect(&root, true, &mut jobs);
+    let wanted = |tool: &str| !disabled.iter().any(|one| one == tool);
+    let [sessions, archived] = codex::roots();
+    for (tool, root, kind) in [
+        (CLAUDE, claude::root(), Kind::Claude),
+        (CODEX, sessions, Kind::Codex),
+        (CODEX, archived, Kind::Codex),
+        (GEMINI, gemini::root(), Kind::Gemini),
+        (QWEN, qwen::root(), Kind::Qwen),
+        (PI, pi::root(), Kind::Pi),
+    ] {
+        if wanted(tool) {
+            collect(&root, kind, &mut jobs);
+        }
     }
     jobs.retain_mut(|job| match known.get(&job.key) {
         Some(mark) if mark.size == job.mark.size && mark.mtime == job.mark.mtime => false,
@@ -55,18 +79,30 @@ pub fn run(conn: &mut Connection, mut on_progress: impl FnMut(u64, u64)) -> Resu
     if changed_files {
         read_files(conn, &jobs, &mut on_progress)?;
     }
-    let changed_opencode = import(conn, &opencode::path(), opencode::read)?;
-    let changed_copilot = import(conn, &copilot::path(), copilot::read)?;
-    Ok(changed_files || changed_opencode || changed_copilot)
+    let after = |mark: &FileMark, (events, position)| (events, FileMark { position, ..mark.clone() });
+    let mut changed = changed_files;
+    for (path, tool) in [(opencode::path(), OPENCODE), (opencode::kilo_path(), KILO)] {
+        if !wanted(tool) {
+            continue;
+        }
+        changed |= import(conn, &path, |mark| Ok(after(mark, opencode::read(&path, tool, mark.position)?)))?;
+    }
+    if wanted(COPILOT) {
+        changed |= import(conn, &copilot::path(), |mark| Ok(after(mark, copilot::read(mark.position)?)))?;
+    }
+    if wanted(HERMES) {
+        changed |= import(conn, &hermes::path(), |mark| hermes::read(&hermes::path(), mark))?;
+    }
+    Ok(changed)
 }
 
-fn collect(folder: &Path, is_codex: bool, jobs: &mut Vec<Job>) {
+fn collect(folder: &Path, kind: Kind, jobs: &mut Vec<Job>) {
     let Ok(entries) = fs::read_dir(folder) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
         let Ok(meta) = entry.metadata() else { continue };
         if meta.is_dir() {
-            collect(&path, is_codex, jobs);
+            collect(&path, kind, jobs);
             continue;
         }
         let name = path.to_string_lossy();
@@ -81,7 +117,7 @@ fn collect(folder: &Path, is_codex: bool, jobs: &mut Vec<Job>) {
         jobs.push(Job {
             key: name.into_owned(),
             path,
-            is_codex,
+            kind,
             size: meta.len(),
             mark: FileMark { size: meta.len() as i64, mtime, ..Default::default() },
         });
@@ -132,22 +168,41 @@ fn read_one(job: &Job) -> Result<Outcome, Box<dyn Error>> {
     let mut limits = Vec::new();
     let mut mark = job.mark.clone();
     let start = mark.position as u64;
-    if job.is_codex {
-        let mut state: codex::State = serde_json::from_str(&mark.state).unwrap_or_default();
-        mark.position = lines::read(&job.path, start, |line| {
-            if let Some(parsed) = codex::parse(line, &mut state) {
-                events.extend(parsed.event);
-                if !parsed.limits.is_empty() {
-                    limits = parsed.limits;
+    match job.kind {
+        Kind::Codex => {
+            let mut state: codex::State = serde_json::from_str(&mark.state).unwrap_or_default();
+            mark.position = lines::read(&job.path, start, |line| {
+                if let Some(parsed) = codex::parse(line, &mut state) {
+                    events.extend(parsed.event);
+                    if !parsed.limits.is_empty() {
+                        limits = parsed.limits;
+                    }
                 }
-            }
-        })? as i64;
-        mark.state = serde_json::to_string(&state)?;
-    } else {
-        let mut state: claude::State = serde_json::from_str(&mark.state).unwrap_or_default();
-        mark.position =
-            lines::read(&job.path, start, |line| events.extend(claude::parse(line, &mut state)))? as i64;
-        mark.state = serde_json::to_string(&state)?;
+            })? as i64;
+            mark.state = serde_json::to_string(&state)?;
+        }
+        Kind::Claude => {
+            let mut state: claude::State = serde_json::from_str(&mark.state).unwrap_or_default();
+            mark.position =
+                lines::read(&job.path, start, |line| events.extend(claude::parse(line, &mut state)))? as i64;
+            mark.state = serde_json::to_string(&state)?;
+        }
+        Kind::Gemini => {
+            let mut state: gemini::State = serde_json::from_str(&mark.state).unwrap_or_default();
+            gemini::start(&job.path, &mut state);
+            mark.position =
+                lines::read(&job.path, start, |line| events.extend(gemini::parse(line, &mut state)))? as i64;
+            mark.state = serde_json::to_string(&state)?;
+        }
+        Kind::Pi => {
+            let mut state: pi::State = serde_json::from_str(&mark.state).unwrap_or_default();
+            mark.position =
+                lines::read(&job.path, start, |line| events.extend(pi::parse(line, &mut state)))? as i64;
+            mark.state = serde_json::to_string(&state)?;
+        }
+        Kind::Qwen => {
+            mark.position = lines::read(&job.path, start, |line| events.extend(qwen::parse(line)))? as i64;
+        }
     }
     Ok(Outcome { key: job.key.clone(), mark, bytes: remaining(job), events, limits })
 }
@@ -169,22 +224,21 @@ fn store(conn: &mut Connection, outcome: &Outcome) -> rusqlite::Result<()> {
 fn import(
     conn: &mut Connection,
     path: &Path,
-    read: impl Fn(i64) -> rusqlite::Result<(Vec<UsageEvent>, i64)>,
+    read: impl Fn(&FileMark) -> rusqlite::Result<(Vec<UsageEvent>, FileMark)>,
 ) -> rusqlite::Result<bool> {
     if !path.exists() {
         return Ok(false);
     }
     let key = path.to_string_lossy().into_owned();
-    let mut mark = files::all(conn)?.remove(&key).unwrap_or_default();
+    let mark = files::all(conn)?.remove(&key).unwrap_or_default();
     // Skema aplikasi lain bisa berubah kapan saja. Kegagalan di sini tidak boleh menghentikan yang lain.
-    let Ok((found, latest)) = read(mark.position) else { return Ok(false) };
-    if latest == mark.position {
+    let Ok((found, latest)) = read(&mark) else { return Ok(false) };
+    if latest.position == mark.position && latest.state == mark.state {
         return Ok(false);
     }
-    mark.position = latest;
     let transaction = conn.transaction()?;
     events::upsert(&transaction, &found)?;
-    files::save(&transaction, &key, &mark)?;
+    files::save(&transaction, &key, &latest)?;
     transaction.commit()?;
     Ok(true)
 }
@@ -195,6 +249,9 @@ mod tests {
 
     use super::*;
     use crate::db;
+    use crate::usage::pricing::Prices;
+    use crate::usage::range::Filter;
+    use crate::usage::summary;
 
     /// Memindai log asli di laptop ini ke database sementara:
     /// `TOKKI_SCAN_DB=<berkas> cargo test --release real_logs -- --ignored --nocapture`
@@ -206,7 +263,7 @@ mod tests {
         let mut conn = db::open(&path).unwrap();
         for round in ["pertama", "kedua"] {
             let start = Instant::now();
-            run(&mut conn, |_, _| {}).unwrap();
+            run(&mut conn, &[], |_, _| {}).unwrap();
             println!("pemindaian {round}: {:?}", start.elapsed());
         }
         let mut statement = conn
@@ -217,6 +274,10 @@ mod tests {
             .unwrap();
         for row in rows {
             println!("{:?}", row.unwrap());
+        }
+        let year = Filter { days: 366, ..Default::default() };
+        for group in summary::build(&conn, &year, &Prices::default()).unwrap().tools {
+            println!("biaya {}: {:.4}", group.tool, group.totals.cost);
         }
     }
 }

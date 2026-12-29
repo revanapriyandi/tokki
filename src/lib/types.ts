@@ -80,6 +80,8 @@ export type Account = {
   active: boolean;
   autoCheck: boolean;
   checkable: boolean;
+  /** Bisa dijadikan akun yang dipakai alatnya. */
+  switchable: boolean;
   status: AccountStatus;
   checkedAt: number | null;
   nextAt: number | null;
@@ -128,6 +130,9 @@ export type Settings = {
   monthlyBudget: number | null;
   closeToTray: boolean;
   checkUpdates: boolean;
+  scanSeconds: number;
+  disabledSources: string[];
+  updatePrices: boolean;
   taskbar: boolean;
   mascot: 'off' | 'minimized' | 'hidden';
   mascotKind: 'boss' | 'cool' | 'cute' | 'meme' | 'rabbit' | 'image';
@@ -140,3 +145,34 @@ export type Settings = {
 };
 
 export type Measure = 'tokens' | 'cost';
+
+export type LiveTool = { tool: string; lastUsed: number; model: string; project: string };
+
+export type Destination = {
+  view: 'tokens' | 'cost' | 'limits' | 'connections';
+  tool: string | null;
+  day: string | null;
+};
+
+export type SyncStatus = {
+  sources: {
+    tool: string;
+    location: string;
+    present: boolean;
+    enabled: boolean;
+    requests: number;
+    lastUsed: number | null;
+  }[];
+  databaseBytes: number;
+  pricesUpdatedAt: number | null;
+  accountsCheckedAt: number | null;
+};
+
+export type Forecast = { low: number; expected: number; high: number };
+
+export type Forecasts = {
+  /** `null` selama riwayatnya belum cukup untuk belajar. */
+  tokensToday: Forecast | null;
+  costToday: Forecast | null;
+  costMonth: number | null;
+};

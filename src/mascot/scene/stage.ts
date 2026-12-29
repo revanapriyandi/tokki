@@ -160,6 +160,8 @@ export class Stage {
     this.turn++;
     release(this.scene);
     this.renderer.dispose();
+    // Tanpa ini, memori GPU baru dilepas saat pembersihan berikutnya.
+    this.renderer.forceContextLoss();
   }
 }
 

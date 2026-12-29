@@ -5,6 +5,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 use ureq::Agent;
 
+use crate::accounts::view;
 use crate::db::{connections, settings};
 use crate::notify;
 use crate::paths::now_ms;
@@ -14,7 +15,13 @@ const API: &str = "https://api.github.com/repos/revanapriyandi/tokki/releases/la
 pub const PAGE: &str = "https://github.com/revanapriyandi/tokki/releases/latest";
 const INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// Sekali sehari, dan baru setelah pengguna menjawab dialog akun yang menjanjikan belum ada koneksi internet.
+/// Dialog akun menjanjikan belum ada koneksi internet, jadi Tokki menunggu sampai dialog itu dijawab.
+pub fn may_connect(conn: &Connection) -> Result<bool> {
+    let answered = !connections::consents(conn)?.is_empty();
+    Ok(answered || view::list(conn)?.iter().all(|account| account.status != "pending"))
+}
+
+/// Sekali sehari.
 pub fn check_if_due(
     app: &AppHandle,
     conn: &Connection,
@@ -23,7 +30,7 @@ pub fn check_if_due(
 ) -> Result<()> {
     let last = settings::read_value(conn, "updateCheckedAt")?.and_then(|text| text.parse().ok()).unwrap_or(0);
     let now = now_ms();
-    if !settings.check_updates || now - last < INTERVAL_MS || connections::consents(conn)?.is_empty() {
+    if !settings.check_updates || now - last < INTERVAL_MS || !may_connect(conn)? {
         return Ok(());
     }
     settings::write_value(conn, "updateCheckedAt", &now.to_string())?;

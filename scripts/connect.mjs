@@ -39,7 +39,7 @@ await step('cek manual tanpa persetujuan juga ditolak', async () => {
 await step('hanya akun yang dipilih yang disambungkan', async () => {
   await click(`document.querySelector('[role=dialog] [role=checkbox]')`);
   await click(
-    `[...document.querySelectorAll('[role=dialog] li')].find((e) => e.textContent.includes('Dipakai')).querySelector('[role=checkbox]')`,
+    `[...document.querySelectorAll('[role=dialog] li')].find((e) => e.textContent.includes('Sedang masuk')).querySelector('[role=checkbox]')`,
   );
   await click(byText('[role=dialog] button', 'Sambungkan 1 akun'));
   assert.equal(await dialog(), null);

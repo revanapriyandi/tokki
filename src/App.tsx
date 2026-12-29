@@ -1,6 +1,7 @@
+import { listen } from '@tauri-apps/api/event';
 import { X } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConnectDialog } from '@/components/connections/ConnectDialog';
 import { ReviewDialog } from '@/components/connections/ReviewDialog';
 import { ConnectionsView } from '@/components/connections/ConnectionsView';
@@ -8,7 +9,7 @@ import { CommandPalette, projectAction, type PaletteGroup } from '@/components/C
 import { Header, RANGES, VIEWS, type View } from '@/components/Header';
 import { StatusBar } from '@/components/StatusBar';
 import { LimitsView } from '@/components/limits/LimitsView';
-import { SettingsDialog } from '@/components/settings/SettingsDialog';
+import { SettingsDialog, type SettingsTab } from '@/components/settings/SettingsDialog';
 import { ShortcutsDialog } from '@/components/ShortcutsDialog';
 import { Button } from '@/components/ui/Button';
 import { ListSkeleton, UsageSkeleton } from '@/components/ui/Loading';
@@ -57,6 +58,7 @@ function Dashboard() {
   const [dialog, setDialog] = useState<'settings' | 'shortcuts' | 'connect' | 'review' | null>(
     null,
   );
+  const [tab, setTab] = useState<SettingsTab>('general');
   const [reviewed, setReviewed] = useState(false);
 
   const loadSummary = useCallback(() => api.summary(filter), [filter]);
@@ -89,6 +91,20 @@ function Dashboard() {
   );
   useShortcuts(shortcuts);
   usePaletteKey(useCallback(() => setPalette((open) => !open), []));
+
+  // Klik di pratinjau atau maskot membuka jendela ini langsung di tempat yang dimaksud.
+  useEffect(() => {
+    const go = () =>
+      void api.takeDestination().then((destination) => {
+        if (!destination) return;
+        setView(destination.view);
+        setDialog(null);
+        changeFilter({ tool: destination.tool, project: null, day: destination.day });
+      });
+    go();
+    const subscription = listen('navigate', go);
+    return () => void subscription.then((stop) => stop());
+  }, [setView, changeFilter]);
 
   const pending = accounts.data?.filter((account) => account.status === 'pending') ?? [];
   // Terbuka sendiri hanya sebelum ada keputusan apa pun. Setelah itu cukup pengingat di Koneksi.
@@ -181,7 +197,7 @@ function Dashboard() {
       <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
         <div
           key={showsUsage ? 'usage' : view}
-          className="mx-auto grid max-w-7xl gap-6 px-8 py-7 transition-opacity duration-200 starting:opacity-0"
+          className="mx-auto grid max-w-7xl gap-6 px-8 pt-5 pb-7"
         >
           {failure.error && (
             <Notice action={<Button onClick={failure.reload}>{t('app.retry')}</Button>}>
@@ -204,10 +220,15 @@ function Dashboard() {
               filter={filter}
               loading={usage.loading}
               onFilter={changeFilter}
-              onSetPrices={() => setDialog('settings')}
+              onSetPrices={() => {
+                setTab('prices');
+                setDialog('settings');
+              }}
             />
           )}
-          {view === 'limits' && accounts.data && <LimitsView accounts={accounts.data} />}
+          {view === 'limits' && accounts.data && (
+            <LimitsView accounts={accounts.data} onConnections={() => setView('connections')} />
+          )}
           {view === 'connections' && accounts.data && (
             <ConnectionsView
               accounts={accounts.data}
@@ -218,9 +239,14 @@ function Dashboard() {
           )}
         </div>
       </main>
-      <StatusBar />
+      <StatusBar onTool={(tool) => showUsage({ tool, project: null })} />
       <CommandPalette open={palette} onOpenChange={setPalette} groups={groups} />
-      <SettingsDialog open={dialog === 'settings'} onClose={() => setDialog(null)} />
+      <SettingsDialog
+        open={dialog === 'settings'}
+        tab={tab}
+        onTab={setTab}
+        onClose={() => setDialog(null)}
+      />
       <ConnectDialog open={dialog === 'connect'} onClose={() => setDialog(null)} />
       <ReviewDialog
         open={(firstTime || dialog === 'review') && pending.length > 0}

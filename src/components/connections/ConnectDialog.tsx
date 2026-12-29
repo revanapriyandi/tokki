@@ -6,6 +6,7 @@ import { Picker } from '@/components/ui/Picker';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
 import { KEY_PROVIDERS, LOGIN_TOOLS, toolName } from '@/lib/tools';
+import { LoginWaiting } from './LoginWaiting';
 import { GithubSection } from './GithubSection';
 import { useConnect } from './useConnect';
 
@@ -17,8 +18,13 @@ type Connect = ReturnType<typeof useConnect>;
 export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useText();
   const connect = useConnect();
+  // Menutup dialog berarti batal, jadi login di browser tidak ditunggu lagi.
+  const close = () => {
+    void api.loginCancel();
+    onClose();
+  };
   return (
-    <Modal open={open} onClose={onClose} title={t('connect.title')}>
+    <Modal open={open} onClose={close} title={t('connect.title')}>
       <p
         role={connect.failed ? 'alert' : 'status'}
         className={
@@ -39,21 +45,22 @@ export function ConnectDialog({ open, onClose }: { open: boolean; onClose: () =>
 
 function LoginSection({ connect }: { connect: Connect }) {
   const { t } = useText();
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const signIn = async (tool: string) => {
+    setWaiting(tool);
+    await connect.run(tool, () => api.connectLogin(tool, null));
+    setWaiting(null);
+  };
   return (
     <Section title={t('connect.login')} hint={t('connect.loginHint')}>
       <div className="flex flex-wrap gap-2">
         {LOGIN_TOOLS.map((tool) => (
-          <Button
-            key={tool}
-            disabled={connect.busy}
-            onClick={() =>
-              void connect.run(tool, () => api.connectLogin(tool, null), t('connect.waiting'))
-            }
-          >
+          <Button key={tool} disabled={connect.busy} onClick={() => void signIn(tool)}>
             {t('connect.loginWith', { tool: toolName(tool) })}
           </Button>
         ))}
       </div>
+      {waiting && <LoginWaiting tool={waiting} />}
     </Section>
   );
 }

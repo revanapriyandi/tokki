@@ -14,16 +14,18 @@ use crate::sources::{Progress, scan};
 use crate::state::{ACCOUNTS_CHANGED, AppState, SCAN_PROGRESS, USAGE_CHANGED};
 use crate::{notify, tray};
 
+/// Dipakai bila pengaturannya tidak bisa dibaca.
 const INTERVAL: Duration = Duration::from_secs(30);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
 
 pub fn run(app: &AppHandle, path: &Path, requests: &Receiver<()>) {
     loop {
-        if let Err(error) = step(app, path) {
+        let interval = step(app, path).unwrap_or_else(|error| {
             eprintln!("pemindaian gagal: {error}");
-        }
+            INTERVAL
+        });
         report(app, Progress { finished_at: Some(now_ms()), ..Default::default() });
-        match requests.recv_timeout(INTERVAL) {
+        match requests.recv_timeout(interval) {
             Ok(()) => while requests.try_recv().is_ok() {},
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
@@ -31,17 +33,17 @@ pub fn run(app: &AppHandle, path: &Path, requests: &Receiver<()>) {
     }
 }
 
-fn step(app: &AppHandle, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn step(app: &AppHandle, path: &Path) -> Result<Duration, Box<dyn std::error::Error>> {
     let mut conn = db::open(path)?;
     mark_active_accounts(&conn)?;
+    let settings = settings::load(&conn)?;
     let mut last = Instant::now();
-    let changed = scan::run(&mut conn, |done_bytes, total_bytes| {
+    let changed = scan::run(&mut conn, &settings.disabled_sources, |done_bytes, total_bytes| {
         if last.elapsed() >= PROGRESS_INTERVAL {
             last = Instant::now();
             report(app, Progress { scanning: true, done_bytes, total_bytes, finished_at: None });
         }
     })?;
-    let settings = settings::load(&conn)?;
     notify::resets(app, &conn, &settings)?;
     if changed {
         app.emit(USAGE_CHANGED, ())?;
@@ -51,7 +53,7 @@ fn step(app: &AppHandle, path: &Path) -> Result<(), Box<dyn std::error::Error>> 
     }
     // Juga saat tidak ada log baru: hari bisa berganti dan limit bisa kembali penuh.
     tray::refresh(app, &conn)?;
-    Ok(())
+    Ok(Duration::from_secs(settings.scan_seconds))
 }
 
 fn report(app: &AppHandle, progress: Progress) {

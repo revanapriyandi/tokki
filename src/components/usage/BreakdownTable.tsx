@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react';
 import { Expand, useShortList } from '@/components/ui/Expand';
 import { useText } from '@/i18n';
 import { toolColor, toolName } from '@/lib/tools';
+import { nth } from '@/lib/motion';
 import type { Measure, Totals } from '@/lib/types';
 import { RowDetails } from './RowDetails';
 
@@ -82,9 +83,9 @@ export function BreakdownTable({ rows, measure, firstColumn }: Props) {
           </tr>
         </thead>
         <tbody>
-          {visible.map((row) => (
+          {visible.map((row, index) => (
             <Fragment key={row.key}>
-              <tr className="border-b transition-colors hover:bg-sunken">
+              <tr className="rise border-b transition-colors hover:bg-sunken" style={nth(index)}>
                 <th scope="row" className="py-2.5 pr-6 text-left font-normal">
                   <Name row={row} onToggle={() => toggle(row.key)} />
                   <span aria-hidden className="mt-1.5 block h-0.5">

@@ -19,16 +19,34 @@ pub fn discover() -> Vec<Account> {
     if let Some(auth) = read(".codex/auth.json") {
         accounts.extend(account(&auth["tokens"], "Codex", true));
     }
-    if let Some(saved) = read(".codex-switcher/accounts.json") {
-        for entry in saved["accounts"].as_array().into_iter().flatten() {
-            let Some(found) = account(&entry["auth_data"], "Codex Switcher", false) else { continue };
-            // Login aktif lebih segar daripada salinannya.
-            if accounts.iter().all(|known| known.id != found.id) {
-                accounts.push(found);
-            }
+    for (found, _) in saved(&home()) {
+        // Login aktif lebih segar daripada salinannya.
+        if accounts.iter().all(|known| known.id != found.id) {
+            accounts.push(found);
         }
     }
     accounts
+}
+
+/// Akun di Codex Switcher beserta tokennya.
+pub fn saved(home: &Path) -> Vec<(Account, Value)> {
+    let file = fs::read(home.join(".codex-switcher/accounts.json")).unwrap_or_default();
+    let saved: Value = serde_json::from_slice(&file).unwrap_or_default();
+    let entries = saved["accounts"].as_array().into_iter().flatten();
+    entries
+        .filter_map(|entry| {
+            let tokens = &entry["auth_data"];
+            Some((account(tokens, "Codex Switcher", false)?, tokens.clone()))
+        })
+        .collect()
+}
+
+/// Bentuk `auth.json` milik Codex untuk token yang disimpan aplikasi lain.
+pub fn auth_file(mut tokens: Value) -> Value {
+    if let Some(fields) = tokens.as_object_mut() {
+        fields.remove("type");
+    }
+    serde_json::json!({ "auth_mode": "chatgpt", "OPENAI_API_KEY": null, "tokens": tokens })
 }
 
 fn account(tokens: &Value, source: &'static str, active: bool) -> Option<Account> {

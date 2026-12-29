@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { ListSkeleton } from '@/components/ui/Loading';
 import { useLive } from '@/hooks/useLive';
 import { useNow } from '@/hooks/useNow';
 import { useSettings } from '@/hooks/useSettings';
@@ -11,12 +12,16 @@ export function BudgetMeter() {
   const now = new Date(useNow());
   const load = useCallback(() => api.monthCost(), []);
   const { data: spent } = useLive(load, 'usage-changed');
+  const { data: learned } = useLive(api.forecasts, 'usage-changed');
   const budget = settings.monthlyBudget;
-  if (!budget || spent === null) return null;
+  if (!budget) return null;
+  if (spent === null) return <ListSkeleton rows={1} title={false} />;
 
   const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
-  const forecast = spent / Math.max((now.getTime() - start) / (end - start), 1 / 31);
+  // Garis lurus hanya dipakai selama riwayatnya belum cukup untuk dipelajari.
+  const straight = spent / Math.max((now.getTime() - start) / (end - start), 1 / 31);
+  const forecast = Math.max(spent, learned?.costMonth ?? straight);
   const color = spent >= budget ? 'bad' : forecast > budget ? 'warn' : 'good';
   const text = t('budget.spent', { spent: f.money(spent), budget: f.money(budget) });
 

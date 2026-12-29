@@ -8,17 +8,23 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::accounts::checker::Request;
 use crate::accounts::view::{self, AccountView};
-use crate::accounts::{github, keys, login, probe, vault};
+use crate::accounts::{all, github, keys, login, probe, switch, vault};
 use crate::db::connections::{self, Connection};
 use crate::db::{self, accounts, settings};
-use crate::paths::now_ms;
+use crate::paths::{home, now_ms};
 use crate::sources::Progress;
-use crate::state::{ACCOUNTS_CHANGED, AppState, SETTINGS_CHANGED, USAGE_CHANGED};
+use crate::state::{
+    ACCOUNTS_CHANGED, AppState, Destination, LOGIN_PAGE, NAVIGATE, SETTINGS_CHANGED, USAGE_CHANGED,
+};
 use crate::tools::{self, ServerView, ToolView};
 use crate::usage::export;
+use crate::usage::live::{self, LiveTool};
+use crate::usage::predict::{self, Forecasts};
+use crate::usage::price_update;
+use crate::usage::pricing::Prices;
 use crate::usage::range::{self, Filter};
 use crate::usage::summary::{self, Summary};
-use crate::{mascot, network, tray, update};
+use crate::{mascot, network, sync, tray, update};
 
 type Answer<T> = Result<T, String>;
 
@@ -34,10 +40,73 @@ pub struct Connections {
     metered: bool,
 }
 
+fn prices(conn: &rusqlite::Connection) -> Answer<Prices> {
+    Prices::load(conn, &settings::load(conn).map_err(text)?.prices).map_err(text)
+}
+
+/// Perkiraan hari ini dan bulan ini, dipelajari dari pemakaian sebelumnya.
+#[tauri::command(async)]
+pub fn forecasts(state: State<AppState>) -> Answer<Forecasts> {
+    let conn = db::open(&state.database).map_err(text)?;
+    predict::forecasts(&conn, &prices(&conn)?, chrono::Local::now()).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn live_tools(state: State<AppState>) -> Answer<Vec<LiveTool>> {
+    live::tools(&db::open(&state.database).map_err(text)?, now_ms()).map_err(text)
+}
+
+/// Membuka jendela utama langsung di tampilan yang diklik.
+#[tauri::command]
+pub fn open_view(app: AppHandle, state: State<AppState>, destination: Destination) -> Answer<()> {
+    *state.destination.lock().unwrap() = Some(destination);
+    tray::show(&app);
+    app.emit(NAVIGATE, ()).map_err(text)
+}
+
+#[tauri::command]
+pub fn take_destination(state: State<AppState>) -> Option<Destination> {
+    state.destination.lock().unwrap().take()
+}
+
+#[tauri::command(async)]
+pub fn sync_status(state: State<AppState>) -> Answer<sync::Status> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let settings = settings::load(&conn).map_err(text)?;
+    sync::status(&conn, &state.database, &settings).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn read_everything_again(state: State<AppState>) -> Answer<()> {
+    sync::forget_positions(&db::open(&state.database).map_err(text)?).map_err(text)?;
+    state.rescan.send(()).map_err(text)
+}
+
+#[tauri::command]
+pub fn open_data_folder(app: AppHandle, state: State<AppState>) -> Answer<()> {
+    app.opener().reveal_item_in_dir(&state.database).map_err(text)
+}
+
+/// Kapan harga model terakhir dicocokkan dengan daftar terbaru.
+#[tauri::command(async)]
+pub fn prices_updated_at(state: State<AppState>) -> Answer<Option<i64>> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let saved = settings::read_value(&conn, price_update::UPDATED_AT).map_err(text)?;
+    Ok(saved.and_then(|value| value.parse().ok()))
+}
+
+#[tauri::command(async)]
+pub fn refresh_prices(app: AppHandle, state: State<AppState>) -> Answer<()> {
+    let conn = db::open(&state.database).map_err(text)?;
+    price_update::refresh(&app, &conn, &probe::agent())
+        .map_err(text)?
+        .ok_or_else(|| "pricesUnreachable".into())
+}
+
 #[tauri::command(async)]
 pub fn usage_summary(state: State<AppState>, filter: Filter) -> Answer<Summary> {
     let conn = db::open(&state.database).map_err(text)?;
-    let prices = settings::load(&conn).map_err(text)?.prices;
+    let prices = prices(&conn)?;
     summary::build(&conn, &filter, &prices).map_err(text)
 }
 
@@ -45,7 +114,7 @@ pub fn usage_summary(state: State<AppState>, filter: Filter) -> Answer<Summary> 
 #[tauri::command(async)]
 pub fn month_cost(state: State<AppState>) -> Answer<f64> {
     let conn = db::open(&state.database).map_err(text)?;
-    let prices = settings::load(&conn).map_err(text)?.prices;
+    let prices = prices(&conn)?;
     summary::cost_since(&conn, range::month_start(chrono::Local::now()), &prices).map_err(text)
 }
 
@@ -63,7 +132,7 @@ pub fn open_release(app: AppHandle) -> Answer<()> {
 #[tauri::command(async)]
 pub fn export_csv(app: AppHandle, state: State<AppState>, filter: Filter) -> Answer<String> {
     let conn = db::open(&state.database).map_err(text)?;
-    let prices = settings::load(&conn).map_err(text)?.prices;
+    let prices = prices(&conn)?;
     // Folder Downloads bisa dipindahkan pengguna, misalnya ke drive lain.
     let folder = app.path().download_dir().map_err(text)?;
     let path = export::write(&folder, &conn, &filter, &prices).map_err(text)?;
@@ -115,9 +184,45 @@ pub fn decide_accounts(
 pub fn connect_login(app: AppHandle, state: State<AppState>, tool: String, id: Option<String>) -> Answer<()> {
     let conn = db::open(&state.database).map_err(text)?;
     let known = connections::list(&conn).map_err(text)?;
+    let pages = app.clone();
     let existing = known.iter().find(|connection| connection.managed && Some(&connection.id) == id.as_ref());
-    let connection = login::run(&tool, existing).map_err(text)?;
+    let connection = login::run(&tool, existing, &state.login, move |page| {
+        pages.emit(LOGIN_PAGE, page).ok();
+    })
+    .map_err(text)?;
     connect(&app, &state, &conn, &connection)
+}
+
+#[tauri::command]
+pub fn login_code(state: State<AppState>, code: String) -> Answer<()> {
+    state.login.send_code(&code).ok_or_else(|| "codeInvalid".into())
+}
+
+#[tauri::command]
+pub fn login_cancel(state: State<AppState>) {
+    state.login.cancel();
+}
+
+/// Menjadikan akun ini yang dipakai Codex atau Claude Code. Hanya dipanggil setelah pengguna mengonfirmasi.
+#[tauri::command(async)]
+pub fn switch_account(app: AppHandle, state: State<AppState>, id: String) -> Answer<()> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let known = connections::list(&conn).map_err(text)?;
+    let accounts = all(&known);
+    let target = accounts.iter().find(|account| account.id == id).ok_or("loginMissing")?;
+    if target.active {
+        return Ok(());
+    }
+    if !switch::is_supported(target) {
+        return Err("loginMissing".into());
+    }
+    let kept = switch::run(&home(), &login::root(), &known, target)?;
+    if let Some(connection) = kept {
+        connections::save(&conn, &connection).map_err(text)?;
+    }
+    state.rescan.send(()).map_err(text)?;
+    tray::refresh(&app, &conn).map_err(text)?;
+    app.emit(ACCOUNTS_CHANGED, ()).map_err(text)
 }
 
 /// `None` berarti pengguna menutup pemilih berkas.

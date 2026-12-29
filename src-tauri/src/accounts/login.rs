@@ -1,9 +1,13 @@
-//! Masuk ke akun tambahan memakai CLI resmi, di folder terpisah agar login utama tidak berubah.
+//! Masuk ke akun tambahan dengan OAuth lewat CLI resmi, di folder terpisah agar login utama tidak berubah.
 
 use std::error::Error;
 use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use super::{claude, codex};
 use crate::db::connections::Connection;
@@ -38,12 +42,62 @@ const CLIS: [Cli; 2] = [
     },
 ];
 
-fn root() -> PathBuf {
+pub fn root() -> PathBuf {
     data_dir().join("accounts")
 }
 
-/// Menunggu sampai CLI selesai. `existing` diisi saat masuk ulang ke akun yang sama.
-pub fn run(tool: &str, existing: Option<&Connection>) -> Result<Connection, Box<dyn Error>> {
+const TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const POLL: Duration = Duration::from_millis(200);
+/// Hanya halaman login resmi yang ditampilkan ke pengguna.
+const LOGIN_PAGES: [&str; 3] = ["https://auth.openai.com/", "https://claude.ai/", "https://claude.com/"];
+
+/// Login yang sedang menunggu pengguna di browser.
+#[derive(Default)]
+pub struct Session {
+    input: Mutex<Option<ChildStdin>>,
+    cancelled: AtomicBool,
+}
+
+impl Session {
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Relaxed);
+    }
+
+    /// Kode yang ditampilkan halaman login Claude bila browser tidak bisa kembali sendiri.
+    pub fn send_code(&self, code: &str) -> Option<()> {
+        let code = code.trim();
+        if code.is_empty() || !code.bytes().all(|byte| byte.is_ascii_graphic()) {
+            return None;
+        }
+        writeln!(self.input.lock().unwrap().as_mut()?, "{code}").ok()
+    }
+
+    fn wait(&self, child: &mut Child) -> Result<bool, &'static str> {
+        let start = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => return Ok(status.success()),
+                Err(_) => return Ok(false),
+                Ok(None) => {}
+            }
+            let cancelled = self.cancelled.load(Ordering::Relaxed);
+            if cancelled || start.elapsed() > TIMEOUT {
+                stop(child);
+                return Err(if cancelled { "cancelled" } else { "loginIncomplete" });
+            }
+            std::thread::sleep(POLL);
+        }
+    }
+}
+
+/// Membuka halaman login di browser dan menunggu sampai CLI selesai. `existing` diisi saat masuk ulang ke akun
+/// yang sama. `on_page` menerima alamat halamannya, untuk disalin bila browser tidak terbuka.
+pub fn run(
+    tool: &str,
+    existing: Option<&Connection>,
+    session: &Session,
+    on_page: impl Fn(String) + Send + Sync + 'static,
+) -> Result<Connection, Box<dyn Error>> {
     let tool = existing.map_or(tool, |connection| connection.tool.as_str());
     let cli = CLIS.iter().find(|cli| cli.tool == tool).ok_or("unsupportedTool")?;
     let program = tools::find_command(cli.command).ok_or("cliMissing")?;
@@ -54,12 +108,28 @@ pub fn run(tool: &str, existing: Option<&Connection>) -> Result<Connection, Box<
     fs::create_dir_all(&folder)?;
     let mut command = Command::new(program);
     command.args(cli.arguments).env(cli.folder_variable, &folder);
-    show_console(&mut command);
-    let finished = command.status().is_ok_and(|status| status.success());
-    let connection = finished.then(|| from_file(tool, &folder.join(cli.file), true)).flatten();
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    hide_console(&mut command);
+
+    let mut input = session.input.lock().unwrap();
+    if input.is_some() {
+        return Err("loginBusy".into());
+    }
+    session.cancelled.store(false, Ordering::Relaxed);
+    let mut child = command.spawn()?;
+    *input = child.stdin.take();
+    drop(input);
+    let on_page = Arc::new(on_page);
+    watch(child.stdout.take(), on_page.clone());
+    watch(child.stderr.take(), on_page);
+    let finished = session.wait(&mut child);
+    session.input.lock().unwrap().take();
+
+    let connection = (finished == Ok(true)).then(|| from_file(tool, &folder.join(cli.file), true)).flatten();
     if connection.is_none() && existing.is_none() {
         fs::remove_dir_all(&folder).ok();
     }
+    finished?;
     let connection = connection.ok_or("loginIncomplete")?;
     if existing.is_some_and(|known| known.id != connection.id) {
         return Err("otherAccount".into());
@@ -92,16 +162,47 @@ pub fn forget(connection: &Connection) {
     }
 }
 
-/// CLI bisa meminta kode dari browser, jadi jendelanya perlu terlihat.
+/// Keluarannya harus terus dibaca, karena CLI berhenti bila penampungnya penuh.
+fn watch(output: Option<impl Read + Send + 'static>, on_page: Arc<impl Fn(String) + Send + Sync + 'static>) {
+    let Some(output) = output else { return };
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
+            if let Some(page) = login_page(&String::from_utf8_lossy(&line)) {
+                on_page(page);
+            }
+        }
+    });
+}
+
+fn login_page(line: &str) -> Option<String> {
+    let start = line.find("https://")?;
+    let page = line[start..].split(|letter: char| letter.is_whitespace() || letter.is_control()).next()?;
+    LOGIN_PAGES.iter().any(|known| page.starts_with(known)).then(|| page.to_owned())
+}
+
+/// Di Windows, CLI dari npm berjalan di bawah `cmd`, jadi anak prosesnya ikut dihentikan.
+fn stop(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        let mut command = Command::new("taskkill");
+        command.args(["/T", "/F", "/PID", &child.id().to_string()]);
+        command.stdout(Stdio::null()).stderr(Stdio::null());
+        hide_console(&mut command);
+        command.status().ok();
+    }
+    child.kill().ok();
+    child.wait().ok();
+}
+
 #[cfg(windows)]
-fn show_console(command: &mut Command) {
+fn hide_console(command: &mut Command) {
     use std::os::windows::process::CommandExt;
-    const CREATE_NEW_CONSOLE: u32 = 0x10;
-    command.creation_flags(CREATE_NEW_CONSOLE);
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
 }
 
 #[cfg(not(windows))]
-fn show_console(_: &mut Command) {}
+fn hide_console(_: &mut Command) {}
 
 #[cfg(test)]
 mod tests {
@@ -112,6 +213,14 @@ mod tests {
 
     fn jwt(claims: serde_json::Value) -> String {
         format!("h.{}.s", URL_SAFE_NO_PAD.encode(claims.to_string()))
+    }
+
+    #[test]
+    fn only_official_login_pages_are_shown() {
+        let page = "https://claude.ai/oauth/authorize?code=true&state=x";
+        assert_eq!(login_page(&format!("  {page}\r")).as_deref(), Some(page));
+        assert!(login_page("https://auth.openai.com.contoh.id/masuk").is_none());
+        assert!(login_page("Paste code here if prompted >").is_none());
     }
 
     #[test]

@@ -15,6 +15,10 @@ pub struct Provider {
     pub invalid_status: Option<u16>,
 }
 
+const fn bearer(tool: &'static str, url: &'static str, invalid_status: Option<u16>) -> Provider {
+    Provider { tool, url, header: "Authorization", prefix: "Bearer ", invalid_status }
+}
+
 const PROVIDERS: &[Provider] = &[
     Provider {
         tool: "openai-api",
@@ -51,6 +55,17 @@ const PROVIDERS: &[Provider] = &[
         prefix: "Bearer ",
         invalid_status: None,
     },
+    bearer("xai-api", "https://api.x.ai/v1/models", Some(400)),
+    bearer("mistral-api", "https://api.mistral.ai/v1/models", None),
+    bearer("groq-api", "https://api.groq.com/openai/v1/models", None),
+    bearer("moonshot-api", "https://api.moonshot.ai/v1/users/me/balance", None),
+    bearer("zai-api", "https://api.z.ai/api/paas/v4/models", None),
+    bearer("qwen-api", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models", None),
+    bearer("cohere-api", "https://api.cohere.com/v1/models", None),
+    bearer("together-api", "https://api.together.xyz/v1/models", None),
+    bearer("fireworks-api", "https://api.fireworks.ai/inference/v1/models", None),
+    bearer("cerebras-api", "https://api.cerebras.ai/v1/models", None),
+    bearer("huggingface-api", "https://huggingface.co/api/whoami-v2", None),
 ];
 
 pub fn provider(tool: &str) -> Option<&'static Provider> {
@@ -82,6 +97,7 @@ pub fn balance(tool: &str, body: &Value) -> Option<String> {
             let info = &body["balance_infos"][0];
             Some(format!("{} {}", info["total_balance"].as_str()?, info["currency"].as_str()?))
         }
+        "moonshot-api" => Some(format!("{:.2} USD", body["data"]["available_balance"].as_f64()?)),
         "openrouter-api" => Some(format!("{:.2} USD", body["data"]["limit_remaining"].as_f64()?)),
         _ => None,
     }
@@ -109,6 +125,14 @@ pub fn limits(tool: &str, body: &Value, now: i64) -> Vec<Limit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_provider_is_unique_and_encrypted() {
+        for (index, one) in PROVIDERS.iter().enumerate() {
+            assert!(one.url.starts_with("https://") && one.tool.ends_with("-api"));
+            assert!(PROVIDERS[index + 1..].iter().all(|other| other.tool != one.tool));
+        }
+    }
 
     #[test]
     fn reads_remaining_credit() {

@@ -1,16 +1,20 @@
-//! Database OpenCode: `~/.local/share/opencode/opencode.db`.
+//! Database OpenCode: `~/.local/share/opencode/opencode.db`, dan Kilo Code yang memakai bentuk yang sama.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rusqlite::Result;
 
-use super::{OPENCODE, clean_path};
+use super::clean_path;
 use crate::db::events::UsageEvent;
 use crate::db::open_foreign;
 use crate::paths::home;
 
 pub fn path() -> PathBuf {
     home().join(".local/share/opencode/opencode.db")
+}
+
+pub fn kilo_path() -> PathBuf {
+    home().join(".local/share/kilo/kilo.db")
 }
 
 const QUERY: &str = "
@@ -25,8 +29,8 @@ FROM message m LEFT JOIN session s ON s.id = m.session_id
 WHERE m.time_updated >= ?1 AND json_extract(m.data, '$.role') = 'assistant'";
 
 /// Mengembalikan kejadian baru dan waktu ubah terakhir sebagai penanda baca berikutnya.
-pub fn read(since: i64) -> Result<(Vec<UsageEvent>, i64)> {
-    let conn = open_foreign(&path())?;
+pub fn read(path: &Path, tool: &'static str, since: i64) -> Result<(Vec<UsageEvent>, i64)> {
+    let conn = open_foreign(path)?;
     let mut statement = conn.prepare(QUERY)?;
     let mut rows = statement.query([since])?;
     let mut events = Vec::new();
@@ -36,8 +40,9 @@ pub fn read(since: i64) -> Result<(Vec<UsageEvent>, i64)> {
         let thinking: i64 = row.get(10)?;
         latest = latest.max(row.get(4)?);
         events.push(UsageEvent {
-            key: format!("oc:{id}"),
-            tool: OPENCODE,
+            // Awalan lama dipertahankan agar kejadian yang sudah tercatat tidak dihitung dua kali.
+            key: if tool == super::OPENCODE { format!("oc:{id}") } else { format!("{tool}:{id}") },
+            tool,
             model: row.get(5)?,
             session: row.get(1)?,
             project: clean_path(&row.get::<_, String>(2)?),

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SwitchDialog } from '@/components/connections/SwitchDialog';
 import { AccountName, useEmail } from '@/components/AccountName';
 import { Expand } from '@/components/ui/Expand';
 import { useSettings } from '@/hooks/useSettings';
@@ -30,7 +31,10 @@ export function AccountStrip({ account, now }: { account: Account; now: number }
         <p className="text-right text-xs text-muted">
           {limit.resetsAt !== null && t('limits.resets', { time: f.relative(limit.resetsAt, now) })}
         </p>
-        <Expand open={open} label={email(account.email)} onToggle={() => setOpen(!open)} />
+        <div className="flex w-19 justify-end gap-3">
+          {account.switchable && <SwitchDialog account={account} name={email(account.email)} />}
+          <Expand open={open} label={email(account.email)} onToggle={() => setOpen(!open)} />
+        </div>
       </div>
       {open && (
         <div className="mb-3 rounded-lg bg-sunken p-4 transition duration-200 starting:-translate-y-1 starting:opacity-0">

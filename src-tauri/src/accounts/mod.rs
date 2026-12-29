@@ -10,6 +10,7 @@ pub mod keys;
 pub mod login;
 pub mod policy;
 pub mod probe;
+pub mod switch;
 pub mod vault;
 pub mod view;
 
@@ -77,13 +78,18 @@ pub fn all(connections: &[Connection]) -> Vec<Account> {
     for connection in connections {
         let Some(account) = connected(connection) else { continue };
         match accounts.iter_mut().find(|known| known.id == account.id) {
-            // Akun yang pernah terdeteksi tanpa login kini punya login.
-            Some(known) if known.credential.is_none() => *known = account,
+            // Akun yang pernah terdeteksi tanpa login kini punya login, atau loginnya lebih baru daripada
+            // salinan di aplikasi lain. Login yang sedang dipakai alatnya selalu yang terbaru.
+            Some(known) if known.credential.is_none() || is_newer(&account, known) => *known = account,
             Some(_) => {}
             None => accounts.push(account),
         }
     }
     accounts
+}
+
+fn is_newer(account: &Account, known: &Account) -> bool {
+    !known.active && account.credential.is_some() && account.credential_mark > known.credential_mark
 }
 
 fn connected(connection: &Connection) -> Option<Account> {

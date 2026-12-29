@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { useText } from '@/i18n';
+import { nth, sceneOf } from '@/lib/motion';
 import { toolColor, toolName } from '@/lib/tools';
 import type { Measure, Summary } from '@/lib/types';
 
@@ -13,15 +14,16 @@ type Props = {
 /** Daftar alat sekaligus legenda grafik. Klik untuk menyaring seluruh halaman. */
 export function ToolList({ summary, measure, selected, onSelect }: Props) {
   const { t, f } = useText();
+  const scene = sceneOf(summary, measure);
   return (
     <ul className="-mx-3 grid gap-1">
-      {summary.tools.map((group) => {
+      {summary.tools.map((group, index) => {
         const active = selected === group.tool;
         const name = toolName(group.tool);
         const main = measure === 'cost' ? f.money(group.cost) : f.compact(group.tokens);
         const other = measure === 'cost' ? f.compact(group.tokens) : f.money(group.cost);
         return (
-          <li key={group.tool}>
+          <li key={`${scene}/${group.tool}`} className="rise" style={nth(index + 2)}>
             <button
               type="button"
               aria-pressed={active}

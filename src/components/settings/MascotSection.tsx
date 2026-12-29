@@ -1,3 +1,4 @@
+import { LoaderCircle } from 'lucide-react';
 import { useId, useRef, useState, type ChangeEvent, type PointerEvent } from 'react';
 import { useEmail } from '@/components/AccountName';
 import { Button } from '@/components/ui/Button';
@@ -117,7 +118,7 @@ function Preview({ settings, version }: { settings: Settings; version: number })
       type="button"
       aria-label={t('mascot.preview')}
       title={t('mascot.preview')}
-      className="h-[218px] cursor-grab touch-none rounded-xl bg-sunken active:cursor-grabbing"
+      className="relative h-[218px] cursor-grab touch-none rounded-xl bg-sunken active:cursor-grabbing"
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         from.current = event.clientX;
@@ -130,6 +131,12 @@ function Preview({ settings, version }: { settings: Settings; version: number })
       }}
       onDoubleClick={() => stage?.poke()}
     >
+      {!stage && (
+        <LoaderCircle
+          aria-hidden
+          className="absolute inset-0 m-auto size-5 text-muted motion-safe:animate-spin"
+        />
+      )}
       <canvas ref={canvas} aria-hidden className="pointer-events-none size-full" />
     </button>
   );

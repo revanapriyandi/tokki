@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { useCallback, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { Notice } from '@/components/ui/Notice';
 import { useText } from '@/i18n';
 import { isoDay } from '@/lib/format';
@@ -10,6 +11,7 @@ import { Breakdown, type Grouping } from './Breakdown';
 import { BudgetMeter } from './BudgetMeter';
 import { Headline } from './Headline';
 import { Insights } from './Insights';
+import { TodayForecast } from './TodayForecast';
 import { ToolList } from './ToolList';
 import { TotalsRow } from './TotalsRow';
 import { TypeBar } from './TypeBar';
@@ -32,26 +34,28 @@ export function UsageView({ summary, measure, filter, loading, onFilter, onSetPr
 
   if (summary.totals.tokens === 0) {
     return (
-      <div className="grid justify-items-start gap-3 py-16">
-        <h2 className="text-xl font-semibold">{t('usage.empty')}</h2>
-        <p className="text-muted">{t('usage.emptyHint')}</p>
+      <EmptyState cat="sleep" title={t('usage.empty')} hint={t('usage.emptyHint')}>
         {(filter.tool || filter.project || filter.day) && (
           <Button onClick={() => onFilter({ tool: null, project: null, day: null })}>
             {t('usage.clearFilters')}
           </Button>
         )}
-      </div>
+        {filter.days < 365 && (
+          <Button onClick={() => onFilter({ days: 365, day: null })}>{t('usage.widen')}</Button>
+        )}
+      </EmptyState>
     );
   }
 
   return (
     <div
       aria-busy={loading}
-      className={clsx('grid gap-10 transition-opacity delay-200', loading && 'opacity-60')}
+      className={clsx('scenes grid gap-10 transition-opacity delay-200', loading && 'opacity-60')}
     >
       <section className="grid gap-x-10 gap-y-8 grid-cols-[minmax(270px,1fr)_minmax(0,2.3fr)]">
         <div className="grid content-start gap-7">
           <Headline summary={summary} measure={measure} filter={filter} />
+          {!filter.day && !filter.tool && !filter.project && <TodayForecast measure={measure} />}
           <ToolList
             summary={summary}
             measure={measure}

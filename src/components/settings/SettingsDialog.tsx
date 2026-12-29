@@ -1,33 +1,163 @@
-import { useCallback } from 'react';
+import {
+  Bell,
+  Cat,
+  CircleDollarSign,
+  RefreshCw,
+  SlidersHorizontal,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react';
+import { RadioGroup } from 'radix-ui';
+import { useCallback, useState, type ComponentType } from 'react';
+import { matches, SearchField } from '@/components/ui/SearchField';
 import { Modal } from '@/components/ui/Modal';
 import { useLive } from '@/hooks/useLive';
 import { useSettings } from '@/hooks/useSettings';
-import { useText } from '@/i18n';
+import { useText, type Key } from '@/i18n';
 import { api } from '@/lib/api';
 import { NumberField, PickerField, Section, ToggleField } from './fields';
 import { MascotSection } from './MascotSection';
 import { PriceSection } from './PriceSection';
+import { SyncSection } from './SyncSection';
 
 const INTERVALS = [30, 60, 120, 240, 480];
 const GAPS = [30, 60, 120, 300];
 const LEVELS = [50, 60, 70, 75, 80, 85, 90, 95];
 
-export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+type Tab = {
+  icon: LucideIcon;
+  /** Hanya kategori yang terbuka yang dimuat, jadi maskot 3D tidak digambar saat tidak dilihat. */
+  content: ComponentType;
+  /** Pengaturan di dalamnya, untuk pencarian. */
+  labels: Key[];
+};
+
+const TABS = {
+  general: {
+    icon: SlidersHorizontal,
+    content: GeneralTab,
+    labels: [
+      'settings.language',
+      'settings.theme',
+      'settings.hideEmails',
+      'settings.taskbar',
+      'settings.autostart',
+      'settings.closeToTray',
+      'settings.checkUpdates',
+    ],
+  },
+  sync: {
+    icon: RefreshCw,
+    content: SyncSection,
+    labels: ['sync.now', 'sync.every', 'sync.sources', 'sync.openFolder', 'sync.readAgain'],
+  },
+  accounts: {
+    icon: UsersRound,
+    content: CheckSection,
+    labels: ['settings.autoCheck', 'settings.interval', 'settings.gap', 'settings.pauseOnMetered'],
+  },
+  alerts: {
+    icon: Bell,
+    content: NotifySection,
+    labels: ['settings.notify', 'settings.warn', 'settings.critical', 'settings.budget'],
+  },
+  prices: {
+    icon: CircleDollarSign,
+    content: PriceSection,
+    labels: ['settings.updatePrices', 'settings.pricesNow', 'settings.prices'],
+  },
+  mascot: {
+    icon: Cat,
+    content: MascotSection,
+    labels: [
+      'mascot.when',
+      'mascot.kind',
+      'mascot.coat',
+      'mascot.size',
+      'mascot.follows',
+      'mascot.walk',
+      'mascot.make',
+    ],
+  },
+} satisfies Record<string, Tab>;
+export type SettingsTab = keyof typeof TABS;
+const NAMES = Object.keys(TABS) as SettingsTab[];
+
+type Props = {
+  open: boolean;
+  tab: SettingsTab;
+  onTab: (tab: SettingsTab) => void;
+  onClose: () => void;
+};
+
+function GeneralTab() {
+  return (
+    <>
+      <DisplaySection />
+      <AppSection />
+    </>
+  );
+}
+
+export function SettingsDialog({ open, tab, onTab, onClose }: Props) {
   const { t } = useText();
   const { error } = useSettings();
+  const [query, setQuery] = useState('');
+  const { content: Content } = TABS[tab];
+  const found = NAMES.map((name) => ({
+    name,
+    labels: query.trim()
+      ? TABS[name].labels
+          .map((key) => t(key))
+          .filter((label) => matches(query.trim(), label, t(`settingsTab.${name}`)))
+      : [],
+  })).filter((one) => !query.trim() || one.labels.length > 0);
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={t('settings.title')}
       note={error ? t('settings.saveFailed', { error }) : t('settings.saved')}
+      aside={
+        <div className="grid gap-3">
+          <SearchField label={t('settings.search')} value={query} onChange={setQuery} fill />
+          <RadioGroup.Root
+            aria-label={t('settings.sections')}
+            value={tab}
+            onValueChange={(next) => onTab(next as SettingsTab)}
+            orientation="vertical"
+            className="grid gap-0.5"
+          >
+            {found.map(({ name, labels }) => {
+              const Icon = TABS[name].icon;
+              return (
+                <RadioGroup.Item
+                  key={name}
+                  value={name}
+                  className="grid w-full grid-cols-[auto_1fr] items-center gap-x-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-sunken data-[state=checked]:bg-selected"
+                >
+                  <Icon aria-hidden className="size-4 text-muted" />
+                  <span className="font-medium">{t(`settingsTab.${name}`)}</span>
+                  {labels.slice(0, 3).map((label) => (
+                    <span key={label} className="col-start-2 truncate text-xs text-muted">
+                      {label}
+                    </span>
+                  ))}
+                </RadioGroup.Item>
+              );
+            })}
+          </RadioGroup.Root>
+          {found.length === 0 && <p className="px-3 text-muted">{t('palette.empty')}</p>}
+        </div>
+      }
     >
-      <DisplaySection />
-      <MascotSection />
-      <CheckSection />
-      <NotifySection />
-      <PriceSection />
-      <AppSection />
+      <div
+        key={tab}
+        className="transition duration-200 starting:translate-y-1 starting:opacity-0 [&_[data-rows]>*+*]:border-t [&_[data-rows]>*+*]:pt-4"
+      >
+        <Content />
+      </div>
     </Modal>
   );
 }

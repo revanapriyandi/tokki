@@ -90,7 +90,7 @@ await step('cek manual memperbarui akun aktif', async () => {
     (await invoke('list_accounts')).find((a) => a.active && a.tool === 'codex');
   const before = (await active()).checkedAt ?? 0;
   await click(
-    `[...document.querySelectorAll('main li')].find((e) => /Codex.*Dipakai/.test(e.textContent)).querySelector('button:not([role])')`,
+    `[...document.querySelectorAll('main li')].find((e) => /Codex.*Sedang masuk/.test(e.textContent)).querySelector('button:not([role])')`,
   );
   await sleep(6000);
   const after = await active();

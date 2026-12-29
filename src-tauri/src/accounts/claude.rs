@@ -43,13 +43,17 @@ pub fn signed_out() -> Account {
 }
 
 /// Profil ada di samping berkas login, atau satu tingkat di atasnya untuk folder bawaan.
-pub fn from_file(file: &Path) -> Option<Account> {
-    let login: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+pub fn profile_beside(file: &Path) -> Option<Value> {
     let folder = file.parent()?;
-    let profile: Value = [Some(folder), folder.parent()]
+    [Some(folder), folder.parent()]
         .into_iter()
         .flatten()
-        .find_map(|folder| serde_json::from_slice(&fs::read(folder.join(".claude.json")).ok()?).ok())?;
+        .find_map(|folder| serde_json::from_slice(&fs::read(folder.join(".claude.json")).ok()?).ok())
+}
+
+pub fn from_file(file: &Path) -> Option<Account> {
+    let login: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+    let profile = profile_beside(file)?;
     let account = signed_in(&profile["oauthAccount"], &login["claudeAiOauth"])?;
     account.credential.is_some().then_some(Account { active: false, ..account })
 }
