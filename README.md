@@ -1,98 +1,166 @@
+<div align="center">
+
+<img src="site/icon.svg" alt="" width="72" height="72">
+
 # Tokki
 
+**Know how much of your AI plan is left, before it runs out.**
+
+A desktop app that tracks tokens, cost, and limits for Claude Code, Codex, OpenCode, and Copilot.<br>
+It reads the logs already on your computer. No Tokki account, no Tokki server.
+
+[![Latest release](https://img.shields.io/github/v/release/revanapriyandi/tokki?label=release)](https://github.com/revanapriyandi/tokki/releases/latest)
+[![CI](https://github.com/revanapriyandi/tokki/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/revanapriyandi/tokki/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/github/license/revanapriyandi/tokki)](LICENSE)
+
+[**Download**](https://github.com/revanapriyandi/tokki/releases/latest) ·
+[Features](#features) ·
+[Privacy](#privacy) ·
 [Bahasa Indonesia](README.id.md)
 
-A desktop meter for your AI accounts: token usage, API-equivalent cost, remaining limits, and connection
-status, read from the logs already on your computer. Built with Tauri 2 (Rust), React, and SQLite.
-The name joins *tok* from token with *tokki*, Korean for rabbit.
+</div>
 
-[Download for Windows, macOS, or Linux](https://github.com/revanapriyandi/tokki/releases/latest)
+![Tokens per day over 30 days for Claude Code, Codex, and OpenCode, with totals and token types](site/app.png)
 
-![Tokki showing tokens per day, with sample data](site/app.png)
+<sub>All screenshots use sample data.</sub>
 
-## What it reads
+## Install
 
-| Source | Location | Used for |
-|---|---|---|
-| Claude Code | `~/.claude/projects` | usage |
-| Codex | `~/.codex/sessions` (`.jsonl`, `.jsonl.zst`) | usage and limits |
-| OpenCode | `~/.local/share/opencode/opencode.db` | usage |
-| Copilot CLI | `~/.copilot/session-store.db` | usage |
-| Claude, Codex, and Codex Switcher logins | their own login files | accounts and limit checks |
-| Antigravity Tools | `~/.antigravity_tools/accounts` | accounts and stored limits |
+| System | File |
+|---|---|
+| Windows 10 and 11 | `Tokki_<version>_x64-setup.exe` |
+| macOS 11 or newer, Intel and Apple silicon | `Tokki_<version>_universal.dmg` |
+| Linux, x64 | `.AppImage`, `.deb`, or `.rpm` |
 
-Every source is opened read-only. Tokki keeps its own data in `%APPDATA%\Tokki`,
-`~/Library/Application Support/Tokki`, or `~/.config/Tokki`. The database holds numbers, model names,
-project folders, session IDs, and account identities. It never holds conversations or login tokens.
+Get the file from the [latest release](https://github.com/revanapriyandi/tokki/releases/latest). Checksums are in
+`SHA256SUMS.txt`.
 
-## What you can do
+The installers are not signed yet, so your system shows a warning the first time. On Windows, choose
+**More info**, then **Run anyway**. On macOS, open **System Settings > Privacy & Security** and choose
+**Open Anyway**.
 
-- Follow tokens and cost by tool, model, project, session, day, or hour.
-- See every limit with its recent pace and when it is likely to run out.
-- Find your busiest hours and compare the month with a budget.
-- Get a notification before a limit runs out.
-- Do everything from the keyboard: `Ctrl+K` searches commands and projects.
-- Export any view to CSV.
-- Open the details of any model, project, session, or account, or filter the list by keyword.
+On first launch, Tokki reads your existing logs and asks which accounts it may check. Usage works even if you
+approve none of them.
 
-## In the taskbar and menu bar
+## Features
 
-Turn on **Show usage in the taskbar** in Settings to see today's tokens and your highest limit without opening
-Tokki. The numbers sit left of the system icons on Windows, in the menu bar on macOS, and beside the panel icon on
-Linux. Click them for a preview: usage by hour, tool, and model, plus remaining limits. On Linux, open the preview
-from the icon menu with **Quick look**.
+### Usage and cost
 
-## A companion on your desktop
+See tokens and their value at API prices by tool, model, project, session, day, or hour. Open any row for its cache
+share, tokens per request, and savings. Tokki also points out unusual days, shows your busiest hours, compares the
+month with a budget you set, and exports any view to CSV.
 
-![Five Tokki mascots: boss cat, cool cat, cute cat, meme cat, and rabbit](site/mascots.png)
+### Limits and pace
 
-Minimize Tokki and a small 3D mascot takes its place on top of your other windows. Its mood follows your
-accounts: relaxed with room to spare, worried when you use a limit too fast, panicked near the cap, sad when it is
-gone, happy after a reset, and angry when a login needs you. The boss cat's glass shows how much is left.
+![Limits for two accounts in use, with one predicted to run out before its reset](site/limits.png)
 
-Click it for details, pet it, or drag it anywhere. In Settings you can pick the character, color, size, and the
-account it follows, stop it from walking around, or make your own 3D sticker from an image. It uses about 220 MB
-while it is on screen, and nothing when turned off.
+Each limit shows how much is used, when it resets, and whether your recent pace will last until then. Tokki
+notifies you before a limit runs out and again when it resets.
 
-## Connecting accounts
+### At a glance
 
-Accounts found automatically are only checked after you approve them. You can add others with:
+<img src="site/preview.png" alt="Preview with today's tokens, hourly chart, tools, models, and limits" width="300" align="right">
 
-- **GitHub**, to read your Copilot premium credits. You approve Tokki with a one-time code on github.com. It asks
-  for no scopes, so it cannot open your repositories.
-- **The official login.** Tokki runs `codex login` or `claude auth login` in a separate folder, so your main
-  account stays signed in.
-- **A login file.** Pick an `auth.json` or `.credentials.json` from another folder.
-- **An API key** for OpenAI, Anthropic, Gemini, OpenRouter, or DeepSeek, stored in Windows Credential Manager,
-  macOS Keychain, or Secret Service.
+Keep today's tokens and your highest limit in view without opening the app:
 
-## How accounts are checked
+- **Windows:** in the taskbar, next to the system icons
+- **macOS:** in the menu bar
+- **Linux:** beside the panel icon
 
-- Limits come from `api.anthropic.com` and `chatgpt.com`, using that account's own login. Neither endpoint is
-  officially documented, so their format may change. The same is true of the Copilot quota at `api.github.com`. API keys only use documented endpoints.
-- One account at a time. The default is 60 minutes per account with 60 seconds between accounts.
+Click the numbers for a preview by hour, tool, and model. On Linux, open it with **Quick look** in the icon menu.
+
+Turn this on with **Settings > App > Show usage in the taskbar**.
+
+<br clear="right">
+
+### A desktop companion
+
+![Five mascots: boss cat, cool cat, cute cat, meme cat, and rabbit](site/mascots.png)
+
+Minimize Tokki and a 3D mascot takes its place. It relaxes when you have room, worries when you go too fast, panics
+near the cap, and celebrates a reset. Pick a character, make one from your own image, or turn it off.
+
+### Made for the keyboard
+
+| Key | Action |
+|---|---|
+| `Ctrl+K` | Search commands and projects |
+| `1` to `4` | Tokens, Cost, Limits, Connections |
+| `R` | Read the logs again |
+| `,` | Settings |
+| `?` | All shortcuts |
+
+The interface is available in English and Indonesian, with light and dark themes.
+
+## Privacy
+
+- **Conversations are never stored.** The local database holds numbers, model names, project folders, session IDs,
+  and account names.
+- **Logs and logins are opened read-only.** Tokki never changes the files of your other tools.
+- **No account is checked online without your approval.** Each login is sent only to its own provider.
+- **API keys stay in your system's vault:** Windows Credential Manager, macOS Keychain, or Secret Service.
+- **One other request:** once a day, Tokki asks GitHub for the latest version. You can turn this off.
+
+Tokki keeps its data in `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`, or `~/.config/Tokki`.
+
+## Supported tools
+
+| Tool | Usage | Limits | Read from |
+|---|:---:|:---:|---|
+| Claude Code | ✓ | ✓ | `~/.claude/projects` |
+| Codex | ✓ | ✓ | `~/.codex/sessions` |
+| OpenCode | ✓ | | `~/.local/share/opencode/opencode.db` |
+| Copilot CLI | ✓ | ✓ | `~/.copilot/session-store.db`, and GitHub for limits |
+| Antigravity Tools | | ✓ | `~/.antigravity_tools/accounts` |
+| OpenRouter API key | | ✓ | OpenRouter |
+
+You can also connect OpenAI, Anthropic, Gemini, and DeepSeek API keys to confirm they still work. DeepSeek shows its
+remaining balance.
+
+### Adding more accounts
+
+Tokki finds Claude Code, Codex, Codex Switcher, and Antigravity Tools accounts by itself. Add others from
+**Connections > Connect an account**:
+
+- **GitHub**, for Copilot premium credits. You approve a one-time code on github.com. Tokki asks for no scopes, so it
+  cannot open your repositories.
+- **Official login.** Tokki runs `codex login` or `claude auth login` in a separate folder, so your main account stays
+  signed in.
+- **Login file.** Pick an `auth.json` or `.credentials.json` from another folder.
+- **API key.**
+
+<details>
+<summary><strong>How account checks work</strong></summary>
+
+<br>
+
+- One account at a time: every 60 minutes per account by default, with 60 seconds between accounts.
 - Accounts that do not change are checked less often, up to eight times the interval.
-- If a fresh limit is already in the local logs, no request is made.
+- No automatic request is made when the local logs already hold a fresh limit.
 - `429` follows `Retry-After`. `401` or `403` stops checks until a new login appears.
-- Tokki identifies itself as `Tokki/<version>`. It does not renew logins that belong to other tools or switch accounts for you.
+- Tokki identifies itself as `Tokki/<version>`. It never switches accounts for you or renews logins that belong to
+  other tools.
+- The limit endpoints of Claude, Codex, and Copilot are not officially documented, so they may change. API keys use
+  documented endpoints only.
 
-## Known limits
+</details>
 
-- Cost is the value at API prices, not your subscription bill.
+## Good to know
+
+- Cost is the value at API prices, not your subscription bill. Prices come from the LiteLLM list as of
+  28 December 2026, and you can set your own for unknown models.
 - Logs do not record which account was used, so usage is split by tool, not by account.
 - On macOS, Claude Code keeps its login in Keychain, which Tokki does not read yet. Usage still works.
 - A Claude Code login made through Tokki lasts a few hours before you need to sign in again.
-- Taskbar text appears only on the main monitor, and not on a vertical taskbar. On Linux the panel must support
-  AppIndicator, which GNOME provides through an extension.
-- Metered connection detection only works on Windows.
-- Once a day Tokki asks GitHub for the latest version. You can turn this off in Settings.
-- Installers are not signed yet, so Windows and macOS show a warning the first time.
-- Prices in `src-tauri/src/usage/prices.json` come from the LiteLLM list as of 28 December 2026.
+- Taskbar text appears on the main monitor only, and not on a vertical taskbar.
+- On Linux, the panel must support AppIndicator. GNOME needs an extension for it.
+- Pausing checks on a metered connection works only on Windows.
+- The mascot uses about 220 MB of memory while it is on screen, and none when turned off.
 
 ## Development
 
-You need Node.js 22.18 or newer, stable Rust, and the
-[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
+Built with [Tauri 2](https://v2.tauri.app), Rust, React, and SQLite. You need Node.js 22.18 or newer, stable Rust, and
+the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
 
 ```sh
 npm install
@@ -101,8 +169,9 @@ npm run check    # formatting, lint, types, and tests
 npm run bundle   # installer in src-tauri/target/release/bundle
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for tests against the real app and for releases.
+Bug reports and ideas are welcome in [Issues](https://github.com/revanapriyandi/tokki/issues). Read
+[CONTRIBUTING.md](CONTRIBUTING.md) before a larger change, and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The name joins *tok* from token with *tokki*, Korean for rabbit.
