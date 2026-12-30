@@ -155,7 +155,7 @@ export type Settings = {
   /** Besar tampilan, 1 berarti ukuran biasa. */
   zoom: number;
   reduceMotion: boolean;
-  mascot: 'off' | 'minimized' | 'hidden';
+  mascot: 'always' | 'off' | 'minimized' | 'hidden';
   mascotKind: 'boss' | 'cool' | 'cute' | 'meme' | 'rabbit' | 'image';
   mascotCoat: 'black' | 'white' | 'gray' | 'orange';
   mascotSize: 'small' | 'medium' | 'large';

@@ -624,7 +624,7 @@ fn mascot(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     ui.fill(frame, 12.0, ui.theme.sunken);
     still(ui, state, &settings, frame);
     let mut rows = Rows::new(x + 214.0, top, w - 214.0);
-    let when = ["minimized", "hidden", "off"];
+    let when = ["always", "minimized", "hidden", "off"];
     if let Some(value) = pick_name(ui, &mut rows, "mascot.when", "mascotWhen", &when, &settings.mascot) {
         state.change(|settings| settings.mascot = value);
     }

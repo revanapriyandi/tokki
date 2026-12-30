@@ -29,14 +29,23 @@ type Props = { open: boolean; accounts: Account[]; onClose: () => void };
 /** Pilih AI-nya dulu, lalu yang tampil hanya cara masuk untuk AI itu. */
 export function ConnectDialog({ open, accounts, onClose }: Props) {
   const { t } = useText();
-  const connect = useConnect();
+  const attempt = useConnect();
   const [brand, setBrand] = useState<Brand | null>(null);
   // Menutup dialog berarti batal, jadi login di browser tidak ditunggu lagi.
   const close = () => {
     void api.loginCancel();
     setBrand(null);
-    connect.clear();
+    attempt.clear();
     onClose();
+  };
+  const connect: Connect = {
+    ...attempt,
+    // Setelah berhasil tidak ada lagi yang perlu dikerjakan di sini, jadi akunnya langsung terlihat.
+    run: async (...job) => {
+      const connected = await attempt.run(...job);
+      if (connected) close();
+      return connected;
+    },
   };
   const pick = (next: Brand | null) => {
     connect.clear();

@@ -133,7 +133,8 @@ function AccountDetails({ account, now }: { account: Account; now: number }) {
 }
 
 /** Kunci API dan login lewat Tokki punya langkah perbaikan yang berbeda dari login bawaan. */
-function hintKey({ status, origin, tool }: Account): Key {
+function hintKey({ status, origin, tool, source }: Account): Key {
+  if (status === 'signedOut' && source === 'Claude Desktop') return 'statusHint.signedOutDesktop';
   if (tool === 'antigravity' && status === 'connected') return 'statusHint.connectedSaved';
   if (origin === 'key' && (status === 'connected' || status === 'rejected'))
     return `statusHint.${status}Key`;

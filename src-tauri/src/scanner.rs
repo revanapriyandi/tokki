@@ -63,7 +63,13 @@ fn report(app: &AppHandle, progress: Progress) {
 
 /// Log tidak menyebut pemilik akun, jadi pergantian login diamati dari berkas login.
 fn mark_active_accounts(conn: &Connection) -> rusqlite::Result<()> {
+    let mut marked = Vec::new();
     for account in accounts::discover().iter().filter(|account| account.active) {
+        // Dua akun dari alat yang sama bisa bekerja bersamaan. Catatannya hanya menyimpan satu.
+        if marked.contains(&account.tool) {
+            continue;
+        }
+        marked.push(account.tool);
         store::mark_active(conn, account.tool, &account.id, login_since(account))?;
     }
     Ok(())

@@ -43,7 +43,7 @@ export function MascotSection() {
           <PickerField
             label={t('mascot.when')}
             value={settings.mascot}
-            options={options('mascotWhen', ['minimized', 'hidden', 'off'] as const)}
+            options={options('mascotWhen', ['always', 'minimized', 'hidden', 'off'] as const)}
             onChange={(mascot) => update({ mascot })}
           />
           <PickerField

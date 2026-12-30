@@ -45,6 +45,18 @@ pub fn limits(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result
     Ok(())
 }
 
+/// Jawaban atas tindakan pengguna sendiri, jadi tetap dikirim walau pemberitahuan limit dimatikan.
+pub fn connected(app: &AppHandle, settings: &Settings, tool: &str, name: &str) {
+    let service = tool_name(tool);
+    let (title, body) = if settings.language == "en" {
+        (format!("{service} is connected"), "Its limits are being checked.")
+    } else {
+        (format!("{service} terhubung"), "Limitnya sedang dicek.")
+    };
+    let hides = settings.hide_emails && name.contains('@');
+    send(app, &title, &if hides { body.to_owned() } else { format!("{name}. {body}") });
+}
+
 /// Akun atau kunci API yang tadinya berfungsi kini ditolak penyedianya.
 pub fn rejected(app: &AppHandle, settings: &Settings, tool: &str, name: &str) {
     if !settings.notify {

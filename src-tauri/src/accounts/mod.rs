@@ -80,7 +80,9 @@ pub fn all(connections: &[Connection]) -> Vec<Account> {
         match accounts.iter_mut().find(|known| known.id == account.id) {
             // Akun yang pernah terdeteksi tanpa login kini punya login, atau loginnya lebih baru daripada
             // salinan di aplikasi lain. Login yang sedang dipakai alatnya selalu yang terbaru.
-            Some(known) if known.credential.is_none() || is_newer(&account, known) => *known = account,
+            Some(known) if known.credential.is_none() || is_newer(&account, known) => {
+                *known = Account { active: known.active, ..account };
+            }
             Some(_) => {}
             None => accounts.push(account),
         }

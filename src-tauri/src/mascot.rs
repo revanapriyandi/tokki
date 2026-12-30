@@ -10,14 +10,14 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use tauri::{
-    AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
 
 use crate::db;
 use crate::db::settings::{self, Settings};
 use crate::paths::data_dir;
-use crate::state::AppState;
+use crate::state::{AppState, SETTINGS_CHANGED};
 use crate::tray::{self, MainWindow};
 
 pub const LABEL: &str = "mascot";
@@ -42,6 +42,7 @@ pub struct Mascot {
     /// Disembunyikan pengguna sampai Tokki dibuka lagi.
     dismissed: Mutex<bool>,
     walking: AtomicBool,
+    shown: AtomicBool,
 }
 
 pub fn width(settings: &Settings) -> f64 {
@@ -56,10 +57,12 @@ fn wanted(app: &AppHandle, settings: &Settings) -> bool {
     let main = tray::main_window(app);
     let (closed, minimized) = (main == MainWindow::Closed, main == MainWindow::Minimized);
     let visible = main == MainWindow::Visible;
-    if visible {
+    // Maskot yang selalu tampil tetap tersembunyi sampai dipanggil lagi dari menu tray.
+    if visible && settings.mascot != "always" {
         *app.state::<Mascot>().dismissed.lock().unwrap() = false;
     }
     match settings.mascot.as_str() {
+        "always" => true,
         "minimized" => minimized,
         "hidden" => !visible && (!closed || settings.close_to_tray),
         _ => false,
@@ -71,7 +74,11 @@ pub fn sync(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let Ok(settings) = load(&app) else { return };
-        let show = wanted(&app, &settings) && !*app.state::<Mascot>().dismissed.lock().unwrap();
+        let show = is_shown(&app, &settings);
+        // Tulisan di menu tray ikut berubah.
+        if app.state::<Mascot>().shown.swap(show, Ordering::Relaxed) != show {
+            refresh_tray(&app);
+        }
         #[cfg(windows)]
         if !tray::wants_web() {
             use crate::native::mascot::window;
@@ -85,6 +92,22 @@ pub fn sync(app: &AppHandle) {
             }
             (None, true) => create(&app, &settings),
             (None, false) => {}
+        }
+    });
+}
+
+pub fn is_shown(app: &AppHandle, settings: &Settings) -> bool {
+    // Urutannya penting: `wanted` lebih dulu melupakan maskot yang disembunyikan sementara.
+    wanted(app, settings) && !*app.state::<Mascot>().dismissed.lock().unwrap()
+}
+
+/// Dikerjakan di thread lain, karena mengganti menu menunggu thread utama.
+fn refresh_tray(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let done = db::open(&app.state::<AppState>().database).and_then(|conn| tray::refresh(&app, &conn));
+        if let Err(error) = done {
+            eprintln!("tray gagal diperbarui: {error}");
         }
     });
 }
@@ -259,26 +282,27 @@ pub fn mascot_dismiss(app: AppHandle) {
     dismiss(&app, true);
 }
 
-pub fn is_dismissed(app: &AppHandle) -> bool {
-    *app.state::<Mascot>().dismissed.lock().unwrap()
-}
-
-/// Dari menu tray: menyembunyikan maskot, atau memanggilnya kembali.
+/// Dari menu tray: menyembunyikan maskot, atau menampilkannya sekarang juga.
 pub fn toggle(app: &AppHandle) {
-    dismiss(app, !is_dismissed(app));
+    let Ok(mut settings) = load(app) else { return };
+    let shown = is_shown(app, &settings);
+    *app.state::<Mascot>().dismissed.lock().unwrap() = shown;
+    if !shown && !wanted(app, &settings) {
+        // Diminta tampil saat aturannya belum mengizinkan, misalnya jendelanya sedang terbuka.
+        settings.mascot = "always".into();
+        let saved =
+            db::open(&app.state::<AppState>().database).and_then(|conn| settings::save(&conn, &settings));
+        if let Err(error) = saved {
+            eprintln!("pilihan maskot gagal disimpan: {error}");
+        }
+        app.emit(SETTINGS_CHANGED, ()).ok();
+    }
+    sync(app);
 }
 
 fn dismiss(app: &AppHandle, dismissed: bool) {
     *app.state::<Mascot>().dismissed.lock().unwrap() = dismissed;
     sync(app);
-    // Tulisan di menu tray ikut berubah. Dikerjakan di thread lain karena menunggu thread utama.
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let done = db::open(&app.state::<AppState>().database).and_then(|conn| tray::refresh(&app, &conn));
-        if let Err(error) = done {
-            eprintln!("tray gagal diperbarui: {error}");
-        }
-    });
 }
 
 /// Maskot kembali ke pojok kanan bawah layar utama.

@@ -986,3 +986,19 @@ fn a_local_gateway_needs_no_key_and_typing_can_be_undone() {
     assert!(matches!(&window.commands()[..], [Command::Key { tool, name, key, url: Some(url) }]
         if tool == "custom-api" && name == "OmniRoute" && key.0 == "lokal" && url.contains("20128")));
 }
+
+#[test]
+fn the_dialog_closes_by_itself_once_the_account_is_connected() {
+    let mut window = Window::new(&DARK);
+    window.write("n");
+    window.click("Claude: Langganan, Kunci API");
+    window.click("Masuk lewat browser");
+    window.commands();
+    super::connect::finish(&mut window.state, "claude", Err("loginIncomplete".into()));
+    window.settle();
+    assert_eq!(window.state.dialog, Some(Dialog::Connect), "kegagalan harus sempat dibaca");
+    super::connect::finish(&mut window.state, "claude", Ok(true));
+    window.settle();
+    assert_eq!(window.state.dialog, None);
+    assert!(window.commands().contains(&Command::LoadAccounts));
+}

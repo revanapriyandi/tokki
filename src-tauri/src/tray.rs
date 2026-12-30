@@ -217,7 +217,7 @@ pub fn refresh(app: &AppHandle, conn: &Connection) -> Result<()> {
     let unit = if english { "used" } else { "terpakai" };
     let accounts = view::list(conn)?;
     let version = update::available(conn)?;
-    let mascot_hidden = (settings.mascot != "off").then(|| mascot::is_dismissed(app));
+    let mascot_hidden = Some(!mascot::is_shown(app, &settings));
     let live = live::tools(conn, now)?.into_iter().map(|one| one.tool).collect();
     let facts = Facts { accounts: &accounts, live, version, mascot_hidden, english, now };
     if let Err(error) = refresh_menu(app, &facts) {

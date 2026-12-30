@@ -550,5 +550,7 @@
   "connect.local": "Server lokal dan gateway",
   "connect.localHint": "Tokki memastikan servernya hidup lewat /models. Sesuaikan alamatnya bila portnya lain.",
   "connect.secretOptional": "Kunci, boleh kosong",
-  "limits.unlinked": "{tool} sedang bekerja, tetapi akunnya belum disambungkan. Limitnya tidak tampil di sini."
+  "limits.unlinked": "{tool} sedang bekerja, tetapi akunnya belum disambungkan. Limitnya tidak tampil di sini.",
+  "mascotWhen.always": "Selalu",
+  "statusHint.signedOutDesktop": "Sedang dipakai di Claude Desktop. Masuk sekali lewat Hubungkan akun supaya limitnya terbaca."
 }

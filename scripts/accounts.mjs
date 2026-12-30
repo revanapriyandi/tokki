@@ -130,7 +130,9 @@ await step('log baru terbaca sendiri tanpa diminta', async () => {
 
 await step('pindah akun Codex mengganti login dan menyimpan yang lama', async () => {
   await click(byText('[role=radio]', 'Koneksi'));
-  await click(`document.querySelector('main [aria-label^="Pakai cadangan@contoh.id"]')`);
+  const use = `document.querySelector('main [aria-label^="Pakai cadangan@contoh.id"]')`;
+  await until(() => run(`!!${use}`), 'daftar akun belum tampil');
+  await click(use);
   assert.match(
     await run(`document.querySelector('[role=alertdialog]').textContent`),
     /Tutup dulu sesi Codex/,
@@ -147,6 +149,21 @@ await step('pindah akun Codex mengganti login dan menyimpan yang lama', async ()
   ]);
   await invoke('switch_account', { id: all.find((one) => !one.active).id });
   assert.equal(get('.codex/auth.json').tokens.refresh_token, 'segar-utama');
+});
+
+await step('akun di Claude Desktop dikenali dari lognya', async () => {
+  put('Claude/config.json', { lastKnownAccountUuid: 'd' });
+  mkdirSync(path('Claude/claude-code-sessions/d'), { recursive: true });
+  const line = JSON.parse(reply('m3', 'claude-opus-5-6'));
+  appendFileSync(
+    path('.claude/projects/toko/s.jsonl'),
+    `${JSON.stringify({ ...line, entrypoint: 'claude-desktop' })}\n`,
+  );
+  const active = async () =>
+    (await accounts()).filter((one) => one.tool === 'claude' && one.active).map((one) => one.id);
+  // Terminal juga baru bekerja, jadi keduanya terhitung sedang dipakai.
+  await until(async () => (await active()).includes('claude:d'), 'Claude Desktop tidak dikenali');
+  assert.deepEqual((await active()).toSorted(), ['claude:a', 'claude:d']);
 });
 
 await step('login konektor Claude Code tidak tersentuh', async () => {

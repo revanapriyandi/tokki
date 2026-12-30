@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use memchr::memmem;
 use serde::{Deserialize, Serialize};
@@ -12,6 +13,21 @@ use crate::paths::home;
 
 pub fn root() -> PathBuf {
     home().join(".claude").join("projects")
+}
+
+/// Kapan terakhir Claude Code dipakai dari Claude Desktop, dan dari terminal atau editor. Nol berarti belum terlihat
+/// sejak Tokki dibuka. Keduanya bisa memakai akun yang berbeda.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Seen {
+    pub desktop: i64,
+    pub terminal: i64,
+}
+
+static DESKTOP: AtomicI64 = AtomicI64::new(0);
+static TERMINAL: AtomicI64 = AtomicI64::new(0);
+
+pub fn seen() -> Seen {
+    Seen { desktop: DESKTOP.load(Ordering::Relaxed), terminal: TERMINAL.load(Ordering::Relaxed) }
 }
 
 /// Folder proyek diambil dari baris pertama agar `cd` di tengah sesi tidak memecah proyek.
@@ -28,6 +44,8 @@ struct Line<'a> {
     timestamp: Option<Cow<'a, str>>,
     #[serde(rename = "sessionId", borrow)]
     session: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    entrypoint: Option<Cow<'a, str>>,
     #[serde(borrow)]
     cwd: Option<Cow<'a, str>>,
     #[serde(borrow)]
@@ -88,6 +106,10 @@ pub fn parse(line: &[u8], state: &mut State) -> Option<UsageEvent> {
         return None;
     }
 
+    let ts = parse_time(&line.timestamp?)?;
+    let place =
+        if line.entrypoint.is_some_and(|name| name == "claude-desktop") { &DESKTOP } else { &TERMINAL };
+    place.fetch_max(ts, Ordering::Relaxed);
     let written = usage.cache_creation_input_tokens.unwrap_or(0);
     let write_1h =
         usage.cache_creation.and_then(|cache| cache.ephemeral_1h_input_tokens).unwrap_or(0).min(written);
@@ -97,7 +119,7 @@ pub fn parse(line: &[u8], state: &mut State) -> Option<UsageEvent> {
         model: model.into_owned(),
         session: line.session?.into_owned(),
         project: state.project.clone().unwrap_or_default(),
-        ts: parse_time(&line.timestamp?)?,
+        ts,
         input: usage.input_tokens.unwrap_or(0),
         cache_read: usage.cache_read_input_tokens.unwrap_or(0),
         write_5m: written - write_1h,

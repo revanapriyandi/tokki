@@ -9,7 +9,7 @@ use super::super::ui::{Button, Node, Press, Ui, id};
 use super::limit_math::{elapsed, highest, is_requested, runs_out_at, window_name};
 use super::model::{Command, Dialog, State, View};
 use super::parts::{
-    Cat, account_name, email, empty_state, level, list_skeleton, live_dot, meter, notice, tool_name,
+    BRANDS, Cat, account_name, email, empty_state, level, list_skeleton, live_dot, meter, notice, tool_name,
 };
 use crate::accounts::Origin;
 use crate::accounts::view::AccountView;
@@ -53,7 +53,10 @@ pub fn draw(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
                 Some(one) if matches!(one.status.as_str(), "pending" | "declined") => {
                     state.send(Command::Decide { allowed: vec![one.id.clone()], declined: Vec::new() });
                 }
-                _ => state.open(Some(Dialog::Connect)),
+                _ => {
+                    state.open(Some(Dialog::Connect));
+                    state.brand = BRANDS.iter().find(|brand| brand.logo() == tool);
+                }
             }
         }
         y = bottom + 16.0;

@@ -7,7 +7,7 @@ use super::super::icons::Icon;
 use super::super::theme::{BODY, DIALOG, HEAD, SMALL, STRONG};
 use super::super::ui::{Button, FieldOptions, Node, Ui, id};
 use super::super::words::{Words, matches};
-use super::model::{Attempt, Command, Secret, State};
+use super::model::{Attempt, Command, Dialog, Secret, State};
 use super::parts::{BRANDS, Brand, tool_name};
 use crate::accounts::keys::CUSTOM;
 
@@ -39,6 +39,11 @@ pub fn finish(state: &mut State, tool: &str, result: Result<bool, String>) {
             // Kunci tidak dibiarkan tersisa di layar setelah tersimpan.
             (state.key, state.key_name) = Default::default();
             state.key_url.clear();
+            // Tidak ada lagi yang perlu dikerjakan di sini, jadi akunnya langsung terlihat.
+            if state.dialog == Some(Dialog::Connect) {
+                state.open(None);
+                state.send(Command::LoadAccounts);
+            }
         }
         Err(error) if error != "cancelled" => {
             let key = if KNOWN.contains(&error.as_str()) { error.as_str() } else { "other" };

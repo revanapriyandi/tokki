@@ -7,22 +7,62 @@ use serde_json::Value;
 
 use super::{Account, Credential, Origin};
 use crate::db::accounts::Limit;
-use crate::paths::home;
+use crate::paths::{claude_desktop_dir, home, now_ms};
+use crate::sources::claude::{self, Seen};
 use crate::sources::{CLAUDE, parse_time};
+use crate::usage::live::LIVE_MS;
 
 pub fn discover() -> Vec<Account> {
     let config = read(".claude.json").unwrap_or_default();
     let login = read(".claude/.credentials.json").unwrap_or_default();
+    let desktop = desktop_account();
+    find(&config, &login, desktop.as_deref(), claude::seen(), now_ms())
+}
+
+/// Akun yang sedang masuk di Claude Desktop, bila aplikasinya pernah menjalankan Claude Code dengan akun itu.
+fn desktop_account() -> Option<String> {
+    let folder = claude_desktop_dir();
+    let config: Value = serde_json::from_slice(&fs::read(folder.join("config.json")).ok()?).ok()?;
+    let id = config["lastKnownAccountUuid"].as_str()?;
+    let is_plain = !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    (is_plain && folder.join("claude-code-sessions").join(id).is_dir()).then(|| id.to_owned())
+}
+
+fn find(config: &Value, login: &Value, desktop: Option<&str>, seen: Seen, now: i64) -> Vec<Account> {
     let mut accounts: Vec<Account> =
         signed_in(&config["oauthAccount"], &login["claudeAiOauth"]).into_iter().collect();
+    if let Some(desktop) = desktop {
+        let expired = accounts.first().is_none_or(|one| one.expires_at.is_none_or(|time| time <= now));
+        let (in_desktop, in_terminal) = in_use(seen, expired, now);
+        accounts.iter_mut().for_each(|account| account.active = in_terminal);
+        let id = format!("claude:{desktop}");
+        if let Some(same) = accounts.iter_mut().find(|account| account.id == id) {
+            same.active = true;
+        } else {
+            let email = config["knownAccounts"][desktop]["emailAddress"].as_str().unwrap_or("Claude Desktop");
+            let account = Account { id, email: email.to_owned(), source: "Claude Desktop", ..signed_out() };
+            accounts.push(Account { active: in_desktop, ..account });
+        }
+    }
     // Akun lain yang pernah masuk hanya tercatat namanya, tanpa login yang tersimpan.
     for (id, known) in config["knownAccounts"].as_object().into_iter().flatten() {
         let Some(email) = known["emailAddress"].as_str() else { continue };
-        if accounts.iter().all(|account| account.email != email) {
-            accounts.push(Account { id: format!("claude:{id}"), email: email.to_owned(), ..signed_out() });
+        let id = format!("claude:{id}");
+        if accounts.iter().all(|account| account.email != email && account.id != id) {
+            accounts.push(Account { id, email: email.to_owned(), ..signed_out() });
         }
     }
     accounts
+}
+
+/// Apakah akun di Claude Desktop dan di terminal sedang dipakai. Yang baru saja bekerja sama-sama dihitung.
+fn in_use(seen: Seen, terminal_expired: bool, now: i64) -> (bool, bool) {
+    let recent = |time: i64| now - time < LIVE_MS;
+    match (recent(seen.desktop), recent(seen.terminal)) {
+        (false, false) if seen.desktop == seen.terminal => (terminal_expired, !terminal_expired),
+        (false, false) => (seen.desktop > seen.terminal, seen.terminal > seen.desktop),
+        both => both,
+    }
 }
 
 pub fn signed_out() -> Account {
@@ -104,6 +144,32 @@ pub fn limits(body: &Value, now: i64) -> Option<Vec<Limit>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_account_in_claude_desktop_is_told_apart_from_the_terminal() {
+        let hour = 3_600_000;
+        let now = 100 * hour;
+        let config = serde_json::json!({
+            "oauthAccount": {"emailAddress": "terminal@contoh.id", "accountUuid": "t"},
+            "knownAccounts": {"d": {"emailAddress": "desktop@contoh.id"}},
+        });
+        let active = |desktop, seen, expires_at: i64| {
+            let login = serde_json::json!({"claudeAiOauth": {"accessToken": "a", "expiresAt": expires_at}});
+            let all = find(&config, &login, desktop, seen, now).into_iter();
+            all.filter(|one| one.active).map(|one| one.email).collect::<Vec<_>>()
+        };
+        let seen = |desktop, terminal| Seen { desktop, terminal };
+        let (fresh, stale) = (now + hour, now - hour);
+        assert_eq!(active(None, seen(0, 0), stale), ["terminal@contoh.id"]);
+        // Login terminal yang sudah lama mati tidak mungkin sedang bekerja.
+        assert_eq!(active(Some("d"), seen(0, 0), stale), ["desktop@contoh.id"]);
+        assert_eq!(active(Some("d"), seen(0, 0), fresh), ["terminal@contoh.id"]);
+        assert_eq!(active(Some("d"), seen(now, 0), fresh), ["desktop@contoh.id"]);
+        assert_eq!(active(Some("d"), seen(now, now), fresh), ["terminal@contoh.id", "desktop@contoh.id"]);
+        assert_eq!(active(Some("d"), seen(now - 2 * hour, now - hour), fresh), ["terminal@contoh.id"]);
+        // Akun yang sama di kedua tempat hanya muncul sekali.
+        assert_eq!(active(Some("t"), seen(now, 0), stale), ["terminal@contoh.id"]);
+    }
 
     #[test]
     fn reads_only_windows_that_apply() {

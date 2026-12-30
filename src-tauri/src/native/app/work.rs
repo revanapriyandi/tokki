@@ -193,6 +193,10 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
         }
         Command::Login { tool, account } => {
             let result = commands::connect_login(app.clone(), state(), tool.clone(), account);
+            if result.is_ok() {
+                // Pengguna masih di browser, jadi hasilnya dibawa ke depan.
+                crate::tray::show(app);
+            }
             reply(Box::new(move |state| finish(state, &tool, result.map(|()| true))));
         }
         Command::LoginCode(code) => {

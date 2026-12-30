@@ -23,7 +23,7 @@ use crate::usage::price_update;
 use crate::usage::pricing::Prices;
 use crate::usage::range::{self, Filter};
 use crate::usage::summary::{self, Summary};
-use crate::{mascot, network, sync, tray, update};
+use crate::{mascot, network, notify, sync, tray, update};
 
 type Answer<T> = Result<T, String>;
 
@@ -334,10 +334,17 @@ fn connect(
     conn: &rusqlite::Connection,
     connection: &Connection,
 ) -> Answer<()> {
+    let known = connections::list(conn).map_err(text)?;
     connections::save(conn, connection).map_err(text)?;
+    // Masuk lagi ke akun yang sama tidak meninggalkan login lamanya di komputer ini.
+    let before = known.iter().find(|one| one.id == connection.id && one.location != connection.location);
+    if let Some(before) = before {
+        login::forget(before);
+    }
     connections::set_consent(conn, &connection.id, true).map_err(text)?;
     connections::set_removed(conn, &connection.id, false).map_err(text)?;
     state.check.send(Request::One(connection.id.clone())).map_err(text)?;
+    notify::connected(app, &settings::load(conn).map_err(text)?, &connection.tool, &connection.name);
     app.emit(ACCOUNTS_CHANGED, ()).map_err(text)
 }
 

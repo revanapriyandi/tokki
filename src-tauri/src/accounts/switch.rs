@@ -10,7 +10,7 @@ use std::sync::Mutex;
 
 use serde_json::{Map, Value, json};
 
-use super::{Account, claude, codex, login};
+use super::{Account, Origin, claude, codex, login};
 use crate::db::connections::Connection;
 use crate::paths::now_ms;
 use crate::sources::{CLAUDE, CODEX};
@@ -29,6 +29,8 @@ pub fn is_supported(account: &Account) -> bool {
     matches!(account.tool, CODEX | CLAUDE)
         && !account.active
         && !account.disabled
+        // Login Claude Code yang tersimpan di tempat aslinya sudah menjadi login terminalnya.
+        && !(account.tool == CLAUDE && account.origin == Origin::Detected)
         && account.credential.is_some()
 }
 

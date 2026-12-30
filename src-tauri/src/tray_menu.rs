@@ -25,7 +25,7 @@ pub struct Facts<'a> {
     pub live: Vec<String>,
     /// Versi baru yang bisa dipasang.
     pub version: Option<String>,
-    /// `None` bila maskot dimatikan di Pengaturan.
+    /// `None` selama keadaannya belum diketahui.
     pub mascot_hidden: Option<bool>,
     pub english: bool,
     pub now: i64,

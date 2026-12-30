@@ -29,6 +29,14 @@ pub fn config_dir() -> PathBuf {
     std::env::var_os(variable).map(PathBuf::from).unwrap_or_else(|| home().join(fallback))
 }
 
+/// Data aplikasi Claude Desktop. Ikut berpindah bersama `TOKKI_HOME`, supaya uji tidak membaca data asli.
+pub fn claude_desktop_dir() -> PathBuf {
+    if std::env::var_os("TOKKI_HOME").is_some() {
+        return home().join("Claude");
+    }
+    config_dir().join("Claude")
+}
+
 /// Folder ini memuat email, nama proyek, dan login tambahan. Di Windows, izinnya sudah mengikuti AppData.
 #[cfg(unix)]
 pub fn keep_private(folder: &std::path::Path) -> std::io::Result<()> {

@@ -550,5 +550,7 @@
   "connect.local": "Local servers and gateways",
   "connect.localHint": "Tokki confirms the server is running through /models. Change the address if it uses another port.",
   "connect.secretOptional": "Key, optional",
-  "limits.unlinked": "{tool} is working, but its account is not connected. Its limits are not shown here."
+  "limits.unlinked": "{tool} is working, but its account is not connected. Its limits are not shown here.",
+  "mascotWhen.always": "Always",
+  "statusHint.signedOutDesktop": "In use in Claude Desktop. Sign in once through Connect an account to read its limits."
 }
