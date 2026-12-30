@@ -283,12 +283,13 @@ pub fn mascot_dismiss(app: AppHandle) {
     dismiss(&app, true);
 }
 
-/// Dari menu tray: menyembunyikan maskot, atau menampilkannya sekarang juga.
 /// Keadaan terakhir di layar, menurut `sync`.
+#[cfg(windows)]
 pub fn is_open(app: &AppHandle) -> bool {
     app.state::<Mascot>().shown.load(Ordering::Relaxed)
 }
 
+/// Menyembunyikan maskot, atau menampilkannya sekarang juga.
 pub fn toggle(app: &AppHandle) {
     let Ok(settings) = load(app) else { return };
     if is_shown(app, &settings) { dismiss(app, true) } else { show_now(app) }
