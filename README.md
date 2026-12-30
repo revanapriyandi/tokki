@@ -146,10 +146,14 @@ Tokki keeps its data in `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`
 | Pi | ✓ | | `~/.pi/agent/sessions` |
 | Antigravity Tools | | ✓ | `~/.antigravity_tools/accounts` |
 
-**API keys** for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, xAI, Mistral, Groq, Kimi, Z.ai, Qwen, Cohere,
-Together, Fireworks, Cerebras, Hugging Face, and any other API that follows OpenAI's can be connected to confirm they
-still work. OpenRouter also shows its
-limit, and OpenRouter, DeepSeek, and Kimi show the remaining balance.
+**API keys** for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, xAI, Mistral, Groq, Kimi, Kimi Code, Z.ai, MiniMax,
+Qwen, Cohere, Together, Fireworks, Cerebras, and Hugging Face can be connected to confirm they still work. So can any
+other API that follows OpenAI's, and local servers such as OmniRoute, 9router, LiteLLM, LM Studio, Ollama, and Jan.
+
+- **Limits:** Kimi Code, Z.ai, and MiniMax plans, and OpenRouter keys with a spending limit.
+- **Balance:** OpenRouter, DeepSeek, Kimi, and MiniMax pay-as-you-go keys.
+
+Gemini subscription limits are not read, because Google does not allow other apps to use a Gemini CLI login.
 
 ### Adding more accounts
 

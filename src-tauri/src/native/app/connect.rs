@@ -86,6 +86,15 @@ pub fn draw(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
 const COLUMNS: usize = 3;
 const TILE: f32 = 56.0;
 
+/// Aplikasi, penyedia di internet, lalu server di komputer sendiri.
+fn group_of(brand: &Brand) -> usize {
+    match (brand.is_app, brand.url.is_empty()) {
+        (true, _) => 0,
+        (_, true) => 1,
+        _ => 2,
+    }
+}
+
 /// Daftar semua AI. Setiap petak menyebut cara yang tersedia, jadi tidak ada langkah yang ternyata buntu.
 fn brands(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
@@ -94,7 +103,7 @@ fn brands(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     y += 48.0;
     let wide = (w - 8.0 * (COLUMNS - 1) as f32) / COLUMNS as f32;
     let mut found = 0;
-    for (is_app, title) in [(true, "connect.apps"), (false, "connect.providers")] {
+    for (group, title) in ["connect.apps", "connect.providers", "connect.local"].into_iter().enumerate() {
         let offers = |brand: &Brand| {
             let ways = [
                 (brand.login, "connect.byLogin"),
@@ -106,7 +115,7 @@ fn brands(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
         };
         let listed: Vec<_> = BRANDS
             .iter()
-            .filter(|brand| brand.is_app == is_app)
+            .filter(|brand| group_of(brand) == group)
             .map(|brand| (brand, offers(brand)))
             .filter(|(brand, offer)| matches(&state.brand_query, &[brand.name, offer]))
             .collect();
@@ -135,6 +144,7 @@ fn brands(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
             ui.left(offer, line(30.0, 18.0), SMALL, ui.theme.muted);
             if press.clicked {
                 state.brand = Some(brand);
+                state.key_url = brand.url.to_owned();
                 state.attempt = Attempt::default();
             }
         }
@@ -155,6 +165,7 @@ fn ways(ui: &mut Ui, state: &mut State, brand: &'static Brand, x: f32, y: f32, w
     if ui.button("semua ai", x - 8.0, y, 0.0, &back) {
         (state.brand, state.attempt) = (None, Attempt::default());
         (state.key, state.key_name) = Default::default();
+        state.key_url.clear();
     }
     let mark = Rect::new(x, y + 44.0, 24.0, 26.0);
     let shift = if ui.logo(brand.logo(), mark, 24.0, ui.theme.ink) { 34.0 } else { 0.0 };
@@ -194,7 +205,11 @@ fn ways(ui: &mut Ui, state: &mut State, brand: &'static Brand, x: f32, y: f32, w
     if !brand.key.is_empty() {
         y = next(ui, y);
         let is_custom = brand.key == CUSTOM;
-        let hint = words.t(if is_custom { "connect.customHint" } else { "connect.keyHint" });
+        let hint = words.t(match (is_custom, brand.url.is_empty()) {
+            (false, _) => "connect.keyHint",
+            (true, true) => "connect.customHint",
+            (true, false) => "connect.localHint",
+        });
         y = section(ui, words.t("connect.key"), hint, x, y, w);
         y = key_form(ui, state, brand.key, x, y, w);
     }
@@ -313,12 +328,25 @@ fn key_form(ui: &mut Ui, state: &mut State, provider: &str, x: f32, y: f32, w: f
     let label = |ui: &mut Ui, key: &str, x: f32| {
         ui.left(words.t(key), Rect::new(x, y, half, 18.0), SMALL, ui.theme.muted);
     };
-    label(ui, "connect.secret", x);
+    label(
+        ui,
+        if state.brand.is_some_and(|brand| !brand.url.is_empty()) {
+            "connect.secretOptional"
+        } else {
+            "connect.secret"
+        },
+        x,
+    );
     label(ui, "connect.name", right);
     // Namanya boleh kosong. Nomor berikutnya mencegah kunci lama tertimpa.
+    let gateway = state.brand.filter(|brand| !brand.url.is_empty());
     let mut suggested = String::new();
     for number in 1.. {
-        suggested = words.fill("connect.keyName", &[("number", &number.to_string())]);
+        suggested = match gateway {
+            Some(brand) if number == 1 => brand.name.to_owned(),
+            Some(brand) => format!("{} {number}", brand.name),
+            None => words.fill("connect.keyName", &[("number", &number.to_string())]),
+        };
         let id = format!("{provider}:{suggested}");
         if !state.accounts.iter().flat_map(|all| all.iter()).any(|account| account.id == id) {
             break;
@@ -330,7 +358,8 @@ fn key_form(ui: &mut Ui, state: &mut State, provider: &str, x: f32, y: f32, w: f
     let options = FieldOptions { placeholder: &suggested, most: 60, ..Default::default() };
     let area = Rect::new(right, y + 20.0, half, 32.0);
     let named = ui.field("nama kunci", words.t("connect.name"), area, &mut state.key_name, &options);
-    let empty = state.key.trim().is_empty() || is_custom && state.key_url.trim().is_empty();
+    let empty =
+        gateway.is_none() && state.key.trim().is_empty() || is_custom && state.key_url.trim().is_empty();
     let mut button = Button::new(words.t("connect.save")).busy(state.attempt.busy).disabled(empty);
     if state.brand.is_some_and(|brand| brand.login.is_empty()) {
         button = button.solid();
@@ -339,8 +368,10 @@ fn key_form(ui: &mut Ui, state: &mut State, provider: &str, x: f32, y: f32, w: f
     if (clicked || sent || secret.submitted || named.submitted) && !empty && !state.attempt.busy {
         state.attempt = Attempt { busy: true, ..Default::default() };
         let name = if state.key_name.trim().is_empty() { suggested } else { state.key_name.clone() };
+        // Server lokal umumnya tidak memeriksa kunci, jadi cukup diisi kata yang jelas bukan rahasia.
+        let key = if state.key.trim().is_empty() { "lokal".to_owned() } else { state.key.clone() };
         let url = is_custom.then(|| state.key_url.clone());
-        state.send(Command::Key { tool: provider.into(), name, key: Secret(state.key.clone()), url });
+        state.send(Command::Key { tool: provider.into(), name, key: Secret(key), url });
     }
     y + 96.0
 }

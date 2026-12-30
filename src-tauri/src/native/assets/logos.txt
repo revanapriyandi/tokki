@@ -15,6 +15,7 @@ huggingface
 kilo
 kiro
 lmstudio
+minimax
 mistral
 moonshot
 ollama

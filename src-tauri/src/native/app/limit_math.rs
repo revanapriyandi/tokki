@@ -57,7 +57,7 @@ pub fn highest(account: &AccountView, now: i64) -> Option<&Limit> {
 
 pub fn window_name(words: Words, limit: &Limit) -> String {
     let key = format!("window.{}", limit.window);
-    let named = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "credit", "premium"];
+    let named = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "mcp", "credit", "premium"];
     if named.contains(&limit.window.as_str()) {
         return words.t(&key).to_owned();
     }

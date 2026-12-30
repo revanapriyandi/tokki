@@ -141,6 +141,8 @@ pub fn tool_name(tool: &str) -> &str {
         "fireworks-api" => "Fireworks AI",
         "cerebras-api" => "Cerebras",
         "huggingface-api" => "Hugging Face",
+        "kimi-code-api" => "Kimi Code",
+        "minimax-api" => "MiniMax",
         "custom-api" => "Custom API",
         other => other,
     }

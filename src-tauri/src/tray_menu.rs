@@ -135,6 +135,8 @@ fn window(limit: &Limit, english: bool) -> String {
         ("seven_day_opus", true) => "Weekly, Opus",
         ("seven_day_sonnet", false) => "Mingguan, Sonnet",
         ("seven_day_sonnet", true) => "Weekly, Sonnet",
+        ("mcp", false) => "Alat MCP bulanan",
+        ("mcp", true) => "Monthly MCP tools",
         ("premium", false) => "Kredit premium",
         ("premium", true) => "Premium credits",
         ("credit", false) => "Kredit",

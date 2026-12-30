@@ -19,6 +19,16 @@ use crate::notify::is_current;
 
 const VISIBLE: usize = 3;
 
+/// Alat berlangganan yang sedang bekerja, tetapi akunnya belum disambungkan.
+fn unlinked(state: &State, accounts: &[AccountView], now: i64) -> Vec<String> {
+    let live = state.live_now(now).into_iter().map(|one| one.tool);
+    live.filter(|tool| ["claude", "codex", "copilot"].contains(&tool.as_str()))
+        .filter(|tool| {
+            !accounts.iter().any(|one| one.tool == *tool && one.active && one.allowed == Some(true))
+        })
+        .collect()
+}
+
 pub fn draw(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
     let words = ui.words;
     let mut y = area.y;
@@ -34,6 +44,20 @@ pub fn draw(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
         return if state.accounts_error.is_some() { y } else { list_skeleton(ui, area, 6, true) };
     };
     let now = ui.now;
+    for tool in unlinked(state, &accounts, now) {
+        let text = words.fill("limits.unlinked", &[("tool", tool_name(&tool))]);
+        let (bottom, clicked) = notice(ui, area.x, y, area.w, &text, Some(words.t("connections.connect")));
+        if clicked {
+            // Akun yang sudah ditemukan cukup disetujui. Selain itu, pengguna masuk dulu.
+            match accounts.iter().find(|one| one.tool == tool && one.active) {
+                Some(one) if matches!(one.status.as_str(), "pending" | "declined") => {
+                    state.send(Command::Decide { allowed: vec![one.id.clone()], declined: Vec::new() });
+                }
+                _ => state.open(Some(Dialog::Connect)),
+            }
+        }
+        y = bottom + 16.0;
+    }
     let top_use = |account: &AccountView| highest(account, now).map_or(-1.0, |limit| limit.used);
     let mut known: Vec<&AccountView> = accounts
         .iter()

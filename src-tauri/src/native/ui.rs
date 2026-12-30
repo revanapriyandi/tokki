@@ -333,6 +333,8 @@ pub struct Ui {
     scrolls: HashMap<Id, Scroll>,
     scrolling: Vec<(Id, Rect)>,
     carets: HashMap<Id, Caret>,
+    /// Isi sebelumnya dari isian yang sedang diketik, untuk Ctrl+Z. Kata sandi tidak pernah disimpan.
+    undo: (Id, Vec<String>),
     popup: Option<Popup>,
     picked: Option<(Id, usize)>,
     tip: Option<(Id, String, Rect)>,
@@ -381,6 +383,7 @@ impl Ui {
             scrolls: HashMap::new(),
             scrolling: Vec::new(),
             carets: HashMap::new(),
+            undo: (0, Vec::new()),
             popup: None,
             picked: None,
             tip: None,
@@ -1368,7 +1371,24 @@ impl Ui {
             if arriving || self.was_focused != Some(id) && self.focus_visible {
                 (caret.anchor, caret.at) = (0, count);
             }
-            edited.changed |= self.edit(value, &mut caret, options);
+            if self.undo.0 != id {
+                self.undo = (id, Vec::new());
+            }
+            if self.take_key(|key| key.ctrl && key.code == u16::from(b'Z')).is_some()
+                && let Some(before) = self.undo.1.pop()
+            {
+                *value = before;
+                (caret.at, caret.anchor) = (value.chars().count(), value.chars().count());
+                edited.changed = true;
+            }
+            let before = (!options.password).then(|| value.clone());
+            let typed = self.edit(value, &mut caret, options);
+            if let Some(before) = before.filter(|_| typed) {
+                self.undo.1.push(before);
+                let extra = self.undo.1.len().saturating_sub(100);
+                self.undo.1.drain(..extra);
+            }
+            edited.changed |= typed;
             edited.submitted = self.key(keys::ENTER);
         }
         edited.left = self.was_focused == Some(id) && self.focus != Some(id);

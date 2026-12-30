@@ -14,6 +14,7 @@ pub fn find(name: &str) -> Option<usize> {
         "github" | "githubcopilotcli" => "copilot",
         "antigravitytools" => "antigravity",
         "codexswitcher" => "codex",
+        "kimi-code" => "moonshot",
         other => other,
     };
     NAMES.lines().position(|line| line == known)

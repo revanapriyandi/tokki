@@ -951,3 +951,38 @@ fn every_ai_offers_a_way_in_and_custom_needs_an_address() {
     assert!(matches!(&window.commands()[..], [Command::Key { tool, name, url: Some(url), .. }]
         if tool == "custom-api" && name == "Kunci 1" && url == "https://contoh.id/v1"));
 }
+
+#[test]
+fn a_working_tool_without_an_account_is_named_and_can_be_connected() {
+    let mut window = Window::new(&DARK);
+    let mut accounts: Vec<_> = window.state.accounts.as_ref().unwrap().to_vec();
+    for account in accounts.iter_mut().filter(|one| one.tool == "claude" && one.active) {
+        (account.allowed, account.status) = (Some(false), "declined".into());
+    }
+    let wanted = accounts.iter().find(|one| one.tool == "claude" && one.active).unwrap().id.clone();
+    window.state.accounts = Some(accounts.into());
+    window.write("3");
+    window.commands();
+    assert!(window.has("Claude Code sedang bekerja, tetapi akunnya belum disambungkan"));
+    window.click("Sambungkan");
+    assert_eq!(window.commands(), [Command::Decide { allowed: vec![wanted], declined: Vec::new() }]);
+}
+
+#[test]
+fn a_local_gateway_needs_no_key_and_typing_can_be_undone() {
+    let mut window = Window::new(&DARK);
+    window.write("n");
+    window.click("OmniRoute: Kunci API");
+    window.commands();
+    window.click("Alamat API");
+    window.write("x");
+    assert!(window.state.key_url.ends_with('x'));
+    window.frame(Input {
+        keys: vec![super::super::ui::Key { code: u16::from(b'Z'), ctrl: true, shift: false }],
+        ..Default::default()
+    });
+    assert_eq!(window.state.key_url, "http://localhost:20128/v1");
+    window.key(keys::ENTER);
+    assert!(matches!(&window.commands()[..], [Command::Key { tool, name, key, url: Some(url) }]
+        if tool == "custom-api" && name == "OmniRoute" && key.0 == "lokal" && url.contains("20128")));
+}

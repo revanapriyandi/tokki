@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
+import { Notice } from '@/components/ui/Notice';
 import { useLiveTools } from '@/hooks/useLiveTools';
 import { useNow } from '@/hooks/useNow';
 import { useSettings } from '@/hooks/useSettings';
@@ -16,6 +17,29 @@ import { AccountStrip } from './AccountStrip';
 import { windowName } from './windowName';
 
 type Props = { accounts: Account[]; onConnections: () => void };
+
+/** Alat berlangganan yang sedang bekerja, tetapi akunnya belum disambungkan. */
+function Unlinked({ accounts, onConnections }: Props) {
+  const { t } = useText();
+  const tools = useLiveTools()
+    .map((one) => one.tool)
+    .filter((tool) => ['claude', 'codex', 'copilot'].includes(tool))
+    .filter((tool) => !accounts.some((one) => one.tool === tool && one.active && one.allowed));
+  const connect = (tool: string) => {
+    // Akun yang sudah ditemukan cukup disetujui. Selain itu, pengguna masuk dulu.
+    const found = accounts.find((one) => one.tool === tool && one.active);
+    if (found && ['pending', 'declined'].includes(found.status)) void api.decide([found.id], []);
+    else onConnections();
+  };
+  return tools.map((tool) => (
+    <Notice
+      key={tool}
+      action={<Button onClick={() => connect(tool)}>{t('connections.connect')}</Button>}
+    >
+      {t('limits.unlinked', { tool: toolName(tool) })}
+    </Notice>
+  ));
+}
 
 export function LimitsView({ accounts, onConnections }: Props) {
   const { t, f } = useText();
@@ -42,14 +66,17 @@ export function LimitsView({ accounts, onConnections }: Props) {
 
   if (known.length === 0) {
     return (
-      <EmptyState cat="calm" title={t('limits.empty')} hint={t('limits.emptyHint')}>
-        {accounts.some((account) => account.checkable) && (
-          <Button onClick={() => void api.check(null)}>{t('limits.checkAll')}</Button>
-        )}
-        <Button variant="solid" onClick={onConnections}>
-          {t('limits.openConnections')}
-        </Button>
-      </EmptyState>
+      <>
+        <Unlinked accounts={accounts} onConnections={onConnections} />
+        <EmptyState cat="calm" title={t('limits.empty')} hint={t('limits.emptyHint')}>
+          {accounts.some((account) => account.checkable) && (
+            <Button onClick={() => void api.check(null)}>{t('limits.checkAll')}</Button>
+          )}
+          <Button variant="solid" onClick={onConnections}>
+            {t('limits.openConnections')}
+          </Button>
+        </EmptyState>
+      </>
     );
   }
 
@@ -69,6 +96,7 @@ export function LimitsView({ accounts, onConnections }: Props) {
 
   return (
     <div className="scenes grid gap-9">
+      <Unlinked accounts={accounts} onConnections={onConnections} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
           <h1 className="text-[28px] leading-tight font-semibold tracking-tight">{headline()}</h1>

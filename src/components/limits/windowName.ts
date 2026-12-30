@@ -6,6 +6,7 @@ const NAMED = new Set([
   'seven_day',
   'seven_day_opus',
   'seven_day_sonnet',
+  'mcp',
   'credit',
   'premium',
 ]);

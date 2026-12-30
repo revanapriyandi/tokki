@@ -15,13 +15,16 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY,
     MONITORINFO, MonitorFromPoint,
 };
-use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::UI::Controls::{
+    TOOLTIPS_CLASSW, TTDT_INITIAL, TTF_IDISHWND, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_SETDELAYTIME, TTS_ALWAYSTIP,
+    TTS_NOPREFIX, TTTOOLINFOW, WM_MOUSELEAVE,
+};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, PCWSTR, Result, w};
+use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
 use super::super::app::access::Bridge;
 use super::super::app::limit_math::highest;
@@ -639,6 +642,42 @@ fn describe() {
     }
 }
 
+/// Petunjuk kecil saat kursor diam di atas maskot. Jendelanya ikut terhapus bersama maskotnya.
+fn add_hint(window: HWND) {
+    let Some(text) = with_scene(|scene| scene.ui.words.t("mascot.hint")) else { return };
+    let mut text: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    unsafe {
+        let style = WS_POPUP | WINDOW_STYLE(TTS_ALWAYSTIP | TTS_NOPREFIX);
+        let Ok(tip) = CreateWindowExW(
+            WS_EX_TOPMOST,
+            TOOLTIPS_CLASSW,
+            None,
+            style,
+            0,
+            0,
+            0,
+            0,
+            Some(window),
+            None,
+            None,
+            None,
+        ) else {
+            return;
+        };
+        let about = TTTOOLINFOW {
+            cbSize: size_of::<TTTOOLINFOW>() as u32,
+            uFlags: TTF_IDISHWND | TTF_SUBCLASS,
+            hwnd: window,
+            uId: window.0 as usize,
+            lpszText: PWSTR(text.as_mut_ptr()),
+            ..Default::default()
+        };
+        // Teksnya disalin oleh Windows selama pesan ini.
+        SendMessageW(tip, TTM_ADDTOOLW, None, Some(LPARAM(std::ptr::from_ref(&about) as isize)));
+        SendMessageW(tip, TTM_SETDELAYTIME, Some(WPARAM(TTDT_INITIAL as usize)), Some(LPARAM(900)));
+    }
+}
+
 fn run(app: &AppHandle, created: &Sender<isize>) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let window = unsafe {
         let class = WNDCLASSW {
@@ -673,6 +712,7 @@ fn run(app: &AppHandle, created: &Sender<isize>) -> std::result::Result<(), Box<
         SetWindowTextW(window, &title).ok();
         ShowWindow(window, SW_SHOWNOACTIVATE).ok().ok();
     }
+    add_hint(window);
     describe();
     let result = match drawn {
         Some(Err(error)) => Err(error.into()),

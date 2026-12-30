@@ -146,9 +146,14 @@ Data Tokki ada di `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`, atau
 | Pi | ✓ | | `~/.pi/agent/sessions` |
 | Antigravity Tools | | ✓ | `~/.antigravity_tools/accounts` |
 
-**Kunci API** OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, xAI, Mistral, Groq, Kimi, Z.ai, Qwen, Cohere, Together,
-Fireworks, Cerebras, Hugging Face, dan API lain yang meniru OpenAI bisa dihubungkan untuk memastikan masih berlaku. OpenRouter juga menampilkan
-limitnya, dan OpenRouter, DeepSeek, serta Kimi menampilkan sisa saldo.
+**Kunci API** OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, xAI, Mistral, Groq, Kimi, Kimi Code, Z.ai, MiniMax, Qwen,
+Cohere, Together, Fireworks, Cerebras, dan Hugging Face bisa dihubungkan untuk memastikan masih berlaku. Begitu juga API
+lain yang meniru OpenAI, serta server lokal seperti OmniRoute, 9router, LiteLLM, LM Studio, Ollama, dan Jan.
+
+- **Limit:** paket Kimi Code, Z.ai, dan MiniMax, serta kunci OpenRouter yang punya batas belanja.
+- **Saldo:** OpenRouter, DeepSeek, Kimi, dan kunci MiniMax yang membayar per pemakaian.
+
+Limit langganan Gemini tidak dibaca, karena Google tidak mengizinkan aplikasi lain memakai login Gemini CLI.
 
 ### Menambah akun
 

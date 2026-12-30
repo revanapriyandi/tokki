@@ -26,6 +26,8 @@ pub struct Brand {
     pub key: &'static str,
     /// Alat yang terbaca sendiri dari komputer ini, atau kosong.
     pub local: &'static str,
+    /// Alamat bawaan bila ini server di komputer sendiri. Kuncinya boleh kosong.
+    pub url: &'static str,
 }
 
 const fn brand(
@@ -35,12 +37,19 @@ const fn brand(
     key: &'static str,
     local: &'static str,
 ) -> Brand {
-    Brand { name, is_app, login, key, local }
+    Brand { name, is_app, login, key, local, url: "" }
+}
+
+const fn gateway(name: &'static str, url: &'static str) -> Brand {
+    Brand { name, is_app: false, login: "", key: "custom-api", local: "", url }
 }
 
 impl Brand {
     /// Nama yang dipakai mencari logonya.
     pub fn logo(&self) -> &'static str {
+        if !self.url.is_empty() {
+            return self.name;
+        }
         [self.local, self.login, self.key].into_iter().find(|name| !name.is_empty()).unwrap_or("")
     }
 }
@@ -52,6 +61,7 @@ pub const BRANDS: &[Brand] = &[
     brand("GitHub Copilot", true, "github", "", ""),
     brand("Antigravity", true, "", "", "antigravity"),
     brand("Qwen", true, "", "qwen-api", "qwen"),
+    brand("Kimi Code", true, "", "kimi-code-api", ""),
     brand("OpenCode", true, "", "", "opencode"),
     brand("Kilo Code", true, "", "", "kilo"),
     brand("Hermes", true, "", "", "hermes"),
@@ -63,12 +73,19 @@ pub const BRANDS: &[Brand] = &[
     brand("Groq", false, "", "groq-api", ""),
     brand("Kimi (Moonshot)", false, "", "moonshot-api", ""),
     brand("Z.ai (GLM)", false, "", "zai-api", ""),
+    brand("MiniMax", false, "", "minimax-api", ""),
     brand("Cohere", false, "", "cohere-api", ""),
     brand("Together AI", false, "", "together-api", ""),
     brand("Fireworks AI", false, "", "fireworks-api", ""),
     brand("Cerebras", false, "", "cerebras-api", ""),
     brand("Hugging Face", false, "", "huggingface-api", ""),
     brand("Custom API", false, "", "custom-api", ""),
+    gateway("OmniRoute", "http://localhost:20128/v1"),
+    gateway("9router", "http://localhost:20128/v1"),
+    gateway("LiteLLM", "http://localhost:4000/v1"),
+    gateway("LM Studio", "http://localhost:1234/v1"),
+    gateway("Ollama", "http://localhost:11434/v1"),
+    gateway("Jan", "http://localhost:1337/v1"),
 ];
 
 pub fn tool_name(tool: &str) -> &str {
@@ -98,6 +115,8 @@ pub fn tool_name(tool: &str) -> &str {
         "together-api" => "Together AI",
         "fireworks-api" => "Fireworks AI",
         "cerebras-api" => "Cerebras",
+        "kimi-code-api" => "Kimi Code",
+        "minimax-api" => "MiniMax",
         "custom-api" => "Custom API",
         "huggingface-api" => "Hugging Face",
         other => other,
@@ -133,8 +152,16 @@ pub fn account_line(account: &AccountView, words: Words) -> String {
 /// Nama dan keterangan akun, tinggi 39.
 pub fn account_name(ui: &mut Ui, account: &AccountView, settings: &Settings, x: f32, y: f32, width: f32) {
     let (name, line) = (email(account, settings), account_line(account, ui.words));
-    let shift =
-        if ui.logo(account.tool, Rect::new(x, y, 24.0, 39.0), 22.0, ui.theme.ink) { 36.0 } else { 0.0 };
+    let shift = if ui.logo(
+        if account.tool == "custom-api" { &account.email } else { account.tool },
+        Rect::new(x, y, 24.0, 39.0),
+        22.0,
+        ui.theme.ink,
+    ) {
+        36.0
+    } else {
+        0.0
+    };
     let (x, width) = (x + shift, width - shift);
     let first = Rect::new(x, y, width, 21.0);
     ui.left(&name, first, STRONG, ui.theme.ink);

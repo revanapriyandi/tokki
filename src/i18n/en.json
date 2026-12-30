@@ -545,5 +545,10 @@
   "connect.address": "API address",
   "connect.customHint": "For any service that follows the OpenAI API. Tokki checks it through /models. The key stays in the system credential vault.",
   "connectError.addressInvalid": "The address must start with https://, or http:// only for a server on this computer.",
-  "switch.short": "Use"
+  "switch.short": "Use",
+  "window.mcp": "Monthly MCP tools",
+  "connect.local": "Local servers and gateways",
+  "connect.localHint": "Tokki confirms the server is running through /models. Change the address if it uses another port.",
+  "connect.secretOptional": "Key, optional",
+  "limits.unlinked": "{tool} is working, but its account is not connected. Its limits are not shown here."
 }

@@ -6,7 +6,7 @@ use serde_json::Value;
 use ureq::Agent;
 use ureq::http::Response;
 
-use super::keys::{self, Provider};
+use super::keys::{self, Provider, Verdict};
 use super::policy::Outcome;
 use super::{Account, claude, codex, github};
 use crate::sources::{CLAUDE, CODEX, COPILOT};
@@ -77,19 +77,33 @@ fn check_custom(url: Option<&str>, key: &str) -> Outcome {
 
 fn check_key(agent: &Agent, provider: &Provider, key: &str, now: i64) -> Outcome {
     let request = agent
-        .get(provider.url)
+        .get(keys::address(provider, key))
         .header(provider.header, format!("{}{key}", provider.prefix))
         .header("anthropic-version", "2023-06-01");
     let Ok(response) = request.call() else { return Outcome::Unreachable };
     if provider.invalid_status == Some(response.status().as_u16()) {
         return Outcome::Rejected;
     }
-    match read(response) {
-        Ok(body) => Outcome::Connected {
+    let body = match read(response) {
+        Ok(body) => body,
+        Err(outcome) => return outcome,
+    };
+    match keys::verdict(provider.tool, &body) {
+        Verdict::Fine => Outcome::Connected {
             limits: keys::limits(provider.tool, &body, now),
             plan: keys::balance(provider.tool, &body),
         },
-        Err(outcome) => outcome,
+        Verdict::Refused => Outcome::Rejected,
+        // Kunci Z.ai tanpa paket langganan tetap sah.
+        Verdict::NoPlan if provider.tool == "zai-api" => {
+            let request = agent.get(keys::ZAI_MODELS).header("Authorization", format!("Bearer {key}"));
+            match request.call().map(read) {
+                Ok(Ok(_)) => Outcome::Connected { limits: Vec::new(), plan: None },
+                Ok(Err(outcome)) => outcome,
+                Err(_) => Outcome::Unreachable,
+            }
+        }
+        Verdict::NoPlan => Outcome::Unreadable,
     }
 }
 

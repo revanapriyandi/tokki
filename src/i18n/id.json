@@ -545,5 +545,10 @@
   "connect.address": "Alamat API",
   "connect.customHint": "Untuk layanan apa pun yang meniru API OpenAI. Tokki memeriksanya lewat /models. Kuncinya disimpan di brankas kredensial sistem.",
   "connectError.addressInvalid": "Alamatnya harus diawali https://, atau http:// khusus untuk server di komputer ini.",
-  "switch.short": "Pakai"
+  "switch.short": "Pakai",
+  "window.mcp": "Alat MCP bulanan",
+  "connect.local": "Server lokal dan gateway",
+  "connect.localHint": "Tokki memastikan servernya hidup lewat /models. Sesuaikan alamatnya bila portnya lain.",
+  "connect.secretOptional": "Kunci, boleh kosong",
+  "limits.unlinked": "{tool} sedang bekerja, tetapi akunnya belum disambungkan. Limitnya tidak tampil di sini."
 }

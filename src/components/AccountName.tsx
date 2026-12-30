@@ -26,7 +26,7 @@ export function AccountName({ account, heading }: { account: Account; heading?: 
   const origin = account.origin !== 'detected' && t(`origin.${account.origin}`);
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <Logo name={account.tool} />
+      <Logo name={account.tool === 'custom-api' ? account.email : account.tool} />
       <div className="min-w-0">
         <Email className="truncate font-medium" title={email(account.email)}>
           {email(account.email)}

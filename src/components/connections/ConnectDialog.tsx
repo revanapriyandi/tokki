@@ -16,7 +16,12 @@ import { useConnect } from './useConnect';
 const FIELD =
   'mt-1 block h-8 w-full rounded-md border border-edge bg-transparent px-3 text-sm text-ink';
 
-const logoOf = ({ local, login, key }: Brand) => local ?? login ?? key ?? '';
+const logoOf = ({ name, url, local, login, key }: Brand) =>
+  url ? name : (local ?? login ?? key ?? '');
+
+/** Aplikasi, penyedia di internet, lalu server di komputer sendiri. */
+const groupOf = ({ isApp, url }: Brand) =>
+  isApp ? 'connect.apps' : url ? 'connect.local' : 'connect.providers';
 
 type Connect = ReturnType<typeof useConnect>;
 type Props = { open: boolean; accounts: Account[]; onClose: () => void };
@@ -75,14 +80,12 @@ function BrandList({ onPick }: { onPick: (brand: Brand) => void }) {
     <div className="grid gap-4">
       <p className="text-muted">{t('connect.pick')}</p>
       <SearchField label={t('connect.search')} value={query} onChange={setQuery} fill />
-      {[true, false].map((isApp) => {
-        const listed = found.filter((brand) => brand.isApp === isApp);
+      {(['connect.apps', 'connect.providers', 'connect.local'] as const).map((title) => {
+        const listed = found.filter((brand) => groupOf(brand) === title);
         if (listed.length === 0) return null;
         return (
-          <section key={String(isApp)}>
-            <h3 className="mb-2 font-semibold">
-              {t(isApp ? 'connect.apps' : 'connect.providers')}
-            </h3>
+          <section key={title}>
+            <h3 className="mb-2 font-semibold">{t(title)}</h3>
             <ul className="grid grid-cols-3 gap-2">
               {listed.map((brand) => (
                 <li key={brand.name}>
@@ -129,6 +132,7 @@ function Ways({ brand, accounts, connect, onBack }: WaysProps) {
       {brand.key && (
         <KeySection
           provider={brand.key}
+          gateway={brand.url ? brand : undefined}
           primary={!brand.login}
           accounts={accounts}
           connect={connect}
@@ -179,15 +183,25 @@ function LoginSection({ tool, connect }: { tool: string; connect: Connect }) {
   );
 }
 
-type KeyProps = { provider: string; primary: boolean; accounts: Account[]; connect: Connect };
+type KeyProps = {
+  provider: string;
+  /** Server di komputer sendiri, yang kuncinya boleh kosong. */
+  gateway?: Brand;
+  primary: boolean;
+  accounts: Account[];
+  connect: Connect;
+};
 
-function KeySection({ provider, primary, accounts, connect }: KeyProps) {
+function KeySection({ provider, gateway, primary, accounts, connect }: KeyProps) {
   const { t } = useText();
   const id = useId();
   const isCustom = provider === 'custom-api';
   // Namanya boleh kosong. Nomor berikutnya mencegah kunci lama tertimpa.
   let number = 1;
-  const suggested = () => t('connect.keyName', { number: String(number) });
+  const suggested = () =>
+    gateway
+      ? [gateway.name, number > 1 && number].filter(Boolean).join(' ')
+      : t('connect.keyName', { number: String(number) });
   while (accounts.some((account) => account.id === `${provider}:${suggested()}`)) number++;
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -199,7 +213,7 @@ function KeySection({ provider, primary, accounts, connect }: KeyProps) {
       api.connectKey(
         provider,
         name,
-        String(data.get('key')),
+        String(data.get('key')).trim() || 'lokal',
         isCustom ? String(data.get('url')) : null,
       ),
     );
@@ -208,7 +222,10 @@ function KeySection({ provider, primary, accounts, connect }: KeyProps) {
   };
 
   return (
-    <Section title={t('connect.key')} hint={t(isCustom ? 'connect.customHint' : 'connect.keyHint')}>
+    <Section
+      title={t('connect.key')}
+      hint={t(gateway ? 'connect.localHint' : isCustom ? 'connect.customHint' : 'connect.keyHint')}
+    >
       <form onSubmit={(event) => void submit(event)} className="grid grid-cols-2 gap-3">
         {isCustom && (
           <label htmlFor={`${id}-url`} className="col-span-2 text-xs text-muted">
@@ -218,6 +235,7 @@ function KeySection({ provider, primary, accounts, connect }: KeyProps) {
               name="url"
               required
               maxLength={300}
+              defaultValue={gateway?.url}
               autoComplete="off"
               spellCheck={false}
               placeholder="https://api.contoh.id/v1"
@@ -226,12 +244,12 @@ function KeySection({ provider, primary, accounts, connect }: KeyProps) {
           </label>
         )}
         <label htmlFor={`${id}-key`} className="text-xs text-muted">
-          {t('connect.secret')}
+          {t(gateway ? 'connect.secretOptional' : 'connect.secret')}
           <input
             id={`${id}-key`}
             name="key"
             type="password"
-            required
+            required={!gateway}
             autoComplete="off"
             spellCheck={false}
             className={FIELD}

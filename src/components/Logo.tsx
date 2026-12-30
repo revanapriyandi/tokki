@@ -16,6 +16,7 @@ const SAME: Record<string, string> = {
   githubcopilotcli: 'copilot',
   antigravitytools: 'antigravity',
   codexswitcher: 'codex',
+  'kimi-code': 'moonshot',
 };
 
 /** Logo sebuah alat, penyedia, atau nama aplikasi. Sepadan dengan `logos.rs`. */
