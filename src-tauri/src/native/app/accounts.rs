@@ -211,6 +211,7 @@ fn hint_key(account: &AccountView) -> String {
         _ if account.tool == "antigravity" && status == "connected" => "statusHint.connectedSaved".into(),
         (_, "signedOut") if account.source == "Claude Desktop" => "statusHint.signedOutDesktop".into(),
         (Origin::Key, "connected" | "rejected") => format!("statusHint.{status}Key"),
+        (Origin::Login, "connected") if account.tool == "claude" => "statusHint.connectedRenewed".into(),
         (Origin::Login, "expired" | "rejected") => "statusHint.expiredLogin".into(),
         (Origin::Github, "connected") => "statusHint.connectedGithub".into(),
         (Origin::Github, "rejected" | "signedOut") => "statusHint.rejectedGithub".into(),

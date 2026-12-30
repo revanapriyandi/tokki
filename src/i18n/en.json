@@ -552,5 +552,6 @@
   "connect.secretOptional": "Key, optional",
   "limits.unlinked": "{tool} is working, but its account is not connected. Its limits are not shown here.",
   "mascotWhen.always": "Always",
-  "statusHint.signedOutDesktop": "In use in Claude Desktop. Sign in once through Connect an account to read its limits."
+  "statusHint.signedOutDesktop": "In use in Claude Desktop. Sign in once through Connect an account to read its limits.",
+  "statusHint.connectedRenewed": "The login renews itself while auto check is on."
 }

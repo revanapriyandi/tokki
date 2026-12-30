@@ -107,6 +107,7 @@ pub fn run(
     };
     fs::create_dir_all(&folder)?;
     let mut command = Command::new(program);
+    alone(&mut command);
     command.args(cli.arguments).env(cli.folder_variable, &folder);
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     hide_console(&mut command);
@@ -135,6 +136,57 @@ pub fn run(
         return Err("otherAccount".into());
     }
     Ok(connection)
+}
+
+/// Meminta data pemakaian tanpa memanggil model, jadi tidak memakai jatah. Sebelum menjawab, Claude Code memperbarui
+/// loginnya sendiri bila sudah habis masa berlakunya.
+const ASK_USAGE: &str = concat!(
+    r#"{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}"#,
+    "\n",
+    r#"{"type":"control_request","request_id":"2","request":{"subtype":"get_usage"}}"#,
+    "\n",
+);
+const RENEW_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Login Claude berlaku beberapa jam saja. Hanya login di folder Tokki yang diperbarui, dan hanya lewat CLI resminya.
+pub fn renew(connection: &Connection) -> bool {
+    let file = Path::new(&connection.location);
+    let Some(folder) = file.parent().filter(|_| connection.managed && connection.tool == CLAUDE) else {
+        return false;
+    };
+    let mark = || claude::from_file(file).map(|account| account.credential_mark);
+    let before = mark();
+    let Some(program) = tools::find_command("claude") else { return false };
+    let mut command = Command::new(program);
+    alone(&mut command);
+    command.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]);
+    command.args(["--no-session-persistence", "--strict-mcp-config", "--tools", ""]);
+    command.env("CLAUDE_CONFIG_DIR", folder).current_dir(folder);
+    command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+    hide_console(&mut command);
+    let Ok(mut child) = command.spawn() else { return false };
+    if let Some(mut input) = child.stdin.take() {
+        input.write_all(ASK_USAGE.as_bytes()).ok();
+    }
+    let start = Instant::now();
+    while matches!(child.try_wait(), Ok(None)) {
+        if start.elapsed() > RENEW_TIMEOUT {
+            stop(&mut child);
+            break;
+        }
+        std::thread::sleep(POLL);
+    }
+    mark() > before
+}
+
+/// Pengaturan login dari program lain, misalnya terminal tempat Tokki dibuka, tidak ikut terbawa.
+fn alone(command: &mut Command) {
+    for (name, _) in std::env::vars_os() {
+        let plain = name.to_string_lossy().to_ascii_uppercase();
+        if plain.starts_with("CLAUDE") || plain.starts_with("ANTHROPIC") {
+            command.env_remove(name);
+        }
+    }
 }
 
 /// Membuat koneksi dari berkas login yang sudah ada. Berkasnya hanya dibaca.

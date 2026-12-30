@@ -138,6 +138,8 @@ function hintKey({ status, origin, tool, source }: Account): Key {
   if (tool === 'antigravity' && status === 'connected') return 'statusHint.connectedSaved';
   if (origin === 'key' && (status === 'connected' || status === 'rejected'))
     return `statusHint.${status}Key`;
+  if (origin === 'login' && tool === 'claude' && status === 'connected')
+    return 'statusHint.connectedRenewed';
   if (origin === 'login' && (status === 'expired' || status === 'rejected'))
     return 'statusHint.expiredLogin';
   if (origin === 'github') {

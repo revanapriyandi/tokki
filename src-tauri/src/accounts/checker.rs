@@ -1,5 +1,6 @@
 //! Pemeriksa akun: satu permintaan pada satu waktu, dari satu thread.
 
+use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
@@ -8,10 +9,11 @@ use tauri::{AppHandle, Emitter};
 use ureq::Agent;
 
 use super::policy::{self, Outcome};
-use super::probe;
 use super::view::{self, Known};
-use crate::db::{self, accounts, settings};
+use super::{Origin, login, probe};
+use crate::db::{self, accounts, connections, settings};
 use crate::paths::now_ms;
+use crate::sources::CLAUDE;
 use crate::state::ACCOUNTS_CHANGED;
 use crate::usage::price_update;
 use crate::{network, notify, tray, update};
@@ -19,6 +21,9 @@ use crate::{network, notify, tray, update};
 const TICK: Duration = Duration::from_secs(10);
 /// Jeda paling singkat antarpermintaan, juga untuk klik manual.
 const MANUAL_GAP_MS: i64 = 3_000;
+/// Login diperbarui sedikit sebelum habis, dan yang gagal baru dicoba lagi setelah satu jam.
+const RENEW_BEFORE_MS: i64 = 10 * 60 * 1000;
+const RENEW_AGAIN_MS: i64 = 60 * 60 * 1000;
 
 pub enum Request {
     One(String),
@@ -28,17 +33,48 @@ pub enum Request {
 pub fn run(app: &AppHandle, path: &std::path::Path, requests: &Receiver<Request>) {
     let agent = probe::agent();
     let mut last_request = 0;
+    let mut renewed = HashMap::new();
     loop {
         let request = match requests.recv_timeout(TICK) {
             Ok(request) => Some(request),
             Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => return,
         };
-        let result = db::open(path).and_then(|conn| step(app, &conn, &agent, request, &mut last_request));
+        let result = db::open(path).and_then(|conn| {
+            renew(app, &conn, &mut renewed)?;
+            step(app, &conn, &agent, request, &mut last_request)
+        });
         if let Err(error) = result {
             eprintln!("cek akun gagal: {error}");
         }
     }
+}
+
+/// Memperbarui satu login Claude yang hampir habis, supaya limitnya terus terbaca tanpa masuk ulang.
+fn renew(app: &AppHandle, conn: &Connection, tried: &mut HashMap<String, i64>) -> Result<()> {
+    let settings = settings::load(conn)?;
+    if !settings.auto_check || (settings.pause_on_metered && network::is_metered()) {
+        return Ok(());
+    }
+    let now = now_ms();
+    let known = view::known(conn)?;
+    let ending = known.iter().find(|entry| {
+        let account = &entry.account;
+        let rested = tried.get(&account.id).is_none_or(|time| now - time >= RENEW_AGAIN_MS);
+        account.tool == CLAUDE
+            && account.origin == Origin::Login
+            && entry.allowed == Some(true)
+            && entry.check.enabled
+            && account.expires_at.is_some_and(|time| time - now < RENEW_BEFORE_MS)
+            && rested
+    });
+    let Some(entry) = ending else { return Ok(()) };
+    tried.insert(entry.account.id.clone(), now);
+    let connections = connections::list(conn)?;
+    if connections.iter().any(|one| one.id == entry.account.id && login::renew(one)) {
+        app.emit(ACCOUNTS_CHANGED, ()).ok();
+    }
+    Ok(())
 }
 
 fn step(
