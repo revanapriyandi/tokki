@@ -65,7 +65,7 @@ const WHEEL_STEP: f32 = 100.0;
 /// Alamat jendela yang sedang terbuka.
 static WINDOW: Mutex<Option<isize>> = Mutex::new(None);
 /// Permintaan pembaca layar, yang datang dari thread lain.
-pub static REQUESTS: Mutex<Vec<Request>> = Mutex::new(Vec::new());
+static REQUESTS: Mutex<Vec<Request>> = Mutex::new(Vec::new());
 
 thread_local! {
     static SCENE: RefCell<Option<Scene>> = const { RefCell::new(None) };
@@ -193,7 +193,7 @@ fn run(app: &AppHandle, visible: bool, created: &Sender<isize>) -> Result<(), Bo
         started: Instant::now(),
         changes,
         reply: reply.clone(),
-        access: access::Bridge::new(window),
+        access: access::Bridge::new(window, Box::new(ask)),
         on_frame: false,
         surrogate: None,
     };
@@ -314,7 +314,7 @@ fn set_zoom(window: HWND, width: i32, wanted: f64) {
     ZOOM.store((zoom * 1000.0).round().max(100.0) as u32, Ordering::Relaxed);
 }
 
-fn animates() -> bool {
+pub fn animates() -> bool {
     let mut on = BOOL(1);
     let place = std::ptr::from_mut(&mut on).cast();
     unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(place), Default::default()) }.ok();
@@ -735,8 +735,9 @@ extern "system" fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LP
     LRESULT(0)
 }
 
-/// Membangunkan jendela untuk mengerjakan permintaan pembaca layar.
-pub fn wake() {
+/// Meneruskan permintaan pembaca layar ke jendela.
+fn ask(request: Request) {
+    REQUESTS.lock().unwrap().push(request);
     if let Some(window) = *WINDOW.lock().unwrap() {
         Target(window).post(WM_REQUEST);
     }

@@ -274,6 +274,10 @@ impl Canvas {
         self.pixels.fill(0);
     }
 
+    pub fn pixels_mut(&mut self) -> &mut [u32] {
+        &mut self.pixels
+    }
+
     pub fn pixels(&self) -> &[u32] {
         &self.pixels
     }

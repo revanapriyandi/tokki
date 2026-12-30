@@ -3,7 +3,7 @@ import { coatOf, MOOD_COLOR } from './colors';
 import { createFace } from './face';
 import { hop, tilt } from './motion';
 import { glasses, goblet, necklace } from './outfit';
-import { at, blink, earShape } from './parts';
+import { at, blink, earShape, named } from './parts';
 import { drawn, smoothed, tuft } from './toon';
 import type { Character, Emotion } from './types';
 
@@ -33,7 +33,7 @@ export function createBoss(coatName: string): Character {
     drawn(geometry, skin, line, outline);
   const group = new THREE.Group();
 
-  const body = new THREE.Group();
+  const body = named(new THREE.Group(), 'body');
   const outlinePoints = [
     [0, 0],
     [0.4, 0.01],
@@ -65,7 +65,10 @@ export function createBoss(coatName: string): Character {
     chest.rotation.set(0.35, 0, Math.PI + turn);
     body.add(chest);
   }
-  const heart = new THREE.MeshStandardMaterial({ roughness: 0.3, emissiveIntensity: 0.45 });
+  const heart = named(
+    new THREE.MeshStandardMaterial({ roughness: 0.3, emissiveIntensity: 0.45 }),
+    'heart',
+  );
   body.add(at(necklace(0.335, 0.2, heart), 0, 0.84, 0.03));
 
   const limb = (length: number, radius: number) => {
@@ -75,18 +78,18 @@ export function createBoss(coatName: string): Character {
   };
   const resting = at(limb(0.34, 0.1), 0.35, 0.66, 0.16);
   resting.rotation.set(-0.72, 0, 0.42);
-  const holding = at(new THREE.Group(), -0.33, 0.68, 0.16);
+  const holding = named(at(new THREE.Group(), -0.33, 0.68, 0.16), 'holding');
   holding.add(limb(0.24, 0.1));
-  const forearm = at(new THREE.Group(), 0, -0.24, 0);
+  const forearm = named(at(new THREE.Group(), 0, -0.24, 0), 'forearm');
   forearm.add(limb(0.2, 0.092), at(paint(new THREE.SphereGeometry(0.115, 26, 20)), 0, -0.24, 0));
   const drink = goblet();
-  const hand = at(new THREE.Group(), 0, -0.25, 0.1);
+  const hand = named(at(new THREE.Group(), 0, -0.25, 0.1), 'hand');
   hand.add(at(drink.group, 0, 0.1, 0.02));
   forearm.add(hand);
   holding.add(forearm);
   body.add(resting, holding);
 
-  const head = at(new THREE.Group(), 0, HEAD, 0.06);
+  const head = named(at(new THREE.Group(), 0, HEAD, 0.06), 'head');
   const skull = new THREE.SphereGeometry(1, 52, 38);
   const points = skull.attributes.position!;
   for (let index = 0; index < points.count; index++) {
@@ -110,7 +113,7 @@ export function createBoss(coatName: string): Character {
     }
   }
   const ears = [-1, 1].map((side) => {
-    const ear = at(new THREE.Group(), side * 0.34, 0.3, -0.03);
+    const ear = named(at(new THREE.Group(), side * 0.34, 0.3, -0.03), `ear${side}`);
     const solid = {
       depth: 0.06,
       bevelEnabled: true,
@@ -139,11 +142,14 @@ export function createBoss(coatName: string): Character {
     { eyeX: 118, eyeY: 228, line: coat.line, nose: coat.nose, whiskers: null, eye: 'lounge' },
   );
   head.add(face.mesh);
-  const spectacles = at(glasses(0.232, 0.385, 0.3, 0.42), 0, 0.005, 0.51);
+  const spectacles = named(at(glasses(0.232, 0.385, 0.3, 0.42), 0, 0.005, 0.51), 'spectacles');
   head.add(spectacles);
 
   const tail = Array.from({ length: TAIL_JOINTS }, (_, index) =>
-    paint(new THREE.SphereGeometry(0.085 - (index / TAIL_JOINTS) * 0.02, 18, 14), 0.012),
+    named(
+      paint(new THREE.SphereGeometry(0.085 - (index / TAIL_JOINTS) * 0.02, 18, 14), 0.012),
+      `tail${index}`,
+    ),
   );
   group.add(...tail, body, head);
 

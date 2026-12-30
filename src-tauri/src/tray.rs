@@ -162,7 +162,7 @@ pub fn open(app: &AppHandle, visible: bool) {
 
 /// `TOKKI_TEST_WINDOW=web` membuka antarmuka web di Windows, untuk menguji versi macOS dan Linux.
 #[cfg(windows)]
-fn wants_web() -> bool {
+pub fn wants_web() -> bool {
     std::env::var_os("TOKKI_TEST_WINDOW").is_some_and(|value| value == "web")
 }
 

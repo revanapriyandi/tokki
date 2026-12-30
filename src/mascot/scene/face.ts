@@ -44,6 +44,7 @@ export function createFace({ radii, size, offset }: Shape, style: FaceStyle) {
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.renderOrder = 2;
+  mesh.name = 'face';
 
   let painted = '';
   return {

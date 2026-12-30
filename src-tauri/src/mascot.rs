@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tauri::{
     AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
@@ -22,18 +22,18 @@ use crate::tray::{self, MainWindow};
 
 pub const LABEL: &str = "mascot";
 const POSITION: &str = "mascotPosition";
-const MARGIN: i32 = 24;
-const BUBBLE: (f64, f64) = (300.0, 236.0);
+pub const MARGIN: i32 = 24;
+pub const BUBBLE: (f64, f64) = (300.0, 236.0);
 /// Tinggi maskot dibanding lebarnya.
-const RATIO: f64 = 1.15;
+pub const RATIO: f64 = 1.15;
 const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// Titik tengah bawah maskot di layar, supaya ia tetap di tempat saat gelembung dibuka.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-struct Anchor {
-    x: i32,
-    y: i32,
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Anchor {
+    pub x: i32,
+    pub y: i32,
 }
 
 #[derive(Default)]
@@ -44,7 +44,7 @@ pub struct Mascot {
     walking: AtomicBool,
 }
 
-fn width(settings: &Settings) -> f64 {
+pub fn width(settings: &Settings) -> f64 {
     match settings.mascot_size.as_str() {
         "small" => 110.0,
         "large" => 220.0,
@@ -72,6 +72,11 @@ pub fn sync(app: &AppHandle) {
     std::thread::spawn(move || {
         let Ok(settings) = load(&app) else { return };
         let show = wanted(&app, &settings) && !*app.state::<Mascot>().dismissed.lock().unwrap();
+        #[cfg(windows)]
+        if !tray::wants_web() {
+            use crate::native::mascot::window;
+            return if show { window::show(&app) } else { window::hide() };
+        }
         match (app.get_webview_window(LABEL), show) {
             (Some(window), true) => place(&window, &settings),
             (Some(window), false) => {
@@ -131,10 +136,24 @@ fn place(window: &WebviewWindow, settings: &Settings) {
     window.set_position(position).ok();
 }
 
+/// Tempat terakhir maskot berdiri, bila pernah dipindah.
+pub fn saved_anchor(app: &AppHandle) -> Option<Anchor> {
+    let conn = db::open(&app.state::<AppState>().database).ok()?;
+    serde_json::from_str(&settings::read_value(&conn, POSITION).ok()??).ok()
+}
+
+pub fn save_anchor(app: &AppHandle, anchor: Anchor) {
+    let saved = db::open(&app.state::<AppState>().database).and_then(|conn| {
+        let text = serde_json::json!({ "x": anchor.x, "y": anchor.y }).to_string();
+        settings::write_value(&conn, POSITION, &text)
+    });
+    if let Err(error) = saved {
+        eprintln!("letak maskot gagal disimpan: {error}");
+    }
+}
+
 fn anchor(window: &WebviewWindow) -> Option<Anchor> {
-    let conn = db::open(&window.state::<AppState>().database).ok()?;
-    let saved = settings::read_value(&conn, POSITION).ok()?;
-    if let Some(anchor) = saved.and_then(|text| serde_json::from_str::<Anchor>(&text).ok())
+    if let Some(anchor) = saved_anchor(window.app_handle())
         && monitor_at(window, anchor).is_some()
     {
         return Some(anchor);
@@ -231,10 +250,8 @@ pub fn mascot_stop(app: AppHandle) {
 pub fn mascot_moved(app: AppHandle) -> Result<(), String> {
     let window = mascot_window(&app)?;
     let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) else { return Ok(()) };
-    let anchor = Anchor { x: position.x + size.width as i32 / 2, y: position.y + size.height as i32 };
-    let conn = db::open(&app.state::<AppState>().database).map_err(|error| error.to_string())?;
-    let text = serde_json::to_string(&anchor).map_err(|error| error.to_string())?;
-    settings::write_value(&conn, POSITION, &text).map_err(|error| error.to_string())
+    save_anchor(&app, Anchor { x: position.x + size.width as i32 / 2, y: position.y + size.height as i32 });
+    Ok(())
 }
 
 #[tauri::command]

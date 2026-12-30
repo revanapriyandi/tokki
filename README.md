@@ -190,7 +190,8 @@ Tokki finds Claude Code, Codex, Codex Switcher, and Antigravity Tools accounts b
   open, and 20 MB with the main window open.
 - Automatic updates are off by default and work only for copies set up by the Windows installer. The installer is matched
   with the checksum of its GitHub release, but it is not signed yet.
-- The mascot uses about 220 MB of memory while it is on screen, and none when turned off.
+- On Windows, Tokki uses about 40 MB in total while the mascot is on screen, drawn with Direct3D 11. On macOS and Linux
+  the mascot runs in a web view, which needs more. Turned off, it uses nothing.
 
 ## Development
 

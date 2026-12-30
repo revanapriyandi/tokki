@@ -3,7 +3,7 @@ import { coatOf, MOOD_COLOR } from './colors';
 import { createFace } from './face';
 import { fluffy, roundGeometry } from './fluff';
 import { hop, tilt } from './motion';
-import { at, blink, plain } from './parts';
+import { at, blink, named, plain } from './parts';
 import type { Character, Emotion } from './types';
 
 const EAR = 0.5;
@@ -25,7 +25,7 @@ export function createRabbit(coatName: string): Character {
   const pelt = { color: coat.fur, tip: coat.tip };
   const group = new THREE.Group();
 
-  const body = new THREE.Group();
+  const body = named(new THREE.Group(), 'body');
   body.add(at(fluffy(roundGeometry(0.4, [1, 0.92, 0.9]), pelt), 0, 0.35, 0));
   body.add(at(fluffy(roundGeometry(0.15), { ...pelt, length: 0.1 }), 0.05, 0.25, -0.42));
   for (const side of [-1, 1]) {
@@ -39,7 +39,7 @@ export function createRabbit(coatName: string): Character {
     );
   }
 
-  const head = at(new THREE.Group(), 0, HEAD, 0.04);
+  const head = named(at(new THREE.Group(), 0, HEAD, 0.04), 'head');
   head.add(fluffy(roundGeometry(1, HEAD_SCALE), { ...pelt, length: FUR }));
   const face = createFace(
     {
@@ -52,14 +52,20 @@ export function createRabbit(coatName: string): Character {
   head.add(face.mesh);
 
   const ears = [-1, 1].map((side) => {
-    const ear = at(new THREE.Group(), side * 0.22, 0.45, -0.02);
+    const ear = named(at(new THREE.Group(), side * 0.22, 0.45, -0.02), `ear${side}`);
     const outer = new THREE.CapsuleGeometry(0.135, EAR, 12, 32);
     outer.scale(1, 1, 0.6);
     outer.computeVertexNormals();
     const track = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, EAR, 8, 24), plain(coat.inner));
     track.scale.z = 0.25;
-    const material = new THREE.MeshStandardMaterial({ roughness: 0.4, emissiveIntensity: 0.4 });
-    const fill = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 1, 8, 24), material);
+    const material = named(
+      new THREE.MeshStandardMaterial({ roughness: 0.4, emissiveIntensity: 0.4 }),
+      `level${side}`,
+    );
+    const fill = named(
+      new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 1, 8, 24), material),
+      `fill${side}`,
+    );
     ear.add(at(fluffy(outer, { ...pelt, length: 0.045 }), 0, EAR / 2, 0));
     ear.add(at(track, 0, EAR / 2, 0.115), at(fill, 0, 0, 0.12));
     head.add(ear);

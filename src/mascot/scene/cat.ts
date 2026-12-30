@@ -4,7 +4,7 @@ import { createFace } from './face';
 import { fluffy, roundGeometry } from './fluff';
 import { headphones, scarf } from './gear';
 import { hop, tilt } from './motion';
-import { at, ball, blink, earShape, plain } from './parts';
+import { at, ball, blink, earShape, named, plain } from './parts';
 import type { Character, Emotion } from './types';
 
 const TAIL_JOINTS = 9;
@@ -54,7 +54,7 @@ export function createCat(coatName: string, style: 'cute' | 'cool'): Character {
   const fur = cool ? 0.032 : FUR;
   const group = new THREE.Group();
 
-  const body = new THREE.Group();
+  const body = named(new THREE.Group(), 'body');
   body.add(at(fluffy(roundGeometry(0.42, [1, 0.98, 0.9]), { ...pelt, length: fur }), 0, 0.4, 0));
   const belly = { color: coat.belly, tip: coat.belly, length: fur * 0.8 };
   body.add(at(fluffy(roundGeometry(0.24, [0.95, 1, 0.5]), belly), 0, 0.4, 0.27));
@@ -68,14 +68,17 @@ export function createCat(coatName: string, style: 'cute' | 'cool'): Character {
       ),
     );
   }
-  const light = new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.35 });
-  const chime = at(new THREE.Group(), 0, 0.555, 0.5);
+  const light = named(
+    new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.35 }),
+    cool ? 'lamp' : 'mood',
+  );
+  const chime = named(at(new THREE.Group(), 0, 0.555, 0.5), 'chime');
   chime.add(ball(light, 0.085), at(ball(plain('#3a2a18'), 0.022, [1, 1.6, 0.6]), 0, -0.03, 0.075));
 
-  const head = at(new THREE.Group(), 0, HEAD, 0.04);
+  const head = named(at(new THREE.Group(), 0, HEAD, 0.04), 'head');
   head.add(fluffy(roundGeometry(1, HEAD_SCALE), { ...pelt, length: fur }));
   const ears = [-1, 1].map((side) => {
-    const ear = at(new THREE.Group(), side * 0.385, 0.385, 0);
+    const ear = named(at(new THREE.Group(), side * 0.385, 0.385, 0), `ear${side}`);
     const outer = new THREE.ExtrudeGeometry(earShape(0.43, 0.4), {
       depth: 0.05,
       bevelEnabled: true,
@@ -113,7 +116,8 @@ export function createCat(coatName: string, style: 'cute' | 'cool'): Character {
 
   const tail = Array.from({ length: TAIL_JOINTS }, (_, index) => {
     const along = index / (TAIL_JOINTS - 1);
-    return fluffy(roundGeometry(0.085 + along * 0.035), { ...pelt, length: fur * 0.9 });
+    const joint = fluffy(roundGeometry(0.085 + along * 0.035), { ...pelt, length: fur * 0.9 });
+    return named(joint, `tail${index}`);
   });
   const wrap = scarf();
   if (cool) {

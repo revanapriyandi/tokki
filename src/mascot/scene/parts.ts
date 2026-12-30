@@ -17,6 +17,12 @@ export function at<T extends THREE.Object3D>(object: T, x: number, y: number, z:
   return object;
 }
 
+/** Nama bagian yang bergerak, dipakai `scripts/export-mascots.mjs` untuk maskot native di Windows. */
+export function named<T extends { name: string }>(object: T, name: string) {
+  object.name = name;
+  return object;
+}
+
 /** Berkedip sebentar setiap beberapa detik. Nilainya bukaan mata, 0 sampai 1. */
 export function blink(time: number) {
   const phase = (time + Math.sin(time * 0.37) * 0.8) % 4.2;

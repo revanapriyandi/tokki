@@ -1,0 +1,216 @@
+<!doctype html>
+<script type="module">
+  import * as THREE from 'three';
+  import { Stage } from '/src/mascot/scene/stage.ts';
+
+  const COATS = ['black', 'white', 'gray', 'orange'];
+  const KINDS = { plain: 0, toon: 1, standard: 2, outline: 3, fur: 4, scarf: 5 };
+
+  function writer() {
+    const parts = [];
+    const add = (array) =>
+      parts.push(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
+    return {
+      ints: (...values) => add(new Int32Array(values)),
+      floats: (...values) => add(new Float32Array(values)),
+      raw: add,
+      text(value) {
+        const bytes = new TextEncoder().encode(value);
+        add(new Int32Array([bytes.length]));
+        add(bytes);
+      },
+      done() {
+        const all = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+        let at = 0;
+        for (const part of parts) {
+          all.set(part, at);
+          at += part.length;
+        }
+        return all;
+      },
+    };
+  }
+
+  /** Bola yang lebih halus dari yang terlihat pada ukuran maskot dikurangi titiknya. */
+  function thinned(geometry) {
+    const { widthSegments: w, heightSegments: h } = geometry.parameters ?? {};
+    const { position, normal, uv, color } = geometry.attributes;
+    const index = geometry.index
+      ? Array.from(geometry.index.array)
+      : Array.from({ length: position.count }, (_, at) => at);
+    const all = Array.from({ length: position.count }, (_, at) => at);
+    const isSphere = geometry.type === 'SphereGeometry' && position.count === (w + 1) * (h + 1);
+    if (!isSphere || w < 24 || color) return { position, normal, uv, color, picked: all, index };
+    const every = (count, step) => {
+      const list = [];
+      for (let at = 0; at < count; at += step) list.push(at);
+      return [...list, count];
+    };
+    const columns = every(w, w >= 60 ? 3 : 2);
+    const rows = every(h, h >= 40 ? 4 : 2);
+    const picked = rows.flatMap((row) => columns.map((column) => row * (w + 1) + column));
+    const size = columns.length;
+    const faces = [];
+    for (let row = 0; row < rows.length - 1; row++) {
+      for (let column = 0; column < size - 1; column++) {
+        const [a, b] = [row * size + column + 1, row * size + column];
+        const [c, d] = [b + size, a + size];
+        if (row > 0) faces.push(a, b, d);
+        if (row < rows.length - 2) faces.push(b, c, d);
+      }
+    }
+    return { position, normal, uv, color, picked, index: faces };
+  }
+
+  /** Letak dipadatkan ke 16 bit dan arah ke 8 bit. Bedanya jauh di bawah satu piksel. */
+  function packed(geometry) {
+    const { position, normal, uv, color, picked, index } = thinned(geometry);
+    const box = new THREE.Box3().setFromBufferAttribute(position);
+    const middle = box.getCenter(new THREE.Vector3());
+    const reach = Math.max(1e-6, ...box.getSize(new THREE.Vector3()).toArray()) / 2;
+    const bytes = new DataView(new ArrayBuffer(picked.length * 20));
+    const signed = (value, most) => Math.round(Math.max(-1, Math.min(1, value)) * most);
+    picked.forEach((from, at) => {
+      const start = at * 20;
+      const point = [position.getX(from), position.getY(from), position.getZ(from)];
+      point.forEach((value, axis) =>
+        bytes.setInt16(
+          start + axis * 2,
+          signed((value - middle.getComponent(axis)) / reach, 32767),
+          true,
+        ),
+      );
+      const facing = new THREE.Vector3().fromBufferAttribute(normal, from).normalize().toArray();
+      facing.forEach((value, axis) => bytes.setInt8(start + 8 + axis, signed(value, 127)));
+      if (uv) {
+        bytes.setUint16(start + 12, Math.round(uv.getX(from) * 65535), true);
+        bytes.setUint16(start + 14, Math.round((1 - uv.getY(from)) * 65535), true);
+      }
+      for (let part = 0; part < 3; part++) {
+        const shade = color ? color.array[from * 3 + part] : 1;
+        bytes.setUint8(start + 16 + part, Math.round(shade * 255));
+      }
+      bytes.setUint8(start + 19, 255);
+    });
+    return {
+      middle: middle.toArray(),
+      reach,
+      count: picked.length,
+      bytes: new Uint8Array(bytes.buffer),
+      index,
+    };
+  }
+
+  function describe(node, material) {
+    const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+    material.onBeforeCompile?.(shader);
+    const { uOutline, uHeight, uLength, uDensity } = shader.uniforms;
+    if (uHeight)
+      return { kind: KINDS.fur, shell: uHeight.value, extra: [uLength.value, uDensity.value] };
+    if (uOutline) return { kind: KINDS.outline, extra: [uOutline.value, 0] };
+    if (node.name.startsWith('scarf'))
+      return { kind: KINDS.scarf, extra: [Number(node.name.at(-1)), 0] };
+    if (material.isMeshToonMaterial) return { kind: KINDS.toon, extra: [0, 0] };
+    return { kind: material.isMeshStandardMaterial ? KINDS.standard : KINDS.plain, extra: [0, 0] };
+  }
+
+  /** Warna yang berbeda di setiap bulu: warna dasar, pendar, dan ujung bulunya. */
+  function colors(node, material, kind) {
+    const base = material.color.toArray();
+    const emissive = material.emissive
+      ? material.emissive.clone().multiplyScalar(material.emissiveIntensity).toArray()
+      : [0, 0, 0];
+    if (kind !== KINDS.fur) return [...base, ...emissive, 0, 0, 0];
+    // Kebalikan dari pencerahan lapisan di `fluff.ts`.
+    const top = node.parent.children
+      .at(-1)
+      .material.color.clone()
+      .multiplyScalar(1 / 1.06);
+    return [...base.map((value) => value / 0.72), ...emissive, ...top.toArray()];
+  }
+
+  async function scene(kind, coat) {
+    const stage = new Stage(document.createElement('canvas'));
+    stage.draw = () => {};
+    await stage.dress({ kind, coat, image: null });
+    const nodes = [];
+    const walk = (node) => {
+      if (node.isLight || node === stage.particles.group) return;
+      nodes.push(node);
+      node.children.forEach(walk);
+    };
+    stage.character.group.name = 'group';
+    walk(stage.scene);
+    const meshes = nodes.flatMap((node) => {
+      if (!node.isMesh) return [];
+      const look = describe(node, node.material);
+      return look.shell ? [] : [{ node, look, material: node.material }];
+    });
+    return { stage, nodes, meshes };
+  }
+
+  window.exportMascot = async (kind) => {
+    const coats = kind === 'meme' ? ['black'] : COATS;
+    const scenes = [];
+    for (const coat of coats) scenes.push(await scene(kind, coat));
+    const { nodes, meshes } = scenes[0];
+    const out = writer();
+    out.ints(0x4d4f4b54, nodes.length);
+    for (const node of nodes) {
+      out.ints(node.parent && nodes.includes(node.parent) ? nodes.indexOf(node.parent) : -1);
+      out.floats(...node.position.toArray(), ...node.quaternion.toArray(), ...node.scale.toArray());
+      out.text(node.name);
+    }
+    // Manik kalung dan ruas ekor memakai bentuk yang sama, jadi bentuknya hanya disimpan sekali.
+    const shapes = new Map();
+    const shapeOf = (geometry) => {
+      if (!geometry.attributes.position?.count) return -1;
+      const shape = packed(geometry);
+      const key = [shape.middle, shape.reach, shape.index.length, shape.bytes.join()].join('|');
+      if (!shapes.has(key)) shapes.set(key, { ...shape, id: shapes.size });
+      return shapes.get(key).id;
+    };
+    const ids = meshes.map(({ node }) => (node.name === 'wine' ? -1 : shapeOf(node.geometry)));
+    out.ints(shapes.size);
+    for (const { middle, reach, count, bytes, index } of shapes.values()) {
+      out.floats(...middle, reach);
+      out.ints(count, index.length);
+      out.raw(bytes);
+      const corners = new Uint16Array(index.length + (index.length % 2));
+      corners.set(index);
+      out.raw(corners);
+    }
+    out.ints(meshes.length, coats.length);
+    meshes.forEach(({ node, look, material }, at) => {
+      const map = !material.map ? 0 : node.name === 'face' ? 2 : 1;
+      out.ints(
+        nodes.indexOf(node),
+        ids[at],
+        look.kind,
+        material.side,
+        Number(material.transparent),
+      );
+      out.ints(Number(material.depthWrite), Number(material.toneMapped), map, node.renderOrder);
+      out.floats(material.opacity, material.roughness ?? 1, material.metalness ?? 0, ...look.extra);
+      out.text(material.name);
+      for (const other of scenes) {
+        const twin = other.meshes[at];
+        out.floats(...colors(twin.node, twin.material, look.kind));
+      }
+    });
+    window.result = out.done();
+    scenes.forEach(({ stage }) => stage.dispose());
+    return {
+      bytes: window.result.length,
+      nodes: nodes.length,
+      meshes: meshes.length,
+      shapes: shapes.size,
+    };
+  };
+  window.part = (from, size) => {
+    let text = '';
+    for (const byte of window.result.subarray(from, from + size)) text += String.fromCharCode(byte);
+    return btoa(text);
+  };
+  window.ready = true;
+</script>

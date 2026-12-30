@@ -1,7 +1,7 @@
 //! Jendela utama native di Windows. Setiap tab hanya membaca `State` dan menitipkan `Command`,
 //! jadi seluruh antarmuka bisa diuji tanpa jendela, database, atau internet.
 
-mod access;
+pub mod access;
 mod accounts;
 mod breakdown;
 mod chart;
@@ -9,11 +9,11 @@ mod connect;
 mod dialogs;
 mod header;
 mod insights;
-mod limit_math;
+pub mod limit_math;
 mod limits;
 pub mod mascot_image;
 pub mod model;
-mod parts;
+pub mod parts;
 mod prices;
 mod settings;
 #[cfg(test)]

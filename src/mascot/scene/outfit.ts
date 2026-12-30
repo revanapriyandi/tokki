@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { at } from './parts';
+import { at, named } from './parts';
 
 const GOLD = new THREE.Color('#e0a58c');
 
@@ -200,23 +200,29 @@ export function goblet() {
     -0.24,
     0,
   );
-  const wine = new THREE.Mesh(
-    new THREE.BufferGeometry(),
-    new THREE.MeshStandardMaterial({
-      color: '#8c1730',
-      roughness: 0.25,
-      emissive: '#4a0716',
-      emissiveIntensity: 0.6,
-    }),
+  const wine = named(
+    new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshStandardMaterial({
+        color: '#8c1730',
+        roughness: 0.25,
+        emissive: '#4a0716',
+        emissiveIntensity: 0.6,
+      }),
+    ),
+    'wine',
   );
-  const top = new THREE.Mesh(
-    new THREE.CircleGeometry(1, 36),
-    new THREE.MeshStandardMaterial({
-      color: '#c33a55',
-      roughness: 0.2,
-      emissive: '#5a0c1e',
-      emissiveIntensity: 0.5,
-    }),
+  const top = named(
+    new THREE.Mesh(
+      new THREE.CircleGeometry(1, 36),
+      new THREE.MeshStandardMaterial({
+        color: '#c33a55',
+        roughness: 0.2,
+        emissive: '#5a0c1e',
+        emissiveIntensity: 0.5,
+      }),
+    ),
+    'surface',
   );
   top.rotation.x = -Math.PI / 2;
   group.add(wine, top, bowl, lip, stem, foot);

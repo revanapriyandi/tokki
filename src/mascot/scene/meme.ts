@@ -3,7 +3,7 @@ import { MOOD_COLOR } from './colors';
 import { createFace } from './face';
 import { fluffy, roundGeometry } from './fluff';
 import { hop, tilt } from './motion';
-import { at, ball, blink, earShape, plain } from './parts';
+import { at, ball, blink, earShape, named, plain } from './parts';
 import type { Character, Emotion } from './types';
 
 const HEAD = 1.12;
@@ -35,7 +35,7 @@ function mask(x: number, y: number, z: number) {
 /** Kucing meme: putih dengan topeng oranye, telinga menyamping, dan tatapan kosong. */
 export function createMeme(): Character {
   const group = new THREE.Group();
-  const body = new THREE.Group();
+  const body = named(new THREE.Group(), 'body');
   body.add(at(fluffy(roundGeometry(1, [0.5, 0.56, 0.44]), WHITE), 0, 0.46, 0));
   for (const side of [-1, 1]) {
     body.add(
@@ -47,14 +47,14 @@ export function createMeme(): Character {
       ),
     );
   }
-  const bell = new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.35 });
+  const bell = named(new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.35 }), 'mood');
   const chime = at(new THREE.Group(), 0, 0.63, 0.5);
   chime.add(ball(bell, 0.075), at(ball(plain('#3a2a18'), 0.02, [1, 1.6, 0.6]), 0, -0.03, 0.066));
 
-  const head = at(new THREE.Group(), 0, HEAD, 0.06);
+  const head = named(at(new THREE.Group(), 0, HEAD, 0.06), 'head');
   head.add(fluffy(roundGeometry(1, RADII), { ...WHITE, patch: { color: ORANGE, amount: mask } }));
   const ears = [-1, 1].map((side) => {
-    const ear = at(new THREE.Group(), side * 0.46, 0.3, 0);
+    const ear = named(at(new THREE.Group(), side * 0.46, 0.3, 0), `ear${side}`);
     const outer = new THREE.ExtrudeGeometry(earShape(0.36, 0.46), {
       depth: 0.04,
       bevelEnabled: true,
@@ -111,8 +111,11 @@ export function createMeme(): Character {
     }
   }
 
-  const tail = Array.from({ length: TAIL_JOINTS }, () =>
-    fluffy(roundGeometry(0.095), { ...WHITE, color: '#e0964c', tip: '#f7c98b' }),
+  const tail = Array.from({ length: TAIL_JOINTS }, (_, index) =>
+    named(
+      fluffy(roundGeometry(0.095), { ...WHITE, color: '#e0964c', tip: '#f7c98b' }),
+      `tail${index}`,
+    ),
   );
   group.add(body, chime, head, ...tail);
 

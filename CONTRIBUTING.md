@@ -13,17 +13,22 @@ written in Indonesian first; every UI string also needs an English version in `s
 ## Two interfaces
 
 On Windows the interface is drawn directly with Win32 and GDI (`src-tauri/src/native`), because WebView2 alone needs
-about 80 MB. macOS and Linux use the web interface in `src`. The mascot is web on every system. Both read the same
+about 80 MB. macOS and Linux use the web interface in `src`. Both read the same
 texts and call the same commands in `src-tauri/src/commands.rs`, so a new feature needs a screen in each.
 
 - `native/canvas.rs` draws shapes, icons, and text. `native/ui.rs` handles input, focus, scrolling, and widgets.
 - `native/app` holds the screens. A screen reads `State` and leaves a `Command`; `work.rs` runs it on another thread.
 - Every widget registers a node with a name, which `access.rs` hands to screen readers.
 
+- `native/mascot` draws the 3D mascot with Direct3D 11. Its models come from `src/mascot/scene`: after changing a shape or
+  a color there, run `node scripts/export-mascots.mjs`. Movement (`motion.rs`) and faces (`face.rs`) are written twice,
+  so change them in both places. After editing `gpu.hlsl`, run `cargo test rebuild_shaders -- --ignored`.
+
 `cargo test native::` uses the whole window with sample data, without a screen. To look at every screen:
 
 ```sh
 TOKKI_SHOTS=/some/folder cargo test draws_every_screen -- --ignored
+TOKKI_PICTURES=/some/folder cargo test mascot::tests
 ```
 
 ## Testing the real app (Windows)
@@ -42,8 +47,11 @@ With an empty data folder, run `node scripts/connect.mjs`, `node scripts/interac
 `node scripts/drive.mjs shots`. They use the accounts on your computer and send a few limit checks.
 
 `node scripts/features.mjs` covers the command palette, sessions, and budget. `node scripts/glance.mjs`
-covers the taskbar text, the preview, row details, and filters. For `node scripts/mascot.mjs`, start
-the app without `TOKKI_TEST_WINDOW` and set the mascot to appear when Tokki is closed.
+covers the taskbar text, the preview, row details, and filters.
+
+For the mascot, set it to appear when Tokki is closed and start the app without `TOKKI_TEST_WINDOW`, then run
+`powershell -File scripts/mascot.ps1`. To test the web mascot on Windows, set `TOKKI_TEST_WINDOW` to `web` and run
+`node scripts/mascot.mjs`.
 
 `node scripts/accounts.mjs` covers account switching, live tool detection, and sync. It creates its own home folder with
 fake logins and refuses to run against real ones; its header shows how.

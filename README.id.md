@@ -190,7 +190,8 @@ Tokki menemukan sendiri akun Claude Code, Codex, Codex Switcher, dan Antigravity
   terbuka, dan 20 MB saat jendela utamanya terbuka.
 - Pembaruan otomatis mati sejak awal, dan hanya untuk Tokki yang dipasang lewat installer Windows. Installernya
   dicocokkan dengan checksum rilis di GitHub, tetapi belum ditandatangani.
-- Maskot memakai sekitar 220 MB memori selama tampil, dan tidak memakai apa pun bila dimatikan.
+- Di Windows, Tokki memakai sekitar 40 MB secara keseluruhan selama maskot tampil, karena digambar dengan Direct3D 11.
+  Di macOS dan Linux, maskot berjalan di webview yang butuh lebih banyak. Bila dimatikan, tidak memakai apa pun.
 
 ## Pengembangan
 

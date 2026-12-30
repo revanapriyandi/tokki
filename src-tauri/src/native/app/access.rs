@@ -7,25 +7,27 @@ use accesskit::{
 use accesskit_windows::{Adapter, HWND, LPARAM, QueuedEvents, WPARAM};
 
 use super::super::ui::{Request, Ui};
-use super::window::{REQUESTS, wake};
 
 const ROOT: NodeId = NodeId(1);
 
+/// Yang dikerjakan saat pembaca layar meminta sesuatu. Dipanggil dari thread lain.
+type Send = Box<dyn Fn(Request) + std::marker::Send>;
+
 pub struct Bridge(Adapter);
 
-struct Actions;
+struct Actions(Send);
 
 impl ActionHandler for Actions {
     fn do_action(&mut self, request: ActionRequest) {
         let id = request.target_node.0;
         let wanted = match (request.action, request.data) {
-            (Action::Click, _) => Request::Click(id),
+            // Tombol yang membuka sesuatu dilaporkan ke Windows sebagai buka dan tutup, bukan klik.
+            (Action::Click | Action::Expand | Action::Collapse, _) => Request::Click(id),
             (Action::Focus, _) => Request::Focus(id),
             (Action::SetValue, Some(ActionData::Value(text))) => Request::SetValue(id, text.into()),
             _ => return,
         };
-        REQUESTS.lock().unwrap().push(wanted);
-        wake();
+        self.0(wanted);
     }
 }
 
@@ -38,8 +40,8 @@ impl ActivationHandler for Now<'_> {
 }
 
 impl Bridge {
-    pub fn new(window: windows::Win32::Foundation::HWND) -> Self {
-        Self(Adapter::new(HWND(window.0), false, Actions))
+    pub fn new(window: windows::Win32::Foundation::HWND, send: Send) -> Self {
+        Self(Adapter::new(HWND(window.0), false, Actions(send)))
     }
 
     /// Hanya menyusun pohonnya bila memang ada yang membacanya.
@@ -108,6 +110,9 @@ fn tree(ui: &Ui) -> TreeUpdate {
         }
         if let Some(open) = one.expanded {
             node.set_expanded(open);
+            if one.clickable && !one.disabled {
+                node.add_action(if open { Action::Collapse } else { Action::Expand });
+            }
         }
         if let Some([value, least, most]) = one.range {
             node.set_numeric_value(value);

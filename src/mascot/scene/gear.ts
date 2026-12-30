@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { at, plain } from './parts';
+import { at, named, plain } from './parts';
 
 const SCARF = '#d8323c';
 
@@ -57,7 +57,10 @@ export function scarf() {
   const ends = [0, 1].map((index) => {
     const geometry = new THREE.PlaneGeometry(0.2, 0.62, 3, 14);
     geometry.translate(0, -0.31, 0);
-    const end = at(new THREE.Mesh(geometry, cloth), -0.3, 0, -0.16 - index * 0.06);
+    const end = named(
+      at(new THREE.Mesh(geometry, cloth), -0.3, 0, -0.16 - index * 0.06),
+      `scarf${index}`,
+    );
     group.add(end);
     return { end, rest: Float32Array.from(geometry.attributes.position!.array), index };
   });
