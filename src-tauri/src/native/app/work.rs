@@ -269,6 +269,7 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
             let known = permissions::read(app);
             reply(Box::new(move |state| state.permissions = Some(known)));
         }
+        Command::ShowMascot => mascot::show_now(app),
         Command::PickMascot { clean } => {
             let images = ["png", "jpg", "jpeg", "webp", "gif"];
             let picked = app.dialog().file().add_filter("PNG, JPG, WebP, GIF", &images).blocking_pick_file();

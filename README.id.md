@@ -126,8 +126,8 @@ Antarmukanya tersedia dalam bahasa Indonesia dan Inggris, dengan tema terang dan
 - **Log hanya dibaca.** Tokki mengubah login alat lain hanya bila Anda memilih akun lain untuknya.
 - **Tidak ada akun yang dicek ke internet tanpa persetujuan Anda.** Setiap login hanya dikirim ke penyedianya sendiri.
 - **Kunci API tersimpan di brankas sistem:** Windows Credential Manager, macOS Keychain, atau Secret Service.
-- **Dua permintaan lain:** sekali sehari Tokki mengambil versi terbarunya dan daftar harga dari GitHub. Keduanya bisa
-  dimatikan.
+- **Dua permintaan lain:** Tokki menanyakan versi terbarunya ke GitHub tiap 4 jam, dan mengambil daftar harga sekali
+  sehari. Keduanya bisa dimatikan.
 
 Data Tokki ada di `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`, atau `~/.config/Tokki`.
 

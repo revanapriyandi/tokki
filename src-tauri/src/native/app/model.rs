@@ -9,6 +9,7 @@ use super::parts::Brand;
 use crate::accounts::view::AccountView;
 use crate::commands::Connections;
 use crate::db::settings::Settings;
+use crate::paths::now_ms;
 use crate::permissions::{Page, Permissions};
 use crate::sources::Progress;
 use crate::state::Destination;
@@ -19,6 +20,7 @@ use crate::usage::price_list::ModelPrice;
 use crate::usage::range::Filter;
 use crate::usage::summary::Summary;
 
+const RECENT_CHECK_MS: i64 = 10 * 60 * 1000;
 pub const RANGES: [u64; 5] = [1, 7, 30, 90, 365];
 /// Sepadan dengan `LIVE_MS` di `live.rs`.
 const LIVE_MS: i64 = 10 * 60_000;
@@ -159,6 +161,7 @@ pub enum Command {
     OpenRelease,
     OpenWindowsSettings(Page),
     TestNotification,
+    ShowMascot,
     PickMascot {
         clean: bool,
     },
@@ -528,7 +531,17 @@ impl State {
             Tab::Sync => self.send(Command::LoadSync),
             Tab::Prices => self.send(Command::LoadPrices),
             Tab::Permissions => self.send(Command::LoadPermissions),
+            Tab::Updates | Tab::About => self.look_for_update(),
             _ => {}
+        }
+    }
+
+    /// Yang membuka halaman ini ingin tahu versi terbarunya sekarang, bukan menunggu jadwal berikutnya.
+    fn look_for_update(&mut self) {
+        let is_fresh = self.updates.checked_at.is_some_and(|time| now_ms() - time < RECENT_CHECK_MS);
+        if self.settings().check_updates && !is_fresh && self.updates.job != Job::Busy {
+            (self.updates.job, self.updates.error) = (Job::Busy, None);
+            self.send(Command::CheckUpdate);
         }
     }
 

@@ -1002,3 +1002,32 @@ fn the_dialog_closes_by_itself_once_the_account_is_connected() {
     assert_eq!(window.state.dialog, None);
     assert!(window.commands().contains(&Command::LoadAccounts));
 }
+
+#[test]
+fn a_new_version_is_found_and_offered_in_about() {
+    let mut window = Window::new(&DARK);
+    (window.state.updates.available, window.state.updates.checked_at) = (None, Some(0));
+    window.write(",");
+    window.commands();
+    window.click("Tentang");
+    assert_eq!(window.commands(), [Command::CheckUpdate]);
+    window.state.updates.job = super::model::Job::Idle;
+    (window.state.updates.available, window.state.updates.checked_at) =
+        (Some("9.0.0".into()), Some(crate::paths::now_ms()));
+    window.settle();
+    window.click("Pembaruan");
+    window.click("Tentang");
+    assert!(window.commands().is_empty(), "baru saja dicek");
+    window.click("Pasang versi 9.0.0");
+    assert_eq!(window.state.dialog, Some(Dialog::Update));
+}
+
+#[test]
+fn the_mascot_can_be_shown_from_its_page() {
+    let mut window = Window::new(&DARK);
+    window.write(",");
+    window.click("Maskot");
+    window.commands();
+    window.click("Tampilkan sekarang");
+    assert_eq!(window.commands(), [Command::ShowMascot]);
+}

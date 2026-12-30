@@ -284,11 +284,15 @@ pub fn mascot_dismiss(app: AppHandle) {
 
 /// Dari menu tray: menyembunyikan maskot, atau menampilkannya sekarang juga.
 pub fn toggle(app: &AppHandle) {
+    let Ok(settings) = load(app) else { return };
+    if is_shown(app, &settings) { dismiss(app, true) } else { show_now(app) }
+}
+
+/// Bila aturannya belum mengizinkan, misalnya karena jendelanya sedang terbuka, maskotnya menjadi selalu tampil.
+pub fn show_now(app: &AppHandle) {
     let Ok(mut settings) = load(app) else { return };
-    let shown = is_shown(app, &settings);
-    *app.state::<Mascot>().dismissed.lock().unwrap() = shown;
-    if !shown && !wanted(app, &settings) {
-        // Diminta tampil saat aturannya belum mengizinkan, misalnya jendelanya sedang terbuka.
+    *app.state::<Mascot>().dismissed.lock().unwrap() = false;
+    if !wanted(app, &settings) {
         settings.mascot = "always".into();
         let saved =
             db::open(&app.state::<AppState>().database).and_then(|conn| settings::save(&conn, &settings));
@@ -298,6 +302,12 @@ pub fn toggle(app: &AppHandle) {
         app.emit(SETTINGS_CHANGED, ()).ok();
     }
     sync(app);
+}
+
+/// Tombol di Pengaturan.
+#[tauri::command(async)]
+pub fn mascot_show(app: AppHandle) {
+    show_now(&app);
 }
 
 fn dismiss(app: &AppHandle, dismissed: bool) {

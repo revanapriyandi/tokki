@@ -67,6 +67,20 @@ const GROUPS: [(&str, &[Category]); 3] = [
                 ],
             ),
             category(
+                Tab::Mascot,
+                "mascot",
+                Icon::Cat,
+                &[
+                    "mascot.when",
+                    "mascot.kind",
+                    "mascot.coat",
+                    "mascot.size",
+                    "mascot.follows",
+                    "mascot.walk",
+                    "mascot.make",
+                ],
+            ),
+            category(
                 Tab::Alerts,
                 "alerts",
                 Icon::Bell,
@@ -79,6 +93,35 @@ const GROUPS: [(&str, &[Category]); 3] = [
                     "settings.notifyBudget",
                 ],
             ),
+            category(Tab::Shortcuts, "shortcuts", Icon::Keyboard, &["shortcuts.views", "palette.title"]),
+        ],
+    ),
+    (
+        "settings.group.data",
+        &[
+            category(
+                Tab::Accounts,
+                "accounts",
+                Icon::UsersRound,
+                &["settings.autoCheck", "settings.interval", "settings.gap", "settings.pauseOnMetered"],
+            ),
+            category(
+                Tab::Prices,
+                "prices",
+                Icon::CircleDollarSign,
+                &["prices.sync", "prices.auto", "prices.yours", "prices.add", "prices.copyFrom"],
+            ),
+            category(
+                Tab::Sync,
+                "sync",
+                Icon::RefreshCw,
+                &["sync.now", "sync.every", "sync.sources", "sync.openFolder", "sync.readAgain"],
+            ),
+        ],
+    ),
+    (
+        "settings.group.more",
+        &[
             category(
                 Tab::Updates,
                 "updates",
@@ -97,49 +140,6 @@ const GROUPS: [(&str, &[Category]); 3] = [
                 Icon::ShieldCheck,
                 &["permissions.notifications", "permissions.startup", "permissions.tray", "permissions.test"],
             ),
-        ],
-    ),
-    (
-        "settings.group.data",
-        &[
-            category(
-                Tab::Prices,
-                "prices",
-                Icon::CircleDollarSign,
-                &["prices.sync", "prices.auto", "prices.yours", "prices.add", "prices.copyFrom"],
-            ),
-            category(
-                Tab::Sync,
-                "sync",
-                Icon::RefreshCw,
-                &["sync.now", "sync.every", "sync.sources", "sync.openFolder", "sync.readAgain"],
-            ),
-            category(
-                Tab::Accounts,
-                "accounts",
-                Icon::UsersRound,
-                &["settings.autoCheck", "settings.interval", "settings.gap", "settings.pauseOnMetered"],
-            ),
-        ],
-    ),
-    (
-        "settings.group.more",
-        &[
-            category(
-                Tab::Mascot,
-                "mascot",
-                Icon::Cat,
-                &[
-                    "mascot.when",
-                    "mascot.kind",
-                    "mascot.coat",
-                    "mascot.size",
-                    "mascot.follows",
-                    "mascot.walk",
-                    "mascot.make",
-                ],
-            ),
-            category(Tab::Shortcuts, "shortcuts", Icon::Keyboard, &["shortcuts.views", "palette.title"]),
             category(Tab::About, "about", Icon::Info, &["about.source", "about.issue", "updates.notes"]),
         ],
     ),
@@ -253,6 +253,9 @@ fn categories(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
         let color = if chosen { ui.theme.ink } else { ui.theme.muted };
         ui.icon(one.icon, Rect::new(row.x + 12.0, row.y, 16.0, 36.0), 16.0, color);
         ui.left(title, Rect::new(row.x + 40.0, row.y, row.w - 44.0, 36.0), STRONG, ui.theme.ink);
+        if one.tab == Tab::Updates && state.updates.available.is_some() {
+            ui.fill(Rect::new(row.right() - 22.0, row.y + 14.0, 8.0, 8.0), 4.0, ui.theme.good_fill);
+        }
         for (line, label) in labels.iter().enumerate() {
             let place = Rect::new(row.x + 40.0, row.y + 29.0 + line as f32 * 18.0, row.w - 48.0, 18.0);
             ui.left(label, place, SMALL, ui.theme.muted);
@@ -436,7 +439,20 @@ fn about(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     ui.say(Role::Heading, &name, line);
     ui.paragraph(words.t("about.tagline"), x + 72.0, y + 32.0, w - 72.0, BODY, ui.theme.muted);
     let mut y = y + 76.0;
+    let (note, color) = update_note(ui, state);
+    if !note.is_empty() {
+        y += ui.paragraph(&note, x, y, w, BODY, color) + 14.0;
+    }
     let mut left = x;
+    if let Some(version) = state.updates.available.clone() {
+        let text = words.fill("updates.install", &[("version", &version)]);
+        let button = Button::new(&text).solid().icon(Icon::Download).busy(state.updates.installing);
+        let wide = ui.button_width(&button);
+        if ui.button("pasang dari tentang", left, y, wide, &button) {
+            state.open(Some(Dialog::Update));
+        }
+        left += wide + 8.0;
+    }
     for (key, command) in [
         ("updates.notes", Command::OpenRelease),
         ("about.source", Command::OpenSource),
@@ -623,6 +639,10 @@ fn mascot(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let frame = Rect::new(x, top, 190.0, 218.0);
     ui.fill(frame, 12.0, ui.theme.sunken);
     still(ui, state, &settings, frame);
+    let show = Button::new(words.t("mascot.showNow")).solid();
+    if ui.button("tampilkan maskot", x, frame.bottom() + 10.0, frame.w, &show) {
+        state.send(Command::ShowMascot);
+    }
     let mut rows = Rows::new(x + 214.0, top, w - 214.0);
     let when = ["always", "minimized", "hidden", "off"];
     if let Some(value) = pick_name(ui, &mut rows, "mascot.when", "mascotWhen", &when, &settings.mascot) {
@@ -662,7 +682,7 @@ fn mascot(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
         let account = index.checked_sub(1).map(|index| accounts[index].0.clone()).unwrap_or_default();
         state.change(|settings| settings.mascot_account = account);
     }
-    let y = rows.y.max(frame.bottom()) + 14.0;
+    let y = rows.y.max(frame.bottom() + 42.0) + 14.0;
     ui.rule(x, y, w);
     let mut rows = Rows::new(x, y + 15.0, w);
     let (label, hint) = (words.t("mascot.walk"), words.t("mascot.walkHint"));
@@ -726,22 +746,29 @@ fn image_maker(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     bottom
 }
 
+/// Hasil pengecekan versi, dipakai di Pembaruan dan Tentang.
+fn update_note(ui: &Ui, state: &State) -> (String, u32) {
+    let words = ui.words;
+    let checked = state.updates.checked_at.map(|time| words.relative(time, ui.now));
+    let checked = checked.map(|time| words.fill("updates.checked", &[("time", &time)])).unwrap_or_default();
+    match (&state.updates.error, state.updates.job, &state.updates.available) {
+        (Some(error), ..) => (words.t(&format!("updateError.{error}")).to_owned(), ui.theme.bad),
+        _ if state.updates.installing => (words.t("updates.installing").to_owned(), ui.theme.muted),
+        (_, Job::Failed, _) => (words.t("updates.failed").to_owned(), ui.theme.bad),
+        (_, _, Some(version)) => (words.fill("update.available", &[("version", version)]), ui.theme.good),
+        (_, Job::Busy, None) => (words.t("updates.checking").to_owned(), ui.theme.muted),
+        (_, _, None) if checked.is_empty() => (String::new(), ui.theme.muted),
+        _ => (format!("{} {checked}", words.t("updates.latest")), ui.theme.muted),
+    }
+}
+
 fn updates(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
     let settings = state.settings();
     let mut y = y;
     let installed = words.fill("updates.current", &[("version", update::CURRENT)]);
     ui.paragraph(&installed, x, y, w, STRONG, ui.theme.ink);
-    let checked = state.updates.checked_at.map(|time| words.relative(time, ui.now));
-    let checked = checked.map(|time| words.fill("updates.checked", &[("time", &time)])).unwrap_or_default();
-    let (note, color) = match (&state.updates.error, state.updates.job, &state.updates.available) {
-        (Some(error), ..) => (words.t(&format!("updateError.{error}")).to_owned(), ui.theme.bad),
-        _ if state.updates.installing => (words.t("updates.installing").to_owned(), ui.theme.muted),
-        (_, Job::Failed, _) => (words.t("updates.failed").to_owned(), ui.theme.bad),
-        (_, _, Some(version)) => (words.fill("update.available", &[("version", version)]), ui.theme.good),
-        (_, _, None) if checked.is_empty() => (String::new(), ui.theme.muted),
-        _ => (format!("{} {checked}", words.t("updates.latest")), ui.theme.muted),
-    };
+    let (note, color) = update_note(ui, state);
     if !note.is_empty() {
         let height = ui.paragraph(&note, x, y + 22.0, w, BODY, color);
         ui.nodes.pop();

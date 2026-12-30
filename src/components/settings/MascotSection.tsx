@@ -38,7 +38,12 @@ export function MascotSection() {
   return (
     <Section title={t('mascot.section')} hint={t('mascot.sectionHint')}>
       <div className="grid gap-5 grid-cols-[190px_1fr]">
-        <Preview settings={settings} version={version} />
+        <div className="grid content-start gap-2.5">
+          <Preview settings={settings} version={version} />
+          <Button variant="solid" onClick={() => void api.mascotShow()}>
+            {t('mascot.showNow')}
+          </Button>
+        </div>
         <div className="grid content-start gap-4">
           <PickerField
             label={t('mascot.when')}

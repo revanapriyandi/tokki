@@ -78,6 +78,7 @@ export const api = {
   githubCancel: () => invoke<void>('github_cancel'),
   disconnect: (id: string) => invoke<void>('disconnect_account', { id }),
   /** Hilang dari daftar. Login di alat aslinya tidak disentuh. */
+  mascotShow: () => invoke<void>('mascot_show'),
   removeAccount: (id: string) => invoke<void>('remove_account', { id }),
   removedAccounts: () => invoke<number>('removed_accounts'),
   restoreAccounts: () => invoke<void>('restore_accounts'),

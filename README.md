@@ -126,8 +126,8 @@ The interface is available in English and Indonesian, with light and dark themes
 - **Logs are opened read-only.** Tokki changes another tool's login only when you choose a different account for it.
 - **No account is checked online without your approval.** Each login is sent only to its own provider.
 - **API keys stay in your system's vault:** Windows Credential Manager, macOS Keychain, or Secret Service.
-- **Two other requests:** once a day, Tokki asks GitHub for its latest version and for the price list. You can turn
-  each off.
+- **Two other requests:** Tokki asks GitHub for its latest version every 4 hours and for the price list once a day.
+  You can turn each off.
 
 Tokki keeps its data in `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`, or `~/.config/Tokki`.
 

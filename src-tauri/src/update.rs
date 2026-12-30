@@ -14,7 +14,7 @@ use crate::state::UPDATE_FOUND;
 const API: &str = "https://api.github.com/repos/revanapriyandi/tokki/releases/latest";
 pub const PAGE: &str = "https://github.com/revanapriyandi/tokki/releases/latest";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
-const INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
+const INTERVAL_MS: i64 = 4 * 60 * 60 * 1000;
 pub const CHECKED_AT: &str = "updateCheckedAt";
 /// Pemasangan otomatis yang gagal tidak diulang terus untuk versi yang sama.
 const TRIED: &str = "updateTried";
@@ -25,7 +25,7 @@ pub fn may_connect(conn: &Connection) -> Result<bool> {
     Ok(answered || view::list(conn)?.iter().all(|account| account.status != "pending"))
 }
 
-/// Sekali sehari.
+/// Beberapa kali sehari.
 pub fn check_if_due(
     app: &AppHandle,
     conn: &Connection,
