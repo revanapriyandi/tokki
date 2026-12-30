@@ -555,5 +555,9 @@
   "statusHint.signedOutDesktop": "In use in Claude Desktop. Sign in once through Connect an account to read its limits.",
   "statusHint.connectedRenewed": "The login renews itself while auto check is on.",
   "updates.checking": "Checking for a new version.",
-  "mascot.showNow": "Show now"
+  "mascot.showNow": "Show now",
+  "mascot.show": "Show mascot",
+  "mascot.hideNow": "Hide mascot",
+  "mascot.toggle": "Show or hide the mascot",
+  "updates.look": "Check for updates"
 }

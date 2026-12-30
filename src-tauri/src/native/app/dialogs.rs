@@ -93,7 +93,7 @@ fn title_row(ui: &mut Ui, title: &str, note: &str, panel: Rect) -> bool {
 }
 
 pub fn shortcuts(ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
-    let rows: [(&[&str], &str); 13] = [
+    let rows: [(&[&str], &str); 15] = [
         (&["1", "2", "3", "4"], "shortcuts.views"),
         (&["[", "]"], "shortcuts.range"),
         (&["Ctrl", "K"], "palette.title"),
@@ -102,6 +102,8 @@ pub fn shortcuts(ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
         (&["C"], "limits.checkAll"),
         (&["N"], "connections.add"),
         (&["E"], "breakdown.export"),
+        (&["M"], "mascot.toggle"),
+        (&["U"], "updates.look"),
         (&[","], "shortcuts.settings"),
         (&["Tab"], "shortcuts.focus"),
         (&["Esc"], "shortcuts.back"),
@@ -349,6 +351,8 @@ enum Act {
     CheckAll,
     Refresh,
     Export,
+    Mascot,
+    Update,
     Settings,
     Shortcuts,
     Range(u64),
@@ -375,6 +379,8 @@ fn entries(ui: &Ui, state: &State) -> Vec<(&'static str, Vec<Entry>)> {
         plain("limits.checkAll", "C", Act::CheckAll),
         plain("app.refresh", "R", Act::Refresh),
         plain("breakdown.export", "E", Act::Export),
+        plain("mascot.toggle", "M", Act::Mascot),
+        plain("updates.look", "U", Act::Update),
         plain("app.settings", ",", Act::Settings),
         plain("app.shortcuts", "?", Act::Shortcuts),
     ];
@@ -486,6 +492,8 @@ fn run(state: &mut State, act: Act) {
             state.exporting = true;
             state.send(Command::Export(filter));
         }
+        Act::Mascot => state.send(Command::ToggleMascot),
+        Act::Update => state.seek_update(),
         Act::Settings => state.open(Some(Dialog::Settings)),
         Act::Shortcuts => state.open(Some(Dialog::Shortcuts)),
         Act::Range(days) => {

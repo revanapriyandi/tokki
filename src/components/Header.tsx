@@ -1,4 +1,4 @@
-import { Keyboard, RefreshCw, Search, Settings as SettingsIcon } from 'lucide-react';
+import { Cat, Keyboard, RefreshCw, Search, Settings as SettingsIcon } from 'lucide-react';
 import clsx from 'clsx';
 import { motion } from 'motion/react';
 import { RadioGroup } from 'radix-ui';
@@ -34,6 +34,7 @@ type Props = {
   onRefresh: () => void;
   onSettings: () => void;
   onShortcuts: () => void;
+  onMascot: () => void;
 };
 
 /** Bilah judul sekaligus navigasi, lalu saringan untuk tampilan pemakaian. Bagian kosongnya menggeser jendela. */
@@ -64,6 +65,9 @@ export function Header(props: Props) {
               aria-hidden
               className={scanning ? 'size-4 motion-safe:animate-spin' : 'size-4'}
             />
+          </Command>
+          <Command label={t('mascot.toggle')} keys="M" onClick={props.onMascot}>
+            <Cat aria-hidden className="size-4" />
           </Command>
           <Command label={t('app.shortcuts')} keys="?" onClick={props.onShortcuts}>
             <Keyboard aria-hidden className="size-4" />

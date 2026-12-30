@@ -74,6 +74,7 @@ pub fn run() {
             mascot::mascot_stop,
             mascot::mascot_dismiss,
             mascot::mascot_show,
+            mascot::mascot_toggle,
             mascot::mascot_look,
             mascot::mascot_image,
             mascot::save_mascot_image,

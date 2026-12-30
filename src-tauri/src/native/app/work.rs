@@ -270,6 +270,7 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
             reply(Box::new(move |state| state.permissions = Some(known)));
         }
         Command::ShowMascot => mascot::show_now(app),
+        Command::ToggleMascot => mascot::toggle(app),
         Command::PickMascot { clean } => {
             let images = ["png", "jpg", "jpeg", "webp", "gif"];
             let picked = app.dialog().file().add_filter("PNG, JPG, WebP, GIF", &images).blocking_pick_file();
@@ -295,8 +296,9 @@ fn extras(app: &AppHandle, reply: &impl Fn(Change)) {
     let available = commands::available_update(state()).ok().flatten();
     let checked = db::open(&state().database).ok().and_then(|conn| checked_at(&conn));
     let autostart = commands::get_autostart(app.clone()).unwrap_or(false);
+    let mascot_shown = mascot::is_open(app);
     reply(Box::new(move |state| {
-        (state.live, state.autostart) = (live, autostart);
+        (state.live, state.autostart, state.mascot_shown) = (live, autostart, mascot_shown);
         // Kabar dari pemindai selalu lebih baru daripada salinan ini, yang bisa datang terlambat.
         state.progress.get_or_insert(progress);
         (state.updates.available, state.updates.checked_at) = (available, checked);

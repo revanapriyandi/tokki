@@ -22,12 +22,14 @@ pub fn draw(ui: &mut Ui, state: &mut State) -> f32 {
     logo(ui, Rect::new(20.0, 13.0, 22.0, 22.0));
     views(ui, state);
 
-    let mut x = ui.size.0 - 3.0 * CONTROL - 8.0 - 4.0 * 34.0;
+    let mut x = ui.size.0 - 3.0 * CONTROL - 8.0 - 5.0 * 34.0;
     let scanning = state.progress.is_some_and(|progress| progress.scanning);
     let words = ui.words;
+    let mascot = if state.mascot_shown { "mascot.hideNow" } else { "mascot.show" };
     let commands = [
         (Icon::Search, "palette.title", "Ctrl+K"),
         (Icon::RefreshCw, "app.refresh", "R"),
+        (Icon::Cat, mascot, "M"),
         (Icon::Keyboard, "app.shortcuts", "?"),
         (Icon::Settings, "app.settings", ","),
     ];
@@ -39,12 +41,14 @@ pub fn draw(ui: &mut Ui, state: &mut State) -> f32 {
             ui.node(id(key), area, Node::new(Role::Button, label).disabled(true));
             false
         } else {
-            ui.icon_button(key, x, 8.0, icon, label, &format!("{label} ({shortcut})"))
+            let name = if icon == Icon::Cat { "maskot" } else { key };
+            ui.icon_button(name, x, 8.0, icon, label, &format!("{label} ({shortcut})"))
         };
         if clicked {
             match icon {
                 Icon::Search => state.open(Some(Dialog::Palette)),
                 Icon::RefreshCw => state.refresh(),
+                Icon::Cat => state.send(Command::ToggleMascot),
                 Icon::Keyboard => state.open(Some(Dialog::Shortcuts)),
                 _ => state.open(Some(Dialog::Settings)),
             }

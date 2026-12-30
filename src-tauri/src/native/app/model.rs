@@ -162,6 +162,7 @@ pub enum Command {
     OpenWindowsSettings(Page),
     TestNotification,
     ShowMascot,
+    ToggleMascot,
     PickMascot {
         clean: bool,
     },
@@ -264,6 +265,7 @@ pub struct State {
     /// Jumlah harga yang berubah pada sinkron terakhir.
     pub prices_changed: Option<usize>,
     pub autostart: bool,
+    pub mascot_shown: bool,
     pub permissions: Option<Permissions>,
     pub updates: Updates,
 
@@ -346,6 +348,7 @@ impl Default for State {
             price_list: None,
             prices_changed: None,
             autostart: false,
+            mascot_shown: false,
             permissions: None,
             updates: Updates::default(),
             dialog: None,
@@ -469,6 +472,9 @@ impl State {
         if to.view == "settings" {
             return self.open(Some(Dialog::Settings));
         }
+        if to.view == "updates" {
+            return self.seek_update();
+        }
         if to.view == "update" {
             return self.open(Some(Dialog::Update));
         }
@@ -539,10 +545,23 @@ impl State {
     /// Yang membuka halaman ini ingin tahu versi terbarunya sekarang, bukan menunggu jadwal berikutnya.
     fn look_for_update(&mut self) {
         let is_fresh = self.updates.checked_at.is_some_and(|time| now_ms() - time < RECENT_CHECK_MS);
-        if self.settings().check_updates && !is_fresh && self.updates.job != Job::Busy {
+        if self.settings().check_updates && !is_fresh {
+            self.check_update();
+        }
+    }
+
+    pub fn check_update(&mut self) {
+        if self.updates.job != Job::Busy {
             (self.updates.job, self.updates.error) = (Job::Busy, None);
             self.send(Command::CheckUpdate);
         }
+    }
+
+    /// Diminta langsung oleh pengguna, jadi selalu dicek, juga bila cek otomatisnya mati.
+    pub fn seek_update(&mut self) {
+        self.tab = Tab::Updates;
+        self.open(Some(Dialog::Settings));
+        self.check_update();
     }
 
     /// Menyimpan anggaran yang sedang diketik.

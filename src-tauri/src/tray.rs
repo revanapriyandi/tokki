@@ -71,6 +71,7 @@ fn act(app: &AppHandle, action: &str) {
         "check" => drop(app.state::<AppState>().check.send(Request::All)),
         "rescan" => drop(app.state::<AppState>().rescan.send(())),
         "settings" => go(app, to("settings")),
+        "updates" => go(app, to("updates")),
         "connect" => go(app, to("connections")),
         // Di luar Windows, versi baru diunduh dari halaman rilisnya.
         "update" if cfg!(windows) => go(app, to("update")),

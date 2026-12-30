@@ -40,8 +40,8 @@ use super::model::{Change, Command, State};
 use super::{access, work};
 use crate::paths::now_ms;
 use crate::state::{
-    ACCOUNTS_CHANGED, AppState, LOGIN_PAGE, NAVIGATE, SCAN_PROGRESS, SETTINGS_CHANGED, UPDATE_FOUND,
-    USAGE_CHANGED,
+    ACCOUNTS_CHANGED, AppState, LOGIN_PAGE, MASCOT_CHANGED, NAVIGATE, SCAN_PROGRESS, SETTINGS_CHANGED,
+    UPDATE_FOUND, USAGE_CHANGED,
 };
 use crate::tray::MainWindow;
 use crate::{mascot, taskbar};
@@ -279,6 +279,7 @@ fn listen(app: &AppHandle, target: Target, reply: &Sender<Change>) -> Vec<tauri:
         }),
         on(ACCOUNTS_CHANGED, |state, _| state.send(Command::LoadAccounts)),
         on(SETTINGS_CHANGED, |state, _| state.send(Command::LoadSettings)),
+        on(MASCOT_CHANGED, |state, _| state.send(Command::LoadExtras)),
         on(UPDATE_FOUND, |state, _| state.send(Command::LoadExtras)),
         on(LOGIN_PAGE, |state, page| state.attempt.page = serde_json::from_str(page).unwrap_or_default()),
         on(SCAN_PROGRESS, |state, text| {

@@ -114,6 +114,8 @@ near the cap, and celebrates a reset. Pick a character, make one from your own i
 | `C` | Check all accounts |
 | `N` | Connect an account |
 | `E` | Export CSV |
+| `M` | Show or hide the mascot |
+| `U` | Check for updates (Windows) |
 | `,` | Settings |
 | `?` | All shortcuts |
 

@@ -98,6 +98,7 @@ function Dashboard() {
       n: () => setDialog('connect'),
       c: () => void api.check(null),
       e: () => void api.exportCsv(filter),
+      m: () => void api.mascotToggle(),
       '[': () => stepRange(-1),
       ']': () => stepRange(1),
       '/': () => setPalette(true),
@@ -160,6 +161,7 @@ function Dashboard() {
           keys: 'E',
           run: () => void api.exportCsv(filter),
         },
+        { id: 'mascot', label: t('mascot.toggle'), keys: 'M', run: () => void api.mascotToggle() },
         { id: 'settings', label: t('app.settings'), keys: ',', run: () => setDialog('settings') },
         {
           id: 'shortcuts',
@@ -211,6 +213,7 @@ function Dashboard() {
         pending={pending.length}
         onSettings={() => setDialog('settings')}
         onShortcuts={() => setDialog('shortcuts')}
+        onMascot={() => void api.mascotToggle()}
         filter={filter}
         onFilter={changeFilter}
         projects={usage.data?.projectOptions ?? []}

@@ -15,6 +15,7 @@ pub const USAGE_CHANGED: &str = "usage-changed";
 pub const ACCOUNTS_CHANGED: &str = "accounts-changed";
 pub const UPDATE_FOUND: &str = "update-found";
 pub const SETTINGS_CHANGED: &str = "settings-changed";
+pub const MASCOT_CHANGED: &str = "mascot-changed";
 /// Alamat halaman login, untuk disalin bila browser tidak terbuka.
 pub const LOGIN_PAGE: &str = "login-page";
 pub const NAVIGATE: &str = "navigate";

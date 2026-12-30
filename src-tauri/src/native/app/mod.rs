@@ -96,6 +96,8 @@ fn shortcuts(ui: &mut Ui, state: &mut State) {
             'n' | 'N' => state.open(Some(Dialog::Connect)),
             'c' | 'C' => state.send(Command::Check(None)),
             'e' | 'E' => state.send(Command::Export(state.filter())),
+            'm' | 'M' => state.send(Command::ToggleMascot),
+            'u' | 'U' => state.seek_update(),
             '[' | ']' => state.step_range(letter == ']'),
             '/' => state.open(Some(Dialog::Palette)),
             ',' => state.open(Some(Dialog::Settings)),

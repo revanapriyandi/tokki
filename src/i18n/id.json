@@ -555,5 +555,9 @@
   "statusHint.signedOutDesktop": "Sedang dipakai di Claude Desktop. Masuk sekali lewat Hubungkan akun supaya limitnya terbaca.",
   "statusHint.connectedRenewed": "Loginnya diperbarui sendiri selama cek otomatis menyala.",
   "updates.checking": "Mengecek versi terbaru.",
-  "mascot.showNow": "Tampilkan sekarang"
+  "mascot.showNow": "Tampilkan sekarang",
+  "mascot.show": "Tampilkan maskot",
+  "mascot.hideNow": "Sembunyikan maskot",
+  "mascot.toggle": "Tampilkan atau sembunyikan maskot",
+  "updates.look": "Cek pembaruan"
 }

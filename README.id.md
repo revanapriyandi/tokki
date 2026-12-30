@@ -114,6 +114,8 @@ menjelang batas, dan senang setelah reset. Pilih bentuknya, buat dari gambar sen
 | `C` | Cek semua akun |
 | `N` | Hubungkan akun |
 | `E` | Ekspor CSV |
+| `M` | Tampilkan atau sembunyikan maskot |
+| `U` | Cek pembaruan (Windows) |
 | `,` | Pengaturan |
 | `?` | Semua pintasan |
 

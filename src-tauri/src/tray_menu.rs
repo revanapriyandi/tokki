@@ -74,6 +74,10 @@ pub fn lines(facts: &Facts) -> Vec<Line> {
     all.push(say("check", "Cek semua akun", "Check all accounts"));
     all.push(say("rescan", "Baca ulang log", "Read the logs again"));
     all.push(say("settings", "Pengaturan...", "Settings..."));
+    // Di luar Windows belum ada halaman pembaruan, dan versi baru yang sudah ditemukan ada di baris teratas.
+    if cfg!(windows) && facts.version.is_none() {
+        all.push(say("updates", "Cek pembaruan...", "Check for updates..."));
+    }
     all.push(Line::Split);
     all.push(say("restart", "Mulai ulang Tokki", "Restart Tokki"));
     all.push(say("quit", "Keluar", "Quit"));
@@ -258,9 +262,11 @@ mod tests {
             lines(&facts).into_iter().filter_map(id).collect::<Vec<_>>()
         };
         let plain = ids(Facts::default());
-        assert_eq!(plain, ["open", "preview", "place", "check", "rescan", "settings", "restart", "quit"]);
+        assert_eq!(plain.contains(&"updates"), cfg!(windows));
+        let always: Vec<_> = plain.into_iter().filter(|id| *id != "updates").collect();
+        assert_eq!(always, ["open", "preview", "place", "check", "rescan", "settings", "restart", "quit"]);
         let full =
             ids(Facts { version: Some("9.0.0".into()), mascot_hidden: Some(true), ..Default::default() });
-        assert!(full[0] == "update" && full.contains(&"mascot"));
+        assert!(full[0] == "update" && full.contains(&"mascot") && !full.contains(&"updates"));
     }
 }

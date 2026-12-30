@@ -17,7 +17,7 @@ use tauri::{
 use crate::db;
 use crate::db::settings::{self, Settings};
 use crate::paths::data_dir;
-use crate::state::{AppState, SETTINGS_CHANGED};
+use crate::state::{AppState, MASCOT_CHANGED, SETTINGS_CHANGED};
 use crate::tray::{self, MainWindow};
 
 pub const LABEL: &str = "mascot";
@@ -78,6 +78,7 @@ pub fn sync(app: &AppHandle) {
         // Tulisan di menu tray ikut berubah.
         if app.state::<Mascot>().shown.swap(show, Ordering::Relaxed) != show {
             refresh_tray(&app);
+            app.emit(MASCOT_CHANGED, ()).ok();
         }
         #[cfg(windows)]
         if !tray::wants_web() {
@@ -283,6 +284,11 @@ pub fn mascot_dismiss(app: AppHandle) {
 }
 
 /// Dari menu tray: menyembunyikan maskot, atau menampilkannya sekarang juga.
+/// Keadaan terakhir di layar, menurut `sync`.
+pub fn is_open(app: &AppHandle) -> bool {
+    app.state::<Mascot>().shown.load(Ordering::Relaxed)
+}
+
 pub fn toggle(app: &AppHandle) {
     let Ok(settings) = load(app) else { return };
     if is_shown(app, &settings) { dismiss(app, true) } else { show_now(app) }
@@ -308,6 +314,11 @@ pub fn show_now(app: &AppHandle) {
 #[tauri::command(async)]
 pub fn mascot_show(app: AppHandle) {
     show_now(&app);
+}
+
+#[tauri::command]
+pub fn mascot_toggle(app: AppHandle) {
+    toggle(&app);
 }
 
 fn dismiss(app: &AppHandle, dismissed: bool) {

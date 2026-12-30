@@ -1031,3 +1031,36 @@ fn the_mascot_can_be_shown_from_its_page() {
     window.click("Tampilkan sekarang");
     assert_eq!(window.commands(), [Command::ShowMascot]);
 }
+
+#[test]
+fn the_mascot_button_follows_what_is_on_screen() {
+    let mut window = Window::new(&DARK);
+    window.commands();
+    window.click("Tampilkan maskot");
+    assert_eq!(window.commands(), [Command::ToggleMascot]);
+    window.state.mascot_shown = true;
+    window.settle();
+    window.click("Sembunyikan maskot");
+    window.write("m");
+    assert_eq!(window.commands(), [Command::ToggleMascot, Command::ToggleMascot]);
+}
+
+#[test]
+fn asking_for_an_update_always_checks() {
+    let mut window = Window::new(&DARK);
+    // Baru saja dicek, dan cek otomatisnya mati: permintaan langsung tetap dijalankan.
+    window.state.updates.checked_at = Some(crate::paths::now_ms());
+    window.state.change(|settings| settings.check_updates = false);
+    window.commands();
+    window.write("u");
+    assert_eq!(window.state.dialog, Some(Dialog::Settings));
+    assert_eq!(window.commands(), [Command::CheckUpdate]);
+    window.write("u");
+    assert!(window.commands().is_empty(), "masih mengecek");
+    window.state.updates.job = super::model::Job::Idle;
+    window.settle();
+    window.click("Tentang");
+    window.commands();
+    window.click("Cek pembaruan");
+    assert_eq!(window.commands(), [Command::CheckUpdate]);
+}

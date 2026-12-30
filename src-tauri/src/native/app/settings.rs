@@ -453,6 +453,15 @@ fn about(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
         }
         left += wide + 8.0;
     }
+    let button = Button::new(words.t("updates.look")).busy(state.updates.job == Job::Busy);
+    let button =
+        if state.updates.available.is_some() { button } else { button.icon(Icon::RefreshCw).solid() };
+    let wide = ui.button_width(&button);
+    if ui.button("cek dari tentang", left, y, wide, &button) {
+        state.check_update();
+    }
+    y += 40.0;
+    left = x;
     for (key, command) in [
         ("updates.notes", Command::OpenRelease),
         ("about.source", Command::OpenSource),
@@ -789,8 +798,7 @@ fn updates(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let button = Button::new(words.t("updates.check")).busy(state.updates.job == Job::Busy);
     let wide = ui.button_width(&button);
     if ui.button("cek pembaruan", left, y, wide, &button) {
-        (state.updates.job, state.updates.error) = (Job::Busy, None);
-        state.send(Command::CheckUpdate);
+        state.check_update();
     }
     if ui.button("catatan rilis", left + wide + 4.0, y, 0.0, &Button::new(words.t("updates.notes")).quiet()) {
         state.send(Command::OpenRelease);

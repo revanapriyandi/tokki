@@ -1,5 +1,7 @@
 # Uji jendela utama native lewat UI Automation, jalur yang sama dengan pembaca layar.
 # Jalankan aplikasinya seperti di CONTRIBUTING.md, dengan TOKKI_TEST_WINDOW=1 dan bahasa Indonesia.
+# -App memilih prosesnya, supaya Tokki yang terpasang tidak ikut diklik.
+param([string]$App = 'tokki')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @'
@@ -11,11 +13,21 @@ public static class Native {
   [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
 }
 '@
 $none = [NullString]::Value
-$handle = [Native]::FindWindowW('TokkiMain', $none)
+function Own($parent, $class) {
+  $one = [IntPtr]::Zero
+  while (($one = [Native]::FindWindowExW($parent, $one, $class, $none)) -ne 0) {
+    $owner = 0
+    [void][Native]::GetWindowThreadProcessId($one, [ref]$owner)
+    if ((Get-Process -Id $owner).ProcessName -eq $App) { return $one }
+  }
+  [IntPtr]::Zero
+}
+$handle = Own ([IntPtr]::Zero) 'TokkiMain'
 if ($handle -eq 0) { throw 'jendela tidak ditemukan' }
 $window = [Windows.Automation.AutomationElement]::FromHandle($handle)
 $everything = [Windows.Automation.Condition]::TrueCondition
@@ -57,6 +69,23 @@ Step 'data asli tampil dan setiap tab terbuka' {
   Press 'Koneksi'; Check (Has 'Alat AI di komputer ini') 'alat'
   Press 'Token'
 }
+function MascotIs($shown) {
+  foreach ($try in 1..80) {
+    if ([Native]::IsWindowVisible((Own ([IntPtr]::Zero) 'TokkiMascot')) -eq $shown) { return $true }
+    Start-Sleep -Milliseconds 100
+  }
+  $false
+}
+Step 'maskot tampil dan hilang dari bilah atas' {
+  Press 'Tampilkan maskot'; Check (MascotIs $true) 'maskot tampil'
+  Press 'Sembunyikan maskot'; Check (MascotIs $false) 'maskot hilang'
+  Check (Has 'Tampilkan maskot') 'tulisan tombolnya kembali'
+}
+Step 'versi baru dicek dari Tentang' {
+  Press 'Pengaturan'; Press 'Tentang'; Press 'Cek pembaruan'
+  Check ((Has 'Belum ada versi yang lebih baru') -or (Has 'tersedia')) 'hasil cek versi'
+  Press 'Kembali'
+}
 Step 'rentang waktu memuat ringkasan baru' {
   Press '30 hari'; Check (Has '30 hari sebelumnya') 'pembanding 30 hari'
   Press '7 hari'; Check (Has '7 hari sebelumnya') 'pembanding 7 hari'
@@ -91,16 +120,6 @@ Step 'isi di balik dialog tidak ikut dibaca' {
   Press 'Pintasan papan ketik'
   Check (-not (All | Where-Object { $_.Current.Name -eq 'Biaya' })) 'halaman tersembunyi'
   Press 'Tutup'
-}
-# Tokki yang terpasang bisa ikut berjalan, jadi hanya jendela milik proses yang diuji yang dipakai.
-function Own($parent, $class) {
-  $one = [IntPtr]::Zero
-  while (($one = [Native]::FindWindowExW($parent, $one, $class, $none)) -ne 0) {
-    $owner = 0
-    [void][Native]::GetWindowThreadProcessId($one, [ref]$owner)
-    if ($owner -eq $window.Current.ProcessId) { return $one }
-  }
-  [IntPtr]::Zero
 }
 Step 'Enter di pratinjau taskbar membuka pemakaian hari ini' {
   $strip = Own ([Native]::FindWindowW('Shell_TrayWnd', $none)) 'TokkiTaskbar'
