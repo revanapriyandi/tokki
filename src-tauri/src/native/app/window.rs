@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
@@ -56,6 +57,7 @@ const FRAME: usize = 1;
 const FRAME_MS: u32 = 10;
 const SIZE: (f32, f32) = (1240.0, 860.0);
 const LEAST: (f32, f32) = (1100.0, 640.0);
+const NARROWEST: f32 = 1000.0;
 /// Tebal tepi yang bisa ditarik untuk mengubah ukuran.
 const EDGE: f32 = 6.0;
 const WHEEL_STEP: f32 = 100.0;
@@ -172,8 +174,7 @@ fn run(app: &AppHandle, visible: bool, created: &Sender<isize>) -> Result<(), Bo
     let scale = scale_of(window);
     let words = Words::new(&state.settings().language);
     let theme = theme_of(&state);
-    let mut ui = Ui::new(Canvas::new(1, 1, scale)?.with_app_font(), theme, words);
-    ui.still = !animates();
+    let ui = Ui::new(Canvas::new(1, 1, scale)?.with_app_font(), theme, words);
     if let Some(to) = app.state::<AppState>().destination.lock().unwrap().take() {
         state.go(to);
     } else {
@@ -294,8 +295,23 @@ fn first_place() -> (i32, i32, i32, i32) {
     (work.left + (wide - width) / 2, work.top + (high - height) / 2, width, height)
 }
 
-fn scale_of(window: HWND) -> f32 {
+/// Besar tampilan pilihan pengguna, dalam seperseribu.
+static ZOOM: AtomicU32 = AtomicU32::new(1000);
+
+fn dots(window: HWND) -> f32 {
     unsafe { GetDpiForWindow(window) }.max(96) as f32 / 96.0
+}
+
+/// Piksel layar untuk setiap satuan tampilan.
+fn scale_of(window: HWND) -> f32 {
+    dots(window) * ZOOM.load(Ordering::Relaxed) as f32 / 1000.0
+}
+
+/// Pembesaran dibatasi supaya isinya tidak pernah lebih sempit dari yang bisa ditata rapi.
+fn set_zoom(window: HWND, width: i32, wanted: f64) {
+    let most = width as f32 / dots(window) / NARROWEST;
+    let zoom = (wanted as f32).min(most).max(0.8_f32.min(most));
+    ZOOM.store((zoom * 1000.0).round().max(100.0) as u32, Ordering::Relaxed);
 }
 
 fn animates() -> bool {
@@ -354,6 +370,8 @@ fn render(window: HWND) {
             after.redress = !std::ptr::eq(theme, ui.theme);
             (ui.theme, ui.words) = (theme, Words::new(&state.settings().language));
             state.maximized = maximized;
+            set_zoom(window, width, state.settings().zoom);
+            ui.still = !animates() || state.settings().reduce_motion;
             let scale = scale_of(window);
             if (width, height) != ui.canvas.size() || scale != ui.canvas.scale() {
                 let empty = Canvas::new(1, 1, scale).ok()?;
@@ -506,8 +524,11 @@ fn hit(window: HWND, lparam: LPARAM) -> u32 {
         let node =
             scene.ui.nodes.iter().find(|node| node.clickable && node.layer == 0 && node.area.contains(x, y));
         match node {
-            _ if covered => HTCLIENT,
             Some(node) if node.id == maximize => HTMAXBUTTON,
+            // Jendelanya tetap bisa digeser dan ditutup walau ada dialog.
+            Some(node) if covered && !["perkecil jendela", "tutup jendela"].map(id).contains(&node.id) => {
+                HTCAPTION
+            }
             Some(_) => HTCLIENT,
             None => HTCAPTION,
         }
@@ -679,14 +700,11 @@ extern "system" fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LP
             SetWindowPos(window, None, area.left, area.top, wide, high, flags).ok();
         },
         WM_GETMINMAXINFO => unsafe {
-            let scale = scale_of(window);
+            let scale = dots(window);
             let info = &mut *(lparam.0 as *mut MINMAXINFO);
             info.ptMinTrackSize = POINT { x: (LEAST.0 * scale) as i32, y: (LEAST.1 * scale) as i32 };
         },
-        WM_SETTINGCHANGE => {
-            with_scene(|scene| scene.ui.still = !animates());
-            render(window);
-        }
+        WM_SETTINGCHANGE => render(window),
         WM_SETFOCUS | WM_KILLFOCUS => {
             let events = with_scene(|scene| {
                 scene.state.is_active = message == WM_SETFOCUS;

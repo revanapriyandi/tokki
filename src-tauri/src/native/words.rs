@@ -85,6 +85,11 @@ impl Words {
         format!("{:.0}%", (share * 100.0).round())
     }
 
+    /// Harga per satu juta token, tanpa membuang pecahan kecilnya.
+    pub fn rate(&self, value: f64) -> String {
+        format!("${}", self.decimal(value, 4))
+    }
+
     pub fn money(&self, value: f64) -> String {
         let cents = (value.abs() * 100.0).round() as i64;
         let sign = if value < 0.0 && cents > 0 { "-" } else { "" };

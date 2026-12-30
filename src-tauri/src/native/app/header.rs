@@ -19,12 +19,7 @@ pub const MAXIMIZE: &str = "maksimalkan jendela";
 
 /// Mengembalikan tinggi seluruh bagian atas.
 pub fn draw(ui: &mut Ui, state: &mut State) -> f32 {
-    static LOGO: OnceLock<Vec<u8>> = OnceLock::new();
-    let icon = tauri::include_image!("icons/128x128.png");
-    let logo = LOGO.get_or_init(|| swap_channels(icon.rgba()));
-    let picture =
-        Picture { key: 1, pixels: logo, width: icon.width() as usize, height: icon.height() as usize };
-    ui.picture(&picture, Rect::new(20.0, 13.0, 22.0, 22.0));
+    logo(ui, Rect::new(20.0, 13.0, 22.0, 22.0));
     views(ui, state);
 
     let mut x = ui.size.0 - 3.0 * CONTROL - 8.0 - 4.0 * 34.0;
@@ -56,15 +51,23 @@ pub fn draw(ui: &mut Ui, state: &mut State) -> f32 {
         }
         x += 34.0;
     }
-    controls(ui, state);
+    ui.always(|ui| controls(ui, state));
     ui.rule(0.0, TITLE_BAR - 1.0, ui.size.0);
     let busy = scanning || state.view.shows_usage() && state.loading;
     loading_bar(ui, busy);
-    if !state.view.shows_usage() {
+    if !state.view.shows_usage() || state.in_settings() {
         return TITLE_BAR;
     }
     filters(ui, state);
     TITLE_BAR + FILTERS
+}
+
+pub fn logo(ui: &mut Ui, area: Rect) {
+    static LOGO: OnceLock<Vec<u8>> = OnceLock::new();
+    let icon = tauri::include_image!("icons/128x128.png");
+    let pixels = LOGO.get_or_init(|| swap_channels(icon.rgba()));
+    let (width, height) = (icon.width() as usize, icon.height() as usize);
+    ui.picture(&Picture { key: 1, pixels, width, height }, area);
 }
 
 fn swap_channels(rgba: &[u8]) -> Vec<u8> {
@@ -86,9 +89,11 @@ fn views(ui: &mut Ui, state: &mut State) {
         areas.push((Rect::new(x, 0.0, wide, TITLE_BAR - 1.0), text.to_owned()));
         x += wide + 20.0;
     }
-    let now = state.view as usize;
+    let current = state.view as usize;
+    // Di Pengaturan tidak ada tab yang terpilih, dan mengeklik tab mana pun meninggalkannya.
+    let now = if state.in_settings() { usize::MAX } else { current };
     let label = ui.words.t("view.label");
-    let radio = ui.radio("tampilan", label, &areas, Some(now));
+    let radio = ui.radio("tampilan", label, &areas, (now != usize::MAX).then_some(now));
     for (index, (area, text)) in areas.iter().enumerate() {
         let strength = if index == now { 1.0 } else { radio.glows[index] };
         let color = mix(ui.theme.ink, strength, ui.theme.muted);
@@ -99,9 +104,10 @@ fn views(ui: &mut Ui, state: &mut State) {
             ui.text(&pending.to_string(), badge, SMALL_STRONG, ui.theme.bg, Align::Center);
         }
     }
-    let left = ui.ease(id("garis tab"), areas[now].0.x, 16.0);
-    let wide = ui.ease(id("lebar garis tab"), areas[now].0.w, 16.0);
-    ui.fill(Rect::new(left, TITLE_BAR - 2.0, wide, 2.0), 1.0, ui.theme.ink);
+    let left = ui.ease(id("garis tab"), areas[current].0.x, 16.0);
+    let wide = ui.ease(id("lebar garis tab"), areas[current].0.w, 16.0);
+    let shown = ui.ease(id("garis tab tampak"), if now == current { 1.0 } else { 0.0 }, 16.0);
+    ui.wash(Rect::new(left, TITLE_BAR - 2.0, wide, 2.0), 1.0, ui.theme.ink, shown);
     if let Some(index) = radio.clicked {
         state.show_view(View::ALL[index]);
     }

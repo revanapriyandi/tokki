@@ -14,6 +14,7 @@ use crate::state::Destination;
 use crate::sync;
 use crate::usage::live::LiveTool;
 use crate::usage::predict::Forecasts;
+use crate::usage::price_list::ModelPrice;
 use crate::usage::range::Filter;
 use crate::usage::summary::Summary;
 
@@ -55,6 +56,8 @@ pub enum Dialog {
     /// Mengonfirmasi akun yang akan dipakai alatnya.
     Switch(String),
     Disconnect(String),
+    /// Mengonfirmasi pengaturan kembali ke bawaan.
+    Reset,
     /// Login ulang satu akun sedang ditunggu di browser.
     SignIn(String),
 }
@@ -62,13 +65,16 @@ pub enum Dialog {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tab {
     General,
-    Sync,
-    Accounts,
+    Display,
     Alerts,
-    Prices,
-    Mascot,
     Updates,
     Permissions,
+    Prices,
+    Sync,
+    Accounts,
+    Mascot,
+    Shortcuts,
+    About,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -95,7 +101,7 @@ pub enum Command {
     LoadConnections,
     LoadExtras,
     LoadSync,
-    LoadUnpriced,
+    LoadPrices,
     LoadSettings,
     LoadPermissions,
     SaveSettings(Box<Settings>),
@@ -106,6 +112,10 @@ pub enum Command {
     ReadEverythingAgain,
     RefreshPrices,
     OpenDataFolder,
+    ExportSettings,
+    ImportSettings,
+    OpenSource,
+    ReportIssue,
     Export(Filter),
     Check(Option<String>),
     SetAutoCheck(String, bool),
@@ -200,10 +210,12 @@ pub struct Updates {
 }
 
 /// Isian harga satu model yang sedang diubah.
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct PriceDraft {
     pub model: String,
     pub values: [String; 4],
+    /// Modelnya diketik sendiri, belum ada di daftar.
+    pub is_new: bool,
 }
 
 pub struct State {
@@ -234,7 +246,9 @@ pub struct State {
     pub progress: Option<Progress>,
     pub sync: Option<Rc<sync::Status>>,
     pub prices_at: Option<i64>,
-    pub unpriced: Option<Vec<String>>,
+    pub price_list: Option<Rc<Vec<ModelPrice>>>,
+    /// Jumlah harga yang berubah pada sinkron terakhir.
+    pub prices_changed: Option<usize>,
     pub autostart: bool,
     pub permissions: Option<Permissions>,
     pub updates: Updates,
@@ -271,7 +285,11 @@ pub struct State {
     pub tab: Tab,
     pub settings_query: String,
     pub budget: Option<String>,
-    pub drafts: Vec<PriceDraft>,
+    pub price_edit: Option<PriceDraft>,
+    pub price_filter: usize,
+    pub price_query: String,
+    /// Hasil ekspor atau impor pengaturan, dan apakah gagal.
+    pub backup_note: Option<(String, bool)>,
     pub price_job: Job,
     pub sync_job: Job,
     pub palette_query: String,
@@ -307,7 +325,8 @@ impl Default for State {
             progress: None,
             sync: None,
             prices_at: None,
-            unpriced: None,
+            price_list: None,
+            prices_changed: None,
             autostart: false,
             permissions: None,
             updates: Updates::default(),
@@ -338,7 +357,10 @@ impl Default for State {
             tab: Tab::General,
             settings_query: String::new(),
             budget: None,
-            drafts: Vec::new(),
+            price_edit: None,
+            price_filter: 0,
+            price_query: String::new(),
+            backup_note: None,
             price_job: Job::Idle,
             sync_job: Job::Idle,
             palette_query: String::new(),
@@ -364,6 +386,11 @@ impl State {
         Filter { days: self.days, day: self.day, tool: self.tool.clone(), project: self.project.clone() }
     }
 
+    /// Pengaturan adalah halaman penuh, bukan dialog di atas halaman lain.
+    pub fn in_settings(&self) -> bool {
+        matches!(self.dialog, Some(Dialog::Settings | Dialog::Reset))
+    }
+
     /// Setiap tampilan mengingat letak gulirnya sendiri.
     pub fn scroll_key(&self) -> &'static str {
         if self.view.shows_usage() { "usage" } else { self.view.name() }
@@ -380,6 +407,9 @@ impl State {
     }
 
     pub fn show_view(&mut self, view: View) {
+        if self.in_settings() {
+            self.open(None);
+        }
         self.view = view;
         let days = self.days;
         self.send(Command::Remember(view, days));
@@ -430,7 +460,10 @@ impl State {
                 self.send(Command::GithubCancel);
                 (self.key, self.key_name, self.login_code) = Default::default();
             }
-            Some(Dialog::Settings) => self.keep_budget(),
+            Some(Dialog::Settings) => {
+                self.keep_budget();
+                (self.price_edit, self.prices_changed, self.backup_note) = (None, None, None);
+            }
             Some(Dialog::Review) => self.reviewed = true,
             _ => {}
         }
@@ -452,10 +485,13 @@ impl State {
     /// Data sebuah kategori Pengaturan baru dimuat saat kategorinya dibuka.
     pub fn enter_tab(&mut self, tab: Tab) {
         self.keep_budget();
+        if tab != Tab::Prices {
+            self.price_edit = None;
+        }
         self.tab = tab;
         match tab {
             Tab::Sync => self.send(Command::LoadSync),
-            Tab::Prices => self.send(Command::LoadUnpriced),
+            Tab::Prices => self.send(Command::LoadPrices),
             Tab::Permissions => self.send(Command::LoadPermissions),
             _ => {}
         }

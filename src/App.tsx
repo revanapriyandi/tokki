@@ -30,13 +30,17 @@ export function App() {
   const { settings, error, update } = useSettingsStore();
   useScrollMark();
   useTheme(settings?.theme, settings?.language);
+  useEffect(() => {
+    document.documentElement.style.zoom = String(settings?.zoom ?? 1);
+    document.documentElement.toggleAttribute('data-still', settings?.reduceMotion ?? false);
+  }, [settings?.zoom, settings?.reduceMotion]);
   const text = useMemo(() => createText(settings?.language ?? 'id'), [settings?.language]);
 
   if (!settings) return error && <p className="p-6">{text.t('app.failed', { error })}</p>;
   return (
     <SettingsContext value={{ settings, error, update }}>
       <TextContext value={text}>
-        <MotionConfig reducedMotion="user">
+        <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
           <Dashboard />
         </MotionConfig>
       </TextContext>

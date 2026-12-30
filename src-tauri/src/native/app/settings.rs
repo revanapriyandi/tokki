@@ -4,205 +4,276 @@ use accesskit::Role;
 
 use super::super::canvas::{Picture, Rect};
 use super::super::icons::Icon;
-use super::super::theme::{BODY, SMALL, SMALL_STRONG, STRONG};
+use super::super::theme::{BODY, DIALOG, SMALL, SMALL_STRONG, STRONG, TITLE};
 use super::super::ui::{Button, Choice, FieldOptions, Ui, id};
 use super::super::words::matches;
 use super::connect::{section, split};
-use super::dialogs::title_row;
-use super::model::{Command, Job, PriceDraft, State, Tab, parse_number};
+use super::model::{Command, Dialog, Job, State, Tab};
 use super::parts::{email, figures, list_skeleton, tool_name};
+use super::{dialogs, header, prices};
 use crate::db::settings::Settings;
 use crate::permissions::{Access, Page};
 use crate::update;
-use crate::usage::pricing::Price;
 
-const HEADER: f32 = 57.0;
-const ASIDE: f32 = 232.0;
+const ASIDE: f32 = 236.0;
+/// Lebar isi terbesar, supaya nama dan pilihannya tidak terpisah terlalu jauh.
+const WIDEST: f32 = 900.0;
 const INTERVALS: [i64; 5] = [30, 60, 120, 240, 480];
 const GAPS: [i64; 4] = [30, 60, 120, 300];
 const LEVELS: [i64; 8] = [50, 60, 70, 75, 80, 85, 90, 95];
+const ZOOMS: [f64; 5] = [0.9, 1.0, 1.1, 1.25, 1.5];
 const SCAN_SECONDS: [u64; 4] = [10, 30, 60, 300];
 
-/// Kategori, ikonnya, dan pengaturan di dalamnya untuk pencarian.
-const TABS: [(Tab, &str, Icon, &[&str]); 8] = [
+struct Category {
+    tab: Tab,
+    name: &'static str,
+    icon: Icon,
+    /// Pengaturan di dalamnya, untuk pencarian.
+    keys: &'static [&'static str],
+}
+
+const fn category(tab: Tab, name: &'static str, icon: Icon, keys: &'static [&'static str]) -> Category {
+    Category { tab, name, icon, keys }
+}
+
+const GROUPS: [(&str, &[Category]); 3] = [
     (
-        Tab::General,
-        "general",
-        Icon::SlidersHorizontal,
+        "settings.group.app",
         &[
-            "settings.language",
-            "settings.theme",
-            "settings.hideEmails",
-            "settings.taskbar",
-            "settings.autostart",
-            "settings.closeToTray",
+            category(
+                Tab::General,
+                "general",
+                Icon::SlidersHorizontal,
+                &[
+                    "settings.language",
+                    "settings.autostart",
+                    "settings.closeToTray",
+                    "settings.export",
+                    "settings.import",
+                    "settings.reset",
+                ],
+            ),
+            category(
+                Tab::Display,
+                "display",
+                Icon::Sun,
+                &[
+                    "settings.theme",
+                    "settings.zoom",
+                    "settings.reduceMotion",
+                    "settings.hideEmails",
+                    "settings.taskbar",
+                    "settings.taskbarShows",
+                ],
+            ),
+            category(
+                Tab::Alerts,
+                "alerts",
+                Icon::Bell,
+                &[
+                    "settings.notify",
+                    "settings.warn",
+                    "settings.critical",
+                    "settings.notifyResets",
+                    "settings.budget",
+                    "settings.notifyBudget",
+                ],
+            ),
+            category(
+                Tab::Updates,
+                "updates",
+                Icon::Download,
+                &[
+                    "updates.check",
+                    "settings.checkUpdates",
+                    "updates.notify",
+                    "updates.auto",
+                    "updates.notes",
+                ],
+            ),
+            category(
+                Tab::Permissions,
+                "permissions",
+                Icon::ShieldCheck,
+                &["permissions.notifications", "permissions.startup", "permissions.tray", "permissions.test"],
+            ),
         ],
     ),
     (
-        Tab::Sync,
-        "sync",
-        Icon::RefreshCw,
-        &["sync.now", "sync.every", "sync.sources", "sync.openFolder", "sync.readAgain"],
-    ),
-    (
-        Tab::Accounts,
-        "accounts",
-        Icon::UsersRound,
-        &["settings.autoCheck", "settings.interval", "settings.gap", "settings.pauseOnMetered"],
-    ),
-    (
-        Tab::Alerts,
-        "alerts",
-        Icon::Bell,
-        &["settings.notify", "settings.warn", "settings.critical", "settings.budget"],
-    ),
-    (
-        Tab::Prices,
-        "prices",
-        Icon::CircleDollarSign,
-        &["settings.updatePrices", "settings.pricesNow", "settings.prices"],
-    ),
-    (
-        Tab::Mascot,
-        "mascot",
-        Icon::Cat,
+        "settings.group.data",
         &[
-            "mascot.when",
-            "mascot.kind",
-            "mascot.coat",
-            "mascot.size",
-            "mascot.follows",
-            "mascot.walk",
-            "mascot.make",
+            category(
+                Tab::Prices,
+                "prices",
+                Icon::CircleDollarSign,
+                &["prices.sync", "prices.auto", "prices.yours", "prices.add", "prices.copyFrom"],
+            ),
+            category(
+                Tab::Sync,
+                "sync",
+                Icon::RefreshCw,
+                &["sync.now", "sync.every", "sync.sources", "sync.openFolder", "sync.readAgain"],
+            ),
+            category(
+                Tab::Accounts,
+                "accounts",
+                Icon::UsersRound,
+                &["settings.autoCheck", "settings.interval", "settings.gap", "settings.pauseOnMetered"],
+            ),
         ],
     ),
     (
-        Tab::Updates,
-        "updates",
-        Icon::Download,
-        &["updates.check", "settings.checkUpdates", "updates.notify", "updates.auto", "updates.notes"],
-    ),
-    (
-        Tab::Permissions,
-        "permissions",
-        Icon::ShieldCheck,
-        &["permissions.notifications", "permissions.startup", "permissions.tray", "permissions.test"],
+        "settings.group.more",
+        &[
+            category(
+                Tab::Mascot,
+                "mascot",
+                Icon::Cat,
+                &[
+                    "mascot.when",
+                    "mascot.kind",
+                    "mascot.coat",
+                    "mascot.size",
+                    "mascot.follows",
+                    "mascot.walk",
+                    "mascot.make",
+                ],
+            ),
+            category(Tab::Shortcuts, "shortcuts", Icon::Keyboard, &["shortcuts.views", "palette.title"]),
+            category(Tab::About, "about", Icon::Info, &["about.source", "about.issue", "updates.notes"]),
+        ],
     ),
 ];
 
-pub fn draw(ui: &mut Ui, state: &mut State) -> bool {
+/// Halaman penuh: kategori dan pencarian di kiri, isinya di kanan.
+pub fn page(ui: &mut Ui, state: &mut State, view: Rect) {
     let words = ui.words;
-    let title = words.t("settings.title");
-    let size = ((ui.size.0 * 0.94).min(980.0), (ui.size.1 * 0.88).min(760.0));
-    let note = match &state.settings_error {
-        Some(error) => words.fill("settings.saveFailed", &[("error", error)]),
-        None => words.t("settings.saved").to_owned(),
-    };
-    let mut closed = false;
-    let dismissed = ui.modal("pengaturan", title, size, true, |ui, panel| {
-        let left = Rect::new(panel.x + 1.0, panel.y + HEADER, ASIDE, panel.h - HEADER - 1.0);
-        ui.search(
-            "cari pengaturan",
-            words.t("settings.search"),
-            left.x + 12.0,
-            left.y + 12.0,
-            ASIDE - 24.0,
-            &mut state.settings_query,
+    let whole = (ASIDE + 48.0 + WIDEST).min(view.w - 48.0);
+    let left = view.x + (view.w - whole) / 2.0;
+    let back = Button::new(words.t("settings.back")).quiet().icon(Icon::ArrowLeft);
+    if ui.button("kembali", left, view.y + 14.0, 0.0, &back) {
+        state.open(None);
+        ui.dirty = true;
+    }
+    let search = words.t("settings.search");
+    ui.search("cari pengaturan", search, left, view.y + 56.0, ASIDE, &mut state.settings_query);
+    let list = Rect::new(left, view.y + 100.0, ASIDE, view.h - 100.0);
+    ui.scroll("kategori", list, |ui, area| categories(ui, state, area));
+
+    // Yang bisa digulir membentang sampai tepi jendela, jadi roda tetikus bekerja di mana pun.
+    let body = Rect::new(left + ASIDE + 24.0, view.y, view.right() - left - ASIDE - 24.0, view.h);
+    ui.fill(Rect::new(left + ASIDE + 23.0, view.y, 1.0, view.h), 0.0, ui.theme.line);
+    let time = ui.scene(id("isi pengaturan"), state.tab);
+    ui.scroll(("isi pengaturan", state.tab), body, |ui, area| {
+        let (x, w) = (area.x + 24.0, (whole - ASIDE - 48.0).max(420.0));
+        let name = GROUPS
+            .iter()
+            .flat_map(|(_, all)| *all)
+            .find(|one| one.tab == state.tab)
+            .map_or("", |one| one.name);
+        let title = words.t(&format!("settingsTab.{name}"));
+        let line = Rect::new(x, area.y + 22.0, w, 38.0);
+        ui.left(title, line, TITLE, ui.theme.ink);
+        ui.say(Role::Heading, title, line);
+        let note = match &state.settings_error {
+            Some(error) => words.fill("settings.saveFailed", &[("error", error)]),
+            None => words.t("settings.saved").to_owned(),
+        };
+        ui.right(
+            &note,
+            line,
+            SMALL,
+            if state.settings_error.is_some() { ui.theme.bad } else { ui.theme.muted },
         );
-        ui.scroll("kategori", Rect { y: left.y + 52.0, h: left.h - 52.0, ..left }, |ui, area| {
-            categories(ui, state, area)
+        ui.status("simpanan", &note, line);
+        let y = line.bottom() + 20.0;
+        let bottom = ui.rise(time, 0, |ui| match state.tab {
+            Tab::General => general(ui, state, x, y, w),
+            Tab::Display => display(ui, state, x, y, w),
+            Tab::Alerts => alerts(ui, state, x, y, w),
+            Tab::Updates => updates(ui, state, x, y, w),
+            Tab::Permissions => permissions(ui, state, x, y, w),
+            Tab::Prices => prices::draw(ui, state, x, y, w),
+            Tab::Sync => sync(ui, state, x, y, w),
+            Tab::Accounts => checks(ui, state, x, y, w),
+            Tab::Mascot => mascot(ui, state, x, y, w),
+            Tab::Shortcuts => dialogs::shortcuts(ui, x, y, w),
+            Tab::About => about(ui, state, x, y, w),
         });
-        closed = title_row(ui, title, &note, panel);
-        ui.fill(Rect::new(left.right(), left.y, 1.0, left.h), 0.0, ui.theme.line);
-        let body = Rect::new(left.right() + 1.0, left.y, panel.w - ASIDE - 3.0, left.h);
-        let time = ui.scene(id("isi pengaturan"), state.tab);
-        ui.scroll(("isi pengaturan", state.tab), body, |ui, area| {
-            let (x, y, w) = (area.x + 24.0, area.y + 20.0, area.w - 48.0);
-            let bottom = ui.rise(time, 0, |ui| match state.tab {
-                Tab::General => general(ui, state, x, y, w),
-                Tab::Sync => sync(ui, state, x, y, w),
-                Tab::Accounts => checks(ui, state, x, y, w),
-                Tab::Alerts => alerts(ui, state, x, y, w),
-                Tab::Prices => prices(ui, state, x, y, w),
-                Tab::Mascot => mascot(ui, state, x, y, w),
-                Tab::Updates => updates(ui, state, x, y, w),
-                Tab::Permissions => permissions(ui, state, x, y, w),
-            });
-            bottom - area.y + 20.0
-        });
+        bottom - area.y + 32.0
     });
-    closed || dismissed
 }
 
 fn categories(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
     let words = ui.words;
     let query = state.settings_query.trim().to_owned();
-    let mut found = Vec::new();
-    for (tab, name, icon, keys) in TABS {
-        let title = words.t(&format!("settingsTab.{name}"));
-        let mut labels: Vec<&str> = Vec::new();
-        if !query.is_empty() {
-            labels = keys
-                .iter()
-                .map(|key| words.t(key))
-                .filter(|label| matches(&query, &[label, title]))
-                .collect();
-            if labels.is_empty() {
-                continue;
-            }
-            labels.truncate(3);
-        }
-        found.push((tab, title, icon, labels));
-    }
-    if found.is_empty() {
-        return ui.paragraph(
-            words.t("palette.empty"),
-            area.x + 24.0,
-            area.y + 8.0,
-            area.w - 48.0,
-            BODY,
-            ui.theme.muted,
-        ) + 16.0;
-    }
     let mut y = area.y;
     let mut rows = Vec::new();
-    for (_, title, _, labels) in &found {
-        let row = Rect::new(area.x + 12.0, y, area.w - 24.0, 37.0 + labels.len() as f32 * 18.0);
-        y = row.bottom() + 2.0;
-        rows.push((row, (*title).to_owned()));
-    }
-    let now = found.iter().position(|(tab, ..)| *tab == state.tab);
-    let radio = ui.radio("kategori", words.t("settings.sections"), &rows, now);
-    for (index, (_, title, icon, labels)) in found.iter().enumerate() {
-        let row = rows[index].0;
-        if now == Some(index) {
-            ui.fill(row, 8.0, if ui.theme.is_dark { ui.theme.selected } else { ui.theme.sunken });
-        } else {
-            ui.wash(row, 8.0, ui.theme.sunken, radio.glows[index]);
+    let mut found = Vec::new();
+    for (group, categories) in &GROUPS {
+        let mut titled = false;
+        for one in *categories {
+            let title = words.t(&format!("settingsTab.{}", one.name));
+            let mut labels: Vec<&str> = Vec::new();
+            if !query.is_empty() {
+                let known = one.keys.iter().map(|key| words.t(key));
+                labels = known.filter(|label| matches(&query, &[label, title])).take(3).collect();
+                if labels.is_empty() && !matches(&query, &[title]) {
+                    continue;
+                }
+            }
+            if !std::mem::replace(&mut titled, true) {
+                let line = Rect::new(area.x + 12.0, y + 4.0, area.w - 12.0, 26.0);
+                ui.left(words.t(group), line, SMALL_STRONG, ui.theme.muted);
+                y += 32.0;
+            }
+            let row = Rect::new(area.x, y, area.w, 36.0 + labels.len() as f32 * 18.0);
+            y = row.bottom() + 2.0;
+            rows.push((row, title.to_owned()));
+            found.push((one, labels));
         }
-        ui.icon(*icon, Rect::new(row.x + 12.0, row.y, 16.0, 37.0), 16.0, ui.theme.muted);
-        ui.left(title, Rect::new(row.x + 40.0, row.y, row.w - 44.0, 37.0), STRONG, ui.theme.ink);
+        if titled {
+            y += 12.0;
+        }
+    }
+    if found.is_empty() {
+        let text = words.t("palette.empty");
+        return ui.paragraph(text, area.x + 12.0, area.y + 8.0, area.w - 24.0, BODY, ui.theme.muted) + 16.0;
+    }
+    let now = found.iter().position(|(one, _)| one.tab == state.tab);
+    let radio = ui.radio("kategori", words.t("settings.sections"), &rows, now);
+    for (index, (one, labels)) in found.iter().enumerate() {
+        let (row, title) = &rows[index];
+        let chosen = now == Some(index);
+        if chosen {
+            ui.fill(*row, 8.0, if ui.theme.is_dark { ui.theme.selected } else { ui.theme.sunken });
+        } else {
+            ui.wash(*row, 8.0, ui.theme.sunken, radio.glows[index]);
+        }
+        let color = if chosen { ui.theme.ink } else { ui.theme.muted };
+        ui.icon(one.icon, Rect::new(row.x + 12.0, row.y, 16.0, 36.0), 16.0, color);
+        ui.left(title, Rect::new(row.x + 40.0, row.y, row.w - 44.0, 36.0), STRONG, ui.theme.ink);
         for (line, label) in labels.iter().enumerate() {
-            let place = Rect::new(row.x + 40.0, row.y + 30.0 + line as f32 * 18.0, row.w - 48.0, 18.0);
+            let place = Rect::new(row.x + 40.0, row.y + 29.0 + line as f32 * 18.0, row.w - 48.0, 18.0);
             ui.left(label, place, SMALL, ui.theme.muted);
         }
     }
     if let Some(index) = radio.clicked {
-        state.enter_tab(found[index].0);
+        state.enter_tab(found[index].0.tab);
     }
     y - area.y
 }
 
 /// Letak satu baris pengaturan, dengan garis pemisah di atasnya kecuali yang pertama.
-struct Rows {
+pub struct Rows {
     x: f32,
-    y: f32,
+    pub y: f32,
     w: f32,
     first: bool,
 }
 
 impl Rows {
-    fn new(x: f32, y: f32, w: f32) -> Self {
+    pub fn new(x: f32, y: f32, w: f32) -> Self {
         Self { x, y, w, first: true }
     }
 
@@ -226,7 +297,7 @@ impl Rows {
         top
     }
 
-    fn toggle(&mut self, ui: &mut Ui, label: &str, hint: &str, on: bool, disabled: bool) -> bool {
+    pub fn toggle(&mut self, ui: &mut Ui, label: &str, hint: &str, on: bool, disabled: bool) -> bool {
         let top = self.label(ui, label, hint, 40.0);
         ui.toggle(("pengaturan", label), self.x + self.w - 40.0, top, on, label, disabled)
     }
@@ -272,28 +343,12 @@ fn flip(state: &mut State, clicked: bool, field: fn(&mut Settings) -> &mut bool)
 fn general(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
     let settings = state.settings();
-    let top = section(ui, words.t("settings.display"), "", x, y, w);
-    let mut rows = Rows::new(x, top, w);
+    let mut rows = Rows::new(x, y, w);
     let languages = [Choice::new("Bahasa Indonesia"), Choice::new("English")];
     let now = usize::from(settings.language == "en");
     if let Some(index) = rows.pick(ui, words.t("settings.language"), &languages, now) {
         state.change(|settings| settings.language = ["id", "en"][index].into());
     }
-    if let Some(theme) =
-        pick_name(ui, &mut rows, "settings.theme", "theme", &["system", "light", "dark"], &settings.theme)
-    {
-        state.change(|settings| settings.theme = theme);
-    }
-    let (label, hint) = (words.t("settings.hideEmails"), words.t("settings.hideEmailsHint"));
-    let clicked = rows.toggle(ui, label, hint, settings.hide_emails, false);
-    flip(state, clicked, |settings| &mut settings.hide_emails);
-
-    let top = split(ui, x, rows.y, w);
-    let top = section(ui, words.t("settings.app"), "", x, top, w);
-    let mut rows = Rows::new(x, top, w);
-    let (label, hint) = (words.t("settings.taskbar"), words.t("settings.taskbarHint"));
-    let clicked = rows.toggle(ui, label, hint, settings.taskbar, false);
-    flip(state, clicked, |settings| &mut settings.taskbar);
     if rows.toggle(
         ui,
         words.t("settings.autostart"),
@@ -308,7 +363,96 @@ fn general(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let (label, hint) = (words.t("settings.closeToTray"), words.t("settings.closeToTrayHint"));
     let clicked = rows.toggle(ui, label, hint, settings.close_to_tray, false);
     flip(state, clicked, |settings| &mut settings.close_to_tray);
+
+    let top = split(ui, x, rows.y, w);
+    let mut y = section(ui, words.t("settings.backup"), words.t("settings.backupHint"), x, top, w);
+    let mut left = x;
+    for (key, command) in [
+        ("settings.export", Some(Command::ExportSettings)),
+        ("settings.import", Some(Command::ImportSettings)),
+        ("settings.reset", None),
+    ] {
+        let button = Button::new(words.t(key));
+        let wide = ui.button_width(&button);
+        if ui.button(key, left, y, wide, &button) {
+            state.backup_note = None;
+            match command {
+                Some(command) => state.send(command),
+                None => state.open(Some(Dialog::Reset)),
+            }
+        }
+        left += wide + 8.0;
+    }
+    y += 32.0;
+    if let Some((text, failed)) = state.backup_note.clone() {
+        let color = if failed { ui.theme.bad } else { ui.theme.good };
+        let height = ui.paragraph(&text, x, y + 10.0, w, BODY, color);
+        ui.nodes.pop();
+        ui.status("cadangan", &text, Rect::new(x, y + 10.0, w, height));
+        y += 10.0 + height;
+    }
+    y
+}
+
+fn display(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
+    let words = ui.words;
+    let settings = state.settings();
+    let mut rows = Rows::new(x, y, w);
+    if let Some(theme) =
+        pick_name(ui, &mut rows, "settings.theme", "theme", &["system", "light", "dark"], &settings.theme)
+    {
+        state.change(|settings| settings.theme = theme);
+    }
+    let choices = ZOOMS.map(|zoom| Choice::new(words.whole_percent(zoom)));
+    let at = ZOOMS.iter().position(|zoom| (zoom - settings.zoom).abs() < 0.01).unwrap_or(1);
+    if let Some(index) = rows.pick(ui, words.t("settings.zoom"), &choices, at) {
+        state.change(|settings| settings.zoom = ZOOMS[index]);
+    }
+    let (label, hint) = (words.t("settings.reduceMotion"), words.t("settings.reduceMotionHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.reduce_motion, false);
+    flip(state, clicked, |settings| &mut settings.reduce_motion);
+    let (label, hint) = (words.t("settings.hideEmails"), words.t("settings.hideEmailsHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.hide_emails, false);
+    flip(state, clicked, |settings| &mut settings.hide_emails);
+    let (label, hint) = (words.t("settings.taskbar"), words.t("settings.taskbarHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.taskbar, false);
+    flip(state, clicked, |settings| &mut settings.taskbar);
+    if settings.taskbar {
+        let (key, names) = ("settings.taskbarShows", ["tokens", "cost"]);
+        if let Some(name) = pick_name(ui, &mut rows, key, "taskbarShows", &names, &settings.taskbar_shows) {
+            state.change(|settings| settings.taskbar_shows = name);
+        }
+    }
     rows.y
+}
+
+/// Versi, privasi, dan tempat meminta bantuan.
+fn about(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
+    let words = ui.words;
+    header::logo(ui, Rect::new(x, y, 56.0, 56.0));
+    let line = Rect::new(x + 72.0, y + 4.0, w - 72.0, 26.0);
+    let name = format!("Tokki {}", update::CURRENT);
+    ui.left(&name, line, DIALOG, ui.theme.ink);
+    ui.say(Role::Heading, &name, line);
+    ui.paragraph(words.t("about.tagline"), x + 72.0, y + 32.0, w - 72.0, BODY, ui.theme.muted);
+    let mut y = y + 76.0;
+    let mut left = x;
+    for (key, command) in [
+        ("updates.notes", Command::OpenRelease),
+        ("about.source", Command::OpenSource),
+        ("about.issue", Command::ReportIssue),
+        ("sync.openFolder", Command::OpenDataFolder),
+    ] {
+        let button = Button::new(words.t(key));
+        let wide = ui.button_width(&button);
+        if ui.button(("tentang", key), left, y, wide, &button) {
+            state.send(command);
+        }
+        left += wide + 8.0;
+    }
+    y = split(ui, x, y + 32.0, w);
+    y += ui.paragraph(words.t("about.privacy"), x, y, w, BODY, ui.theme.ink) + 12.0;
+    y + ui.paragraph(words.t("about.license"), x, y, w, SMALL, ui.theme.muted)
 }
 
 fn sync(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
@@ -409,8 +553,7 @@ fn duration(ui: &Ui, seconds: i64) -> String {
 fn checks(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
     let settings = state.settings();
-    let top = section(ui, words.t("settings.checks"), "", x, y, w);
-    let mut rows = Rows::new(x, top, w);
+    let mut rows = Rows::new(x, y, w);
     let (label, hint) = (words.t("settings.autoCheck"), words.t("settings.autoCheckHint"));
     let clicked = rows.toggle(ui, label, hint, settings.auto_check, false);
     flip(state, clicked, |settings| &mut settings.auto_check);
@@ -433,8 +576,7 @@ fn checks(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
 fn alerts(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
     let settings = state.settings();
-    let top = section(ui, words.t("settings.notifications"), "", x, y, w);
-    let mut rows = Rows::new(x, top, w);
+    let mut rows = Rows::new(x, y, w);
     let clicked = rows.toggle(ui, words.t("settings.notify"), "", settings.notify, false);
     flip(state, clicked, |settings| &mut settings.notify);
     let mut level = |ui: &mut Ui, key: &str, now: f64, allowed: &dyn Fn(f64) -> bool| {
@@ -457,6 +599,9 @@ fn alerts(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     if let Some(value) = level(ui, "settings.critical", critical, &|value| value > warn) {
         state.change(|settings| settings.critical_percent = value);
     }
+    let (label, hint) = (words.t("settings.notifyResets"), words.t("settings.notifyResetsHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.notify_resets && settings.notify, !settings.notify);
+    flip(state, clicked, |settings| &mut settings.notify_resets);
     let (label, hint) = (words.t("settings.budget"), words.t("settings.budgetHint"));
     let top = rows.label(ui, label, hint, 112.0);
     let saved = settings.monthly_budget.map_or(String::new(), |value| value.to_string());
@@ -470,118 +615,17 @@ fn alerts(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     if edited.left || edited.submitted {
         state.keep_budget();
     }
-    rows.y.max(top + 32.0)
-}
-
-fn prices(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
-    let words = ui.words;
-    let settings = state.settings();
-    let top = section(ui, words.t("settings.prices"), words.t("settings.pricesHint"), x, y, w);
-    let mut rows = Rows::new(x, top, w);
-    let (label, hint) = (words.t("settings.updatePrices"), words.t("settings.updatePricesHint"));
-    let clicked = rows.toggle(ui, label, hint, settings.update_prices, false);
-    flip(state, clicked, |settings| &mut settings.update_prices);
-    rows.next(ui);
-    let mut y = rows.y;
-    let button = Button::new(words.t("settings.pricesNow")).busy(state.price_job == Job::Busy);
-    let wide = ui.button_width(&button);
-    if ui.button("perbarui harga", x + w - wide, y, wide, &button) {
-        state.price_job = Job::Busy;
-        state.send(Command::RefreshPrices);
-    }
-    let text = match (state.price_job, state.prices_at) {
-        (Job::Failed, _) => words.t("settings.pricesFailed").to_owned(),
-        (_, Some(time)) => words.fill("settings.pricesUpdated", &[("time", &words.date_time(time))]),
-        _ => words.t("settings.pricesBundled").to_owned(),
-    };
-    let line = Rect::new(x, y, w - wide - 16.0, 32.0);
-    ui.left(&text, line, BODY, ui.theme.muted);
-    ui.status("harga", &text, line);
-    y += 46.0;
-    ui.rule(x, y, w);
-    y += 15.0;
-
-    let Some(unpriced) = state.unpriced.clone() else {
-        return list_skeleton(ui, Rect::new(x, y, w, 0.0), 2, false);
-    };
-    let mut models: Vec<String> = settings.prices.keys().cloned().collect();
-    models.extend(unpriced.into_iter().filter(|model| !settings.prices.contains_key(model)));
-    if models.is_empty() {
-        return y + ui.paragraph(words.t("settings.pricesNone"), x, y, w, BODY, ui.theme.ink);
-    }
-    for (index, model) in models.iter().enumerate() {
-        if index > 0 {
-            ui.rule(x, y, w);
-            y += 15.0;
-        }
-        y = price_form(ui, state, model, settings.prices.get(model), x, y, w) + 14.0;
-    }
-    y
-}
-
-fn price_form(
-    ui: &mut Ui,
-    state: &mut State,
-    model: &str,
-    price: Option<&Price>,
-    x: f32,
-    y: f32,
-    w: f32,
-) -> f32 {
-    let words = ui.words;
-    let line = Rect::new(x, y, w, 21.0);
-    ui.left(model, line, STRONG, ui.theme.ink);
-    ui.say(Role::Heading, &words.fill("settings.priceFor", &[("model", model)]), line);
-    let index = state.drafts.iter().position(|draft| draft.model == model).unwrap_or_else(|| {
-        let values = price.map(|price| [price.input, price.output, price.cache_read, price.cache_write_5m]);
-        let values = values.map(|all| all.map(|value| value.to_string())).unwrap_or_default();
-        state.drafts.push(PriceDraft { model: model.to_owned(), values });
-        state.drafts.len() - 1
-    });
-    let keys = ["price.input", "price.output", "price.cacheRead", "price.cacheWrite"];
-    let options = FieldOptions { numeric: true, most: 12, ..Default::default() };
-    let mut submitted = false;
-    for (field, key) in keys.into_iter().enumerate() {
-        let left = x + field as f32 * 88.0;
-        ui.left(words.t(key), Rect::new(left, y + 26.0, 86.0, 18.0), SMALL, ui.theme.muted);
-        let area = Rect::new(left, y + 48.0, 80.0, 32.0);
-        let label = format!("{model}, {}", words.t(key));
-        let value = &mut state.drafts[index].values[field];
-        submitted |= ui.field(("harga", model, field), &label, area, value, &options).submitted;
-    }
-    let numbers = state.drafts[index].values.each_ref().map(|text| parse_number(text));
-    let ready = numbers.iter().all(Option::is_some);
-    let save = Button::new(words.t("price.save")).disabled(!ready);
-    let left = x + 4.0 * 88.0;
-    let wide = ui.button_width(&save);
-    submitted |= ui.button(("simpan harga", model), left, y + 48.0, wide, &save);
-    if let (true, [Some(input), Some(output), Some(cache_read), Some(cache_write)]) = (submitted, numbers) {
-        let price = Price {
-            input,
-            output,
-            cache_read,
-            cache_write_5m: cache_write,
-            cache_write_1h: cache_write,
-            long: None,
-        };
-        state.change(|settings| {
-            settings.prices.insert(model.to_owned(), price);
-        });
-    }
-    let remove = Button::new(words.t("price.remove")).quiet();
-    if price.is_some() && ui.button(("hapus harga", model), left + wide + 4.0, y + 48.0, 0.0, &remove) {
-        state.drafts.remove(index);
-        state.change(|settings| {
-            settings.prices.remove(model);
-        });
-    }
-    y + 80.0
+    rows.y = rows.y.max(top + 32.0);
+    let off = !settings.notify || settings.monthly_budget.is_none();
+    let clicked = rows.toggle(ui, words.t("settings.notifyBudget"), "", settings.notify_budget && !off, off);
+    flip(state, clicked, |settings| &mut settings.notify_budget);
+    rows.y
 }
 
 fn mascot(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
     let settings = state.settings();
-    let top = section(ui, words.t("mascot.section"), words.t("mascot.sectionHint"), x, y, w);
+    let top = section(ui, "", words.t("mascot.sectionHint"), x, y, w);
     let frame = Rect::new(x, top, 190.0, 218.0);
     ui.fill(frame, 12.0, ui.theme.sunken);
     still(ui, state, &settings, frame);
@@ -691,7 +735,7 @@ fn image_maker(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
 fn updates(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
     let settings = state.settings();
-    let mut y = section(ui, words.t("updates.title"), "", x, y, w);
+    let mut y = y;
     let installed = words.fill("updates.current", &[("version", update::CURRENT)]);
     ui.paragraph(&installed, x, y, w, STRONG, ui.theme.ink);
     let checked = state.updates.checked_at.map(|time| words.relative(time, ui.now));
@@ -758,7 +802,7 @@ fn updates(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
 
 fn permissions(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
-    let mut y = section(ui, words.t("permissions.title"), words.t("permissions.hint"), x, y, w);
+    let mut y = section(ui, "", words.t("permissions.hint"), x, y, w);
     let Some(known) = state.permissions else { return list_skeleton(ui, Rect::new(x, y, w, 0.0), 3, false) };
     ui.rule(x, y, w);
     let all = [

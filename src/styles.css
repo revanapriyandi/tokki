@@ -287,6 +287,14 @@
   }
 }
 
+[data-still] *,
+[data-still] *::before,
+[data-still] *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: 1ms !important;
+}
+
 @media (forced-colors: active) {
   [data-mark] {
     forced-color-adjust: none;

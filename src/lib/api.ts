@@ -9,6 +9,7 @@ import type {
   Destination,
   Forecasts,
   LiveTool,
+  ModelPrice,
   SyncStatus,
 } from './types';
 
@@ -26,7 +27,12 @@ export const api = {
   readEverythingAgain: () => invoke<void>('read_everything_again'),
   openDataFolder: () => invoke<void>('open_data_folder'),
   pricesUpdatedAt: () => invoke<number | null>('prices_updated_at'),
-  refreshPrices: () => invoke<void>('refresh_prices'),
+  /** Mengembalikan jumlah harga yang berubah. */
+  refreshPrices: () => invoke<number>('refresh_prices'),
+  priceList: () => invoke<ModelPrice[]>('price_list'),
+  /** Letak berkasnya, atau `null` bila dibatalkan. */
+  exportSettings: () => invoke<string | null>('export_settings'),
+  importSettings: () => invoke<boolean>('import_settings'),
   availableUpdate: () => invoke<string | null>('available_update'),
   openRelease: () => invoke<void>('open_release'),
   showMain: () => invoke<void>('show_main'),

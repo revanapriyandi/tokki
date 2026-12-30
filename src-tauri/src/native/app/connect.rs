@@ -46,8 +46,11 @@ pub fn finish(state: &mut State, tool: &str, result: Result<bool, String>) {
     }
 }
 
-/// Judul dan penjelasan satu bagian. Mengembalikan letak isinya.
+/// Judul dan penjelasan satu bagian. Judul kosong berarti cukup penjelasannya. Mengembalikan letak isinya.
 pub fn section(ui: &mut Ui, title: &str, hint: &str, x: f32, y: f32, w: f32) -> f32 {
+    if title.is_empty() {
+        return y + ui.paragraph(hint, x, y, w, BODY, ui.theme.muted) + 16.0;
+    }
     let line = Rect::new(x, y, w, 22.0);
     ui.left(title, line, HEAD, ui.theme.ink);
     ui.say(Role::Heading, title, line);

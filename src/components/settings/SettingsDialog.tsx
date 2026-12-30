@@ -10,6 +10,7 @@ import {
 import { RadioGroup } from 'radix-ui';
 import { useCallback, useState, type ComponentType } from 'react';
 import { matches, SearchField } from '@/components/ui/SearchField';
+import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { useLive } from '@/hooks/useLive';
 import { useSettings } from '@/hooks/useSettings';
@@ -22,6 +23,7 @@ import { SyncSection } from './SyncSection';
 
 const INTERVALS = [30, 60, 120, 240, 480];
 const GAPS = [30, 60, 120, 300];
+const ZOOMS = [0.9, 1, 1.1, 1.25, 1.5];
 const LEVELS = [50, 60, 70, 75, 80, 85, 90, 95];
 
 type Tab = {
@@ -45,6 +47,11 @@ const TABS = {
       'settings.closeToTray',
       'settings.checkUpdates',
       'updates.notify',
+      'settings.zoom',
+      'settings.reduceMotion',
+      'settings.taskbarShows',
+      'settings.export',
+      'settings.import',
     ],
   },
   sync: {
@@ -60,12 +67,19 @@ const TABS = {
   alerts: {
     icon: Bell,
     content: NotifySection,
-    labels: ['settings.notify', 'settings.warn', 'settings.critical', 'settings.budget'],
+    labels: [
+      'settings.notify',
+      'settings.warn',
+      'settings.critical',
+      'settings.notifyResets',
+      'settings.budget',
+      'settings.notifyBudget',
+    ],
   },
   prices: {
     icon: CircleDollarSign,
     content: PriceSection,
-    labels: ['settings.updatePrices', 'settings.pricesNow', 'settings.prices'],
+    labels: ['prices.sync', 'prices.auto', 'prices.yours', 'prices.add'],
   },
   mascot: {
     icon: Cat,
@@ -96,6 +110,7 @@ function GeneralTab() {
     <>
       <DisplaySection />
       <AppSection />
+      <BackupSection />
     </>
   );
 }
@@ -164,7 +179,7 @@ export function SettingsDialog({ open, tab, onTab, onClose }: Props) {
 }
 
 function DisplaySection() {
-  const { t } = useText();
+  const { t, f } = useText();
   const { settings, update } = useSettings();
   return (
     <Section title={t('settings.display')}>
@@ -185,6 +200,18 @@ function DisplaySection() {
           label: t(`theme.${value}`),
         }))}
         onChange={(theme) => update({ theme })}
+      />
+      <PickerField
+        label={t('settings.zoom')}
+        value={settings.zoom}
+        options={ZOOMS.map((value) => ({ value, label: f.wholePercent(value) }))}
+        onChange={(zoom) => update({ zoom })}
+      />
+      <ToggleField
+        label={t('settings.reduceMotion')}
+        hint={t('settings.reduceMotionHint')}
+        checked={settings.reduceMotion}
+        onChange={(reduceMotion) => update({ reduceMotion })}
       />
       <ToggleField
         label={t('settings.hideEmails')}
@@ -258,11 +285,22 @@ function NotifySection() {
         options={levels((value) => value > settings.warnPercent)}
         onChange={(criticalPercent) => update({ criticalPercent })}
       />
+      <ToggleField
+        label={t('settings.notifyResets')}
+        hint={t('settings.notifyResetsHint')}
+        checked={settings.notifyResets}
+        onChange={(notifyResets) => update({ notifyResets })}
+      />
       <NumberField
         label={t('settings.budget')}
         hint={t('settings.budgetHint')}
         value={settings.monthlyBudget}
         onChange={(monthlyBudget) => update({ monthlyBudget })}
+      />
+      <ToggleField
+        label={t('settings.notifyBudget')}
+        checked={settings.notifyBudget}
+        onChange={(notifyBudget) => update({ notifyBudget })}
       />
     </Section>
   );
@@ -281,6 +319,17 @@ function AppSection() {
         checked={settings.taskbar}
         onChange={(taskbar) => update({ taskbar })}
       />
+      {settings.taskbar && (
+        <PickerField
+          label={t('settings.taskbarShows')}
+          value={settings.taskbarShows}
+          options={(['tokens', 'cost'] as const).map((value) => ({
+            value,
+            label: t(`taskbarShows.${value}`),
+          }))}
+          onChange={(taskbarShows) => update({ taskbarShows })}
+        />
+      )}
       <ToggleField
         label={t('settings.autostart')}
         hint={t('settings.autostartHint')}
@@ -305,6 +354,41 @@ function AppSection() {
         checked={settings.notifyUpdates}
         onChange={(notifyUpdates) => update({ notifyUpdates })}
       />
+    </Section>
+  );
+}
+
+function BackupSection() {
+  const { t } = useText();
+  const [note, setNote] = useState('');
+  const run = (work: Promise<string>) =>
+    void work.then(setNote, () => setNote(t('settings.importFailed')));
+  return (
+    <Section title={t('settings.backup')} hint={t('settings.backupHint')}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          onClick={() =>
+            run(
+              api
+                .exportSettings()
+                .then((path) => (path ? t('breakdown.exported', { path }) : ''))
+                .catch((error: unknown) => t('settings.saveFailed', { error: String(error) })),
+            )
+          }
+        >
+          {t('settings.export')}
+        </Button>
+        <Button
+          onClick={() =>
+            run(api.importSettings().then((used) => (used ? t('settings.imported') : '')))
+          }
+        >
+          {t('settings.import')}
+        </Button>
+        <p role="status" className="min-w-0 text-xs text-muted">
+          {note}
+        </p>
+      </div>
     </Section>
   );
 }

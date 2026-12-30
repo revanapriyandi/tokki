@@ -18,6 +18,7 @@ use crate::tools::{self, ServerView, ToolView};
 use crate::usage::export;
 use crate::usage::live::{self, LiveTool};
 use crate::usage::predict::{self, Forecasts};
+use crate::usage::price_list::{self, ModelPrice};
 use crate::usage::price_update;
 use crate::usage::pricing::Prices;
 use crate::usage::range::{self, Filter};
@@ -83,6 +84,35 @@ pub fn open_data_folder(app: AppHandle, state: State<AppState>) -> Answer<()> {
     app.opener().reveal_item_in_dir(&state.database).map_err(text)
 }
 
+/// Semua model yang dikenal atau dipakai, untuk mengisi harganya satu per satu.
+#[tauri::command(async)]
+pub fn price_list(state: State<AppState>) -> Answer<Vec<ModelPrice>> {
+    let conn = db::open(&state.database).map_err(text)?;
+    price_list::load(&conn, &settings::load(&conn).map_err(text)?).map_err(text)
+}
+
+/// Menulis pengaturan ke berkas pilihan pengguna. `None` berarti dibatalkan.
+#[tauri::command(async)]
+pub fn export_settings(app: AppHandle, state: State<AppState>) -> Answer<Option<String>> {
+    let settings = settings::load(&db::open(&state.database).map_err(text)?).map_err(text)?;
+    let picked = app.dialog().file().add_filter("JSON", &["json"]).set_file_name("tokki-pengaturan.json");
+    let Some(path) = picked.blocking_save_file().and_then(|file| file.into_path().ok()) else {
+        return Ok(None);
+    };
+    std::fs::write(&path, serde_json::to_string_pretty(&settings).map_err(text)?).map_err(text)?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Memakai pengaturan dari berkas. `false` berarti dibatalkan. Isi yang tidak dikenal ditolak seluruhnya.
+#[tauri::command(async)]
+pub fn import_settings(app: AppHandle, state: State<AppState>) -> Answer<bool> {
+    let picked = app.dialog().file().add_filter("JSON", &["json"]).blocking_pick_file();
+    let Some(path) = picked.and_then(|file| file.into_path().ok()) else { return Ok(false) };
+    let settings = settings::parse(&std::fs::read_to_string(path).map_err(text)?).ok_or("settingsInvalid")?;
+    save_settings(app, state, settings)?;
+    Ok(true)
+}
+
 /// Kapan harga model terakhir dicocokkan dengan daftar terbaru.
 #[tauri::command(async)]
 pub fn prices_updated_at(state: State<AppState>) -> Answer<Option<i64>> {
@@ -92,7 +122,7 @@ pub fn prices_updated_at(state: State<AppState>) -> Answer<Option<i64>> {
 }
 
 #[tauri::command(async)]
-pub fn refresh_prices(app: AppHandle, state: State<AppState>) -> Answer<()> {
+pub fn refresh_prices(app: AppHandle, state: State<AppState>) -> Answer<usize> {
     let conn = db::open(&state.database).map_err(text)?;
     price_update::refresh(&app, &conn, &probe::agent())
         .map_err(text)?

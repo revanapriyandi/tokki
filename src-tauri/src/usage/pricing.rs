@@ -1,6 +1,6 @@
 //! Harga API per satu juta token. Dipakai untuk menghitung nilai setara, bukan tagihan.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use rusqlite::{Connection, Result};
@@ -87,8 +87,9 @@ pub fn save_book(conn: &Connection, book: &Book) -> Result<()> {
 }
 
 /// Pemakaian lama tetap memakai harga lamanya, jadi harga baru hanya berlaku mulai sekarang.
-pub fn merge(book: &mut Book, latest: &BTreeMap<String, Price>, now: i64) -> bool {
-    let mut changed = false;
+/// Mengembalikan jumlah model yang harganya berubah.
+pub fn merge(book: &mut Book, latest: &BTreeMap<String, Price>, now: i64) -> usize {
+    let mut changed = 0;
     for (name, price) in latest {
         let known = book.get(name).and_then(|dated| dated.last()).map(|last| last.price);
         let known = known.or_else(|| PRICES.get(name).copied());
@@ -98,7 +99,7 @@ pub fn merge(book: &mut Book, latest: &BTreeMap<String, Price>, now: i64) -> boo
         // Model yang baru dikenal belum punya harga lama, jadi harganya berlaku untuk semua pemakaiannya.
         let since = if known.is_some() { now } else { 0 };
         book.entry(name.clone()).or_default().push(Dated { since, price: *price });
-        changed = true;
+        changed += 1;
     }
     changed
 }
@@ -124,9 +125,24 @@ impl Prices {
         if let Some(price) = self.custom.get(model) {
             return Some(*price);
         }
+        self.search(model, |name| self.custom.get(name).copied().or_else(|| self.listed(name, at)))
+    }
+
+    /// Harga dari daftar, tanpa isian pengguna.
+    pub fn official(&self, model: &str, at: i64) -> Option<Price> {
+        self.search(model, |name| self.listed(name, at))
+    }
+
+    /// Semua model yang harganya dikenal.
+    pub fn names(&self) -> BTreeSet<String> {
+        PRICES.keys().chain(self.book.keys()).cloned().collect()
+    }
+
+    /// Mencoba nama yang sudah dirapikan, lalu tanpa penanda mode kerjanya.
+    fn search(&self, model: &str, find: impl Fn(&str) -> Option<Price>) -> Option<Price> {
         let mut name = normalize(model);
         loop {
-            if let Some(price) = self.listed(&name, at) {
+            if let Some(price) = find(&name) {
                 return Some(price);
             }
             let shorter = MODES.iter().find_map(|mode| name.strip_suffix(mode))?;
@@ -185,7 +201,14 @@ mod tests {
         assert!(bundled(model).is_none());
         let price = bundled("gpt-5.5").unwrap();
         let custom = Overrides::from([(model.into(), price)]);
-        assert_eq!(Prices { custom, ..Default::default() }.find(model, 0, 0), Some(price));
+        let prices = Prices { custom, ..Default::default() };
+        assert_eq!(prices.find(model, 0, 0), Some(price));
+        // Isian untuk nama dasarnya berlaku juga untuk nama bertanggal dan mode kerjanya.
+        let custom = Overrides::from([("claude-opus-5-6".into(), price)]);
+        let prices = Prices { custom, ..Default::default() };
+        assert_eq!(prices.find("claude-opus-5.6-20260901", 0, 0), Some(price));
+        assert_eq!(prices.find("claude-opus-5-6-high", 0, 0), Some(price));
+        assert_ne!(prices.official("claude-opus-5-6", 0), Some(price));
     }
 
     #[test]
@@ -207,8 +230,8 @@ mod tests {
         let new = Price { input: 9.0, ..old };
         let latest = BTreeMap::from([("claude-opus-5-6".to_owned(), new), ("model-baru".to_owned(), new)]);
         let mut book = Book::new();
-        assert!(merge(&mut book, &latest, 100));
-        assert!(!merge(&mut book, &latest, 200), "daftar yang sama tidak menambah catatan");
+        assert_eq!(merge(&mut book, &latest, 100), 2);
+        assert_eq!(merge(&mut book, &latest, 200), 0, "daftar yang sama tidak menambah catatan");
         let prices = Prices { book, ..Default::default() };
         assert_eq!(prices.find("claude-opus-5-6-high", 99, 0), Some(old));
         assert_eq!(prices.find("claude-opus-5-6-high", 100, 0), Some(new));

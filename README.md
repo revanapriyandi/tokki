@@ -76,7 +76,7 @@ from their logs, so several can be active at once:
 
 Click the numbers for today's usage by hour, tool, and model, then click any row to open it in the app. On Linux, open it with **Quick look** in the icon menu.
 
-Turn this on with **Settings > General > Show usage in the taskbar**.
+Turn this on with **Show usage in the taskbar** in Settings.
 
 <br clear="right">
 
@@ -89,8 +89,12 @@ Tokki never switches on its own, and not to get around a limit.
 
 ### Prices that stay current
 
-Once a day, Tokki matches model prices with the public [LiteLLM list](https://github.com/BerriAI/litellm). Prices are
-dated, so past usage keeps the price it had. Higher rates for long prompts are applied to each request.
+Once a day, or whenever you press **Sync prices**, Tokki matches model prices with the public
+[LiteLLM list](https://github.com/BerriAI/litellm). Prices are dated, so past usage keeps the price it had. Higher rates
+for long prompts are applied to each request.
+
+In **Settings > Model prices** you can set your own price for any model. Paste all four numbers at once or copy them from
+a similar model, and Tokki moves on to the next model without a price.
 
 ### A desktop companion
 

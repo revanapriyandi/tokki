@@ -21,6 +21,9 @@ pub struct Settings {
     pub gap_seconds: i64,
     pub pause_on_metered: bool,
     pub notify: bool,
+    /// Kabar saat jatah kembali penuh dan saat anggaran tercapai. Hanya berlaku bila `notify` menyala.
+    pub notify_resets: bool,
+    pub notify_budget: bool,
     pub warn_percent: f64,
     pub critical_percent: f64,
     pub monthly_budget: Option<f64>,
@@ -38,6 +41,11 @@ pub struct Settings {
     pub update_prices: bool,
     /// Token dan limit di taskbar Windows, menu bar macOS, atau panel Linux.
     pub taskbar: bool,
+    /// Angka utama di taskbar: `tokens` atau `cost`.
+    pub taskbar_shows: String,
+    /// Besar tampilan jendela utama, 1 berarti ukuran biasa.
+    pub zoom: f64,
+    pub reduce_motion: bool,
     /// Kapan maskot muncul: `off`, `minimized`, atau `hidden` (juga saat ditutup ke tray).
     pub mascot: String,
     /// `boss`, `cool`, `cute`, `rabbit`, atau `image`.
@@ -62,6 +70,8 @@ impl Default for Settings {
             gap_seconds: 60,
             pause_on_metered: true,
             notify: true,
+            notify_resets: true,
+            notify_budget: true,
             warn_percent: 75.0,
             critical_percent: 90.0,
             monthly_budget: None,
@@ -73,6 +83,9 @@ impl Default for Settings {
             disabled_sources: Vec::new(),
             update_prices: true,
             taskbar: false,
+            taskbar_shows: "tokens".into(),
+            zoom: 1.0,
+            reduce_motion: false,
             mascot: "minimized".into(),
             mascot_kind: "boss".into(),
             mascot_coat: "black".into(),
@@ -89,6 +102,7 @@ impl Settings {
     pub fn sanitized(mut self) -> Self {
         self.interval_minutes = self.interval_minutes.clamp(MIN_INTERVAL_MINUTES, 24 * 60);
         self.gap_seconds = self.gap_seconds.clamp(MIN_GAP_SECONDS, 600);
+        self.zoom = if self.zoom.is_finite() { self.zoom.clamp(0.8, 1.5) } else { 1.0 };
         self.scan_seconds = self.scan_seconds.clamp(10, 600);
         self.warn_percent = self.warn_percent.clamp(1.0, 99.0);
         self.critical_percent = self.critical_percent.clamp(self.warn_percent, 100.0);
@@ -105,6 +119,13 @@ pub fn load(conn: &Connection) -> Result<Settings> {
         .sanitized())
 }
 
+/// Pengaturan dari berkas. Berkas JSON lain ditolak, bukan diam-diam menjadi pengaturan bawaan.
+pub fn parse(text: &str) -> Option<Settings> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    value.get("intervalMinutes").and(value.get("language"))?;
+    serde_json::from_value::<Settings>(value).ok().map(Settings::sanitized)
+}
+
 pub fn read_value(conn: &Connection, key: &str) -> Result<Option<String>> {
     conn.query_row("SELECT value FROM kv WHERE key = ?1", [key], |row| row.get(0)).optional()
 }
@@ -117,4 +138,18 @@ pub fn write_value(conn: &Connection, key: &str, value: &str) -> Result<()> {
 pub fn save(conn: &Connection, settings: &Settings) -> Result<()> {
     let text = serde_json::to_string(settings).expect("pengaturan selalu dapat ditulis sebagai JSON");
     write_value(conn, "settings", &text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_settings_file_survives_a_round_trip_and_other_files_are_refused() {
+        let settings = Settings { zoom: 1.25, language: "en".into(), ..Default::default() };
+        let text = serde_json::to_string(&settings).unwrap();
+        assert_eq!(parse(&text), Some(settings));
+        assert_eq!(parse(&text.replace("1.25", "99")).unwrap().zoom, 1.5);
+        assert!(parse("{\"tokens\": 1}").is_none() && parse("bukan json").is_none());
+    }
 }

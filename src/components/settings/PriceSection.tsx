@@ -1,143 +1,240 @@
-import { useCallback, useState, type FormEvent } from 'react';
-import { ListSkeleton } from '@/components/ui/Loading';
+import clsx from 'clsx';
+import { ChevronDown, Plus, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { useShortList } from '@/components/ui/Expand';
+import { ListSkeleton } from '@/components/ui/Loading';
+import { matches, SearchField } from '@/components/ui/SearchField';
+import { Segmented } from '@/components/ui/Segmented';
 import { useLive } from '@/hooks/useLive';
+import { useNow } from '@/hooks/useNow';
 import { useSettings } from '@/hooks/useSettings';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
-import type { Price } from '@/lib/types';
+import { toolName } from '@/lib/tools';
+import type { ModelPrice, Price } from '@/lib/types';
 import { Section, ToggleField } from './fields';
+import { PriceEditor } from './PriceEditor';
 
-const FIELDS = ['input', 'output', 'cacheRead', 'cacheWrite'] as const;
+type Filter = 'used' | 'missing' | 'custom' | 'all';
+const NEW = '';
+const VISIBLE = 40;
+const COLUMNS = 'grid-cols-[minmax(0,1fr)_repeat(5,4.75rem)_1.5rem]';
 
-/** Hanya menampilkan model tanpa harga resmi, ditambah yang sudah diisi pengguna. */
+/** Menyamakan dengan harga resmi, dan mengisi harga satu per satu. */
 export function PriceSection() {
-  const { t } = useText();
-  const { settings, update } = useSettings();
-  const load = useCallback(
-    () => api.summary({ days: 90, day: null, tool: null, project: null }),
-    [],
-  );
-  const { data } = useLive(load, 'usage-changed');
-  const unpriced = (data?.models ?? [])
-    .filter((group) => group.unpricedTokens > 0)
-    .map(({ name }) => name);
-  const models = [...new Set([...Object.keys(settings.prices), ...unpriced])];
-
-  const save = (model: string, price: Price) =>
-    update({ prices: { ...settings.prices, [model]: price } });
-  const remove = (model: string) => {
-    const prices = { ...settings.prices };
-    delete prices[model];
-    update({ prices });
-  };
-
   return (
-    <Section title={t('settings.prices')} hint={t('settings.pricesHint')}>
-      <PriceUpdates />
-      {!data && <ListSkeleton rows={2} title={false} />}
-      {data && models.length === 0 && <p>{t('settings.pricesNone')}</p>}
-      {models.map((model) => (
-        <PriceForm
-          key={model}
-          model={model}
-          price={settings.prices[model]}
-          onSave={(price) => save(model, price)}
-          onRemove={() => remove(model)}
-        />
-      ))}
-    </Section>
+    <>
+      <PriceSync />
+      <PriceTable />
+    </>
   );
 }
 
-function PriceUpdates() {
+function PriceSync() {
   const { t, f } = useText();
+  const now = useNow();
   const { settings, update } = useSettings();
   const { data: updatedAt, reload } = useLive(api.pricesUpdatedAt, 'usage-changed');
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const [state, setState] = useState<'idle' | 'busy' | 'failed' | number>('idle');
   const refresh = () => {
     setState('busy');
     api.refreshPrices().then(
-      () => {
-        setState('idle');
+      (changed) => {
+        setState(changed);
         reload();
       },
       () => setState('failed'),
     );
   };
+  const status = () => {
+    if (state === 'failed') return t('settings.pricesFailed');
+    if (state === 0) return t('prices.same');
+    if (typeof state === 'number') return t('prices.changed', { count: state });
+    return updatedAt
+      ? t('settings.pricesUpdated', { time: f.relative(updatedAt, now) })
+      : t('settings.pricesBundled');
+  };
   return (
-    <>
+    <Section title={t('prices.syncTitle')}>
+      <div className="flex items-center justify-between gap-4">
+        <p role="status" className="text-muted">
+          {status()}
+        </p>
+        <Button variant="solid" busy={state === 'busy'} onClick={refresh}>
+          {state !== 'busy' && <RefreshCw aria-hidden className="size-4" />}
+          {t('prices.sync')}
+        </Button>
+      </div>
       <ToggleField
-        label={t('settings.updatePrices')}
+        label={t('prices.auto')}
         hint={t('settings.updatePricesHint')}
         checked={settings.updatePrices}
         onChange={(updatePrices) => update({ updatePrices })}
       />
-      <div className="flex items-center justify-between gap-4">
-        <p role="status" className="text-muted">
-          {state === 'failed'
-            ? t('settings.pricesFailed')
-            : updatedAt
-              ? t('settings.pricesUpdated', { time: f.dateTime(updatedAt) })
-              : t('settings.pricesBundled')}
-        </p>
-        <Button busy={state === 'busy'} onClick={refresh}>
-          {t('settings.pricesNow')}
-        </Button>
-      </div>
-    </>
+    </Section>
   );
 }
 
-type FormProps = {
-  model: string;
-  price?: Price;
-  onSave: (price: Price) => void;
-  onRemove: () => void;
-};
-
-function PriceForm({ model, price, onSave, onRemove }: FormProps) {
+function PriceTable() {
   const { t } = useText();
-  const current = price && { ...price, cacheWrite: price.cacheWrite5m };
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const [input, output, cacheRead, cacheWrite] = FIELDS.map((field) => Number(form.get(field)));
-    onSave({
-      input: input!,
-      output: output!,
-      cacheRead: cacheRead!,
-      cacheWrite5m: cacheWrite!,
-      cacheWrite1h: cacheWrite!,
-    });
+  const { settings, update } = useSettings();
+  const { data, reload } = useLive(api.priceList, 'usage-changed');
+  const [filter, setFilter] = useState<Filter>('used');
+  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
+  const list = data ?? [];
+  const isMissing = (entry: ModelPrice) =>
+    entry.totals.tokens > 0 && !entry.official && !settings.prices[entry.model];
+  const shows: Record<Filter, (entry: ModelPrice) => boolean> = {
+    used: (entry) => entry.totals.tokens > 0,
+    missing: isMissing,
+    custom: (entry) => Boolean(settings.prices[entry.model]),
+    all: () => true,
   };
+  // Model yang sedang disunting tidak boleh hilang dari daftar.
+  const found = list.filter(
+    (entry) =>
+      entry.model === editing || (shows[filter](entry) && matches(query.trim(), entry.model)),
+  );
+  const [visible, showAll] = useShortList(found, VISIBLE);
+
+  /** Model terpakai berikutnya yang belum punya harga, supaya pengisiannya berurutan. */
+  const nextAfter = (model: string) => {
+    const at = list.findIndex((entry) => entry.model === model) + 1;
+    return [...list.slice(at), ...list.slice(0, at)].find(
+      (entry) => entry.model !== model && isMissing(entry),
+    );
+  };
+  const save = (model: string, price: Price) => {
+    const next = nextAfter(model);
+    update({ prices: { ...settings.prices, [model]: price } });
+    setEditing(next?.model ?? null);
+    reload();
+  };
+  const remove = (model: string) => {
+    const prices = { ...settings.prices };
+    delete prices[model];
+    update({ prices });
+    setEditing(null);
+  };
+  const editor = (entry?: ModelPrice) => (
+    <PriceEditor
+      key={entry?.model ?? NEW}
+      entry={entry}
+      known={list}
+      custom={entry && settings.prices[entry.model]}
+      hasNext={Boolean(nextAfter(entry?.model ?? NEW))}
+      onSave={save}
+      onRemove={remove}
+      onCancel={() => setEditing(null)}
+    />
+  );
 
   return (
-    <form onSubmit={submit} aria-label={t('settings.priceFor', { model })}>
-      <p className="mb-1.5 font-medium break-all">{model}</p>
-      <div className="flex flex-wrap items-end gap-2">
-        {FIELDS.map((field) => (
-          <label key={field} className="text-xs text-muted">
-            {t(`price.${field}`)}
-            <input
-              name={field}
-              type="number"
-              min={0}
-              step="any"
-              required
-              defaultValue={current?.[field]}
-              className="mt-1 block h-8 w-20 rounded-md border border-edge bg-transparent px-2 text-sm text-ink tabular-nums"
-            />
-          </label>
-        ))}
-        <Button type="submit">{t('price.save')}</Button>
-        {price && (
-          <Button variant="quiet" onClick={onRemove}>
-            {t('price.remove')}
+    <Section title={t('prices.yours')} hint={t('prices.unit')}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented
+          label={t('prices.filter')}
+          value={filter}
+          onChange={setFilter}
+          options={(['used', 'missing', 'custom', 'all'] as const).map((value) => ({
+            value,
+            label: `${t(`prices.${value}`)} ${list.filter(shows[value]).length}`,
+          }))}
+        />
+        <div className="ml-auto flex items-center gap-2">
+          <SearchField label={t('prices.search')} value={query} onChange={setQuery} />
+          <Button onClick={() => setEditing(NEW)}>
+            <Plus aria-hidden className="size-4" />
+            {t('prices.add')}
           </Button>
-        )}
+        </div>
       </div>
-    </form>
+      {editing === NEW && editor()}
+      {!data && <ListSkeleton rows={6} title={false} />}
+      {data && found.length === 0 && (
+        <EmptyState
+          cat={filter === 'missing' ? 'calm' : 'curious'}
+          title={t(filter === 'missing' && !query ? 'prices.done' : 'prices.none')}
+          small
+        />
+      )}
+      {found.length > 0 && (
+        <div>
+          <div
+            aria-hidden
+            className={clsx('grid gap-x-2 border-b pb-1.5 text-right text-xs text-muted', COLUMNS)}
+          >
+            <span />
+            <span>{t('price.input')}</span>
+            <span>{t('price.output')}</span>
+            <span>{t('price.cacheRead')}</span>
+            <span>{t('price.cacheWrite')}</span>
+            <span>{t('prices.usage')}</span>
+          </div>
+          <ul>
+            {visible.map((entry) => (
+              <li key={entry.model} className="border-b">
+                <PriceRow
+                  entry={entry}
+                  custom={settings.prices[entry.model]}
+                  open={editing === entry.model}
+                  onToggle={() => setEditing(editing === entry.model ? null : entry.model)}
+                />
+                {editing === entry.model && editor(entry)}
+              </li>
+            ))}
+          </ul>
+          {showAll}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+type RowProps = { entry: ModelPrice; custom?: Price; open: boolean; onToggle: () => void };
+
+function PriceRow({ entry, custom, open, onToggle }: RowProps) {
+  const { t, f } = useText();
+  const price = custom ?? entry.official;
+  const [badge, color] = custom
+    ? (['prices.custom', 'text-focus'] as const)
+    : entry.official
+      ? (['prices.official', 'text-muted'] as const)
+      : (['prices.missing', 'text-warn'] as const);
+  const values = price && [price.input, price.output, price.cacheRead, price.cacheWrite5m];
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-label={t('prices.edit', { model: entry.model })}
+      onClick={onToggle}
+      className={clsx(
+        'grid w-full items-center gap-x-2 rounded-md py-1.5 text-right tabular-nums transition-colors hover:bg-sunken',
+        COLUMNS,
+      )}
+    >
+      <span className="min-w-0 pl-2 text-left">
+        <span className="block truncate font-medium">{entry.model}</span>
+        <span className="block truncate text-xs text-muted">
+          <span className={clsx('font-medium', color)}>{t(badge)}</span>{' '}
+          {entry.tools.map(toolName).join(', ')}
+        </span>
+      </span>
+      {[0, 1, 2, 3].map((index) => (
+        <span key={index} className={index < 2 ? 'font-medium' : undefined}>
+          {values ? f.rate(values[index]!) : '–'}
+        </span>
+      ))}
+      <span className="text-muted">
+        {entry.totals.tokens > 0 ? f.compact(entry.totals.tokens) : '–'}
+      </span>
+      <ChevronDown
+        aria-hidden
+        className={clsx('size-4 text-muted transition-transform', open && 'rotate-180')}
+      />
+    </button>
   );
 }

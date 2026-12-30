@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createFormatter, folderName, isoDay, maskEmail } from './format';
 import { insights } from './insights';
 import { isCurrent, runsOutAt } from './limits';
+import { readPrice, splitNumbers } from './prices';
 import { ticks } from './scale';
 import type { Limit, Summary, Totals } from './types';
 
@@ -93,5 +94,17 @@ describe('insights', () => {
       'cache',
     ]);
     expect(insights(summary([100, 100, 110, 120])).map((item) => item.kind)).toEqual(['cache']);
+  });
+});
+
+describe('harga', () => {
+  it('membaca angka yang ditempel sekaligus dalam kedua bahasa', () => {
+    expect(splitNumbers('3 / 15 / 0,3 / 3,75')).toEqual(['3', '15', '0,3', '3,75']);
+    expect(splitNumbers('$3.00\t$15.00')).toEqual(['3.00', '15.00']);
+  });
+
+  it('menghitung cache yang kosong sama dengan input', () => {
+    expect(readPrice(['2,5', '10', '', '3'])).toMatchObject({ cacheRead: 2.5, cacheWrite1h: 3 });
+    expect(readPrice(['2', '', '', ''])).toBeNull();
   });
 });

@@ -109,7 +109,6 @@ pub struct Row {
 }
 
 impl Totals {
-    #[cfg(windows)]
     pub fn plus(mut self, other: &Self) -> Self {
         self.tokens += other.tokens;
         self.input += other.input;

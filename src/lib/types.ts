@@ -114,6 +114,16 @@ export type Price = {
   cacheRead: number;
   cacheWrite5m: number;
   cacheWrite1h: number;
+  /** Tarif untuk prompt yang lebih panjang dari `above`. */
+  long?: { above: number; input: number; output: number };
+};
+
+export type ModelPrice = {
+  model: string;
+  /** Alat yang memakainya. Kosong bila belum pernah dipakai. */
+  tools: string[];
+  official: Price | null;
+  totals: Totals;
 };
 
 export type Settings = {
@@ -125,6 +135,8 @@ export type Settings = {
   gapSeconds: number;
   pauseOnMetered: boolean;
   notify: boolean;
+  notifyResets: boolean;
+  notifyBudget: boolean;
   warnPercent: number;
   criticalPercent: number;
   monthlyBudget: number | null;
@@ -137,6 +149,10 @@ export type Settings = {
   disabledSources: string[];
   updatePrices: boolean;
   taskbar: boolean;
+  taskbarShows: 'tokens' | 'cost';
+  /** Besar tampilan, 1 berarti ukuran biasa. */
+  zoom: number;
+  reduceMotion: boolean;
   mascot: 'off' | 'minimized' | 'hidden';
   mascotKind: 'boss' | 'cool' | 'cute' | 'meme' | 'rabbit' | 'image';
   mascotCoat: 'black' | 'white' | 'gray' | 'orange';

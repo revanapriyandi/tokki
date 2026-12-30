@@ -13,7 +13,6 @@ use crate::commands;
 use crate::db::{self, settings};
 use crate::permissions;
 use crate::state::AppState;
-use crate::usage::range::Filter;
 use crate::{accounts, mascot, notify, update};
 
 /// Simpanan pengaturan yang belum ditulis. Hanya yang terakhir yang perlu sampai ke database.
@@ -79,18 +78,13 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
             let status = commands::sync_status(state()).ok();
             reply(Box::new(move |state| state.sync = status.map(Into::into)));
         }
-        Command::LoadUnpriced => {
-            let filter = Filter { days: 90, ..Default::default() };
+        Command::LoadPrices => {
             let updated = commands::prices_updated_at(state()).ok().flatten();
-            let summary = commands::usage_summary(state(), filter).ok();
-            let models = summary.iter().flat_map(|summary| &summary.models);
-            let mut names: Vec<String> = models
-                .filter(|group| group.totals.unpriced_tokens > 0)
-                .map(|group| group.name.clone())
-                .collect();
-            names.sort();
-            names.dedup();
-            reply(Box::new(move |state| (state.unpriced, state.prices_at) = (Some(names), updated)));
+            let list = commands::price_list(state()).ok();
+            reply(Box::new(move |state| {
+                state.prices_at = updated;
+                state.price_list = list.map(Into::into).or(state.price_list.take());
+            }));
         }
         Command::LoadSettings => {
             let loaded = commands::get_settings(state());
@@ -133,12 +127,42 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
             sync_done(app, failed, reply);
         }
         Command::RefreshPrices => {
-            let failed = commands::refresh_prices(app.clone(), state()).is_err();
+            let changed = commands::refresh_prices(app.clone(), state()).ok();
             let updated = commands::prices_updated_at(state()).ok().flatten();
+            let list = commands::price_list(state()).ok();
             reply(Box::new(move |state| {
-                state.price_job = if failed { Job::Failed } else { Job::Idle };
-                state.prices_at = updated;
+                state.price_job = if changed.is_some() { Job::Idle } else { Job::Failed };
+                (state.prices_changed, state.prices_at) = (changed, updated);
+                state.price_list = list.map(Into::into).or(state.price_list.take());
             }));
+        }
+        Command::ExportSettings => {
+            let result = commands::export_settings(app.clone(), state());
+            reply(Box::new(move |state| {
+                let words = super::super::words::Words::new(&state.settings().language);
+                state.backup_note = match result {
+                    Ok(None) => None,
+                    Ok(Some(path)) => Some((words.fill("breakdown.exported", &[("path", &path)]), false)),
+                    Err(error) => Some((words.fill("settings.saveFailed", &[("error", &error)]), true)),
+                };
+            }));
+        }
+        Command::ImportSettings => {
+            let result = commands::import_settings(app.clone(), state());
+            reply(Box::new(move |state| {
+                let words = super::super::words::Words::new(&state.settings().language);
+                state.backup_note = match result {
+                    Ok(false) => None,
+                    Ok(true) => Some((words.t("settings.imported").to_owned(), false)),
+                    Err(_) => Some((words.t("settings.importFailed").to_owned(), true)),
+                };
+            }));
+        }
+        Command::OpenSource => {
+            app.opener().open_url("https://github.com/revanapriyandi/tokki", None::<&str>).ok();
+        }
+        Command::ReportIssue => {
+            app.opener().open_url("https://github.com/revanapriyandi/tokki/issues/new", None::<&str>).ok();
         }
         Command::OpenDataFolder => drop(commands::open_data_folder(app.clone(), state())),
         Command::Export(filter) => {

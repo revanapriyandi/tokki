@@ -76,7 +76,7 @@ masing-masing, jadi beberapa alat bisa aktif sekaligus:
 
 Klik angkanya untuk pemakaian hari ini per jam, alat, dan model, lalu klik baris mana pun untuk membukanya di aplikasi. Di Linux, buka lewat **Lihat sekilas** di menu ikonnya.
 
-Nyalakan di **Pengaturan > Umum > Tampilkan pemakaian di taskbar**.
+Nyalakan di **Tampilkan pemakaian di taskbar** di Pengaturan.
 
 <br clear="right">
 
@@ -89,9 +89,12 @@ Tokki tidak pernah berpindah akun sendiri, apalagi untuk melewati limit.
 
 ### Harga yang selalu terbaru
 
-Sekali sehari Tokki mencocokkan harga model dengan [daftar publik LiteLLM](https://github.com/BerriAI/litellm).
-Harganya bertanggal, jadi pemakaian lama tetap memakai harga lamanya. Tarif lebih tinggi untuk prompt panjang dihitung
-per permintaan.
+Sekali sehari, atau setiap kali Anda menekan **Sinkronkan harga**, Tokki mencocokkan harga model dengan
+[daftar publik LiteLLM](https://github.com/BerriAI/litellm). Harganya bertanggal, jadi pemakaian lama tetap memakai
+harga lamanya. Tarif lebih tinggi untuk prompt panjang dihitung per permintaan.
+
+Di **Pengaturan > Harga model** Anda bisa mengisi sendiri harga model apa pun. Tempel keempat angkanya sekaligus atau
+salin dari model yang mirip, lalu Tokki melanjutkan ke model berikutnya yang belum punya harga.
 
 ### Teman di desktop
 

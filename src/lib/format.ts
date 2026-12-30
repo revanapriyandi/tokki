@@ -28,6 +28,7 @@ export function createFormatter(language: Language) {
     currency: 'USD',
     maximumFractionDigits: 0,
   });
+  const rate = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
   const date = (options: Intl.DateTimeFormatOptions) => {
     const format = new Intl.DateTimeFormat(locale, options);
@@ -44,6 +45,8 @@ export function createFormatter(language: Language) {
       ratio > 0 && ratio < 0.0005 ? `<${percent.format(0.001)}` : percent.format(ratio),
     wholePercent: (ratio: number) => wholePercent.format(ratio),
     money: (value: number) => money.format(value),
+    /** Harga per satu juta token, tanpa membuang pecahan kecilnya. */
+    rate: (value: number) => `$${rate.format(value)}`,
     moneyAxis: (value: number) => (value > 0 && value < 5 ? money : moneyShort).format(value),
     day: date({ day: 'numeric', month: 'short' }),
     weekday: date({ weekday: 'long', day: 'numeric', month: 'long' }),

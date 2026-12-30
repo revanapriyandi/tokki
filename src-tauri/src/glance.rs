@@ -17,6 +17,9 @@ pub fn lines(conn: &Connection, settings: &Settings) -> Result<[String; 2]> {
     let today = summary::today(conn, &Prices::load(conn, &settings.prices)?)?;
     let now = now_ms();
     let live = live::tools(conn, now)?;
+    if settings.taskbar_shows == "cost" {
+        return Ok(cost_lines(&today, &live));
+    }
     let tokens = format!("{} token", compact(today.totals.tokens, &settings.language));
     if live.is_empty() {
         return Ok([tokens, format!("${:.0}", today.totals.cost)]);
@@ -32,6 +35,23 @@ pub fn lines(conn: &Connection, settings: &Settings) -> Result<[String; 2]> {
         text.push(format!("+{}", live.len() - SHOWN_TOOLS));
     }
     Ok([tokens, text.join(" · ")])
+}
+
+/// Nilai hari ini, lalu nilai setiap alat yang sedang bekerja.
+fn cost_lines(today: &summary::Today, live: &[live::LiveTool]) -> [String; 2] {
+    let one = |tool: &str| today.tools.get(tool).map_or(0.0, |used| used.1);
+    let mut text: Vec<String> = live
+        .iter()
+        .take(SHOWN_TOOLS)
+        .map(|tool| format!("{} ${:.0}", tool_name(&tool.tool), one(&tool.tool)))
+        .collect();
+    if live.len() > SHOWN_TOOLS {
+        text.push(format!("+{}", live.len() - SHOWN_TOOLS));
+    }
+    if text.is_empty() {
+        text.push("API".into());
+    }
+    [format!("${:.2}", today.totals.cost), text.join(" · ")]
 }
 
 pub fn refresh(app: &AppHandle, conn: &Connection) -> Result<()> {

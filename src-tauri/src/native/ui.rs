@@ -310,6 +310,10 @@ pub struct Ui {
     /// Fokusnya datang dari papan ketik, jadi garisnya ditampilkan.
     pub focus_visible: bool,
     reveal: bool,
+    /// Fokusnya baru diminta, jadi digulir ke tempatnya pada bingkai berikutnya.
+    wanted: bool,
+    /// Bagian ini tetap menerima masukan walau ada lapisan di atasnya.
+    always: bool,
     returns: Vec<Option<Id>>,
     order: Vec<(usize, Id)>,
     fields_seen: Vec<Id>,
@@ -358,6 +362,8 @@ impl Ui {
             focus: None,
             focus_visible: false,
             reveal: false,
+            wanted: false,
+            always: false,
             returns: Vec::new(),
             order: Vec::new(),
             fields_seen: Vec::new(),
@@ -419,6 +425,7 @@ impl Ui {
         (self.alpha, self.shift) = (1.0, 0.0);
         (self.hand, self.typing_cursor) = (false, false);
         (self.tip, self.ring) = (None, None);
+        self.reveal |= std::mem::take(&mut self.wanted);
         self.clip = Rect::new(0.0, 0.0, self.size.0, self.size.1);
         self.canvas.set_clip(self.clip);
         for request in std::mem::take(&mut self.input.requests) {
@@ -489,7 +496,15 @@ impl Ui {
     }
 
     fn listens(&self) -> bool {
-        self.layer == self.top
+        self.always || self.layer == self.top
+    }
+
+    /// Untuk tombol jendela, yang harus bisa diklik walau ada dialog.
+    pub fn always<T>(&mut self, draw: impl FnOnce(&mut Self) -> T) -> T {
+        self.always = true;
+        let result = draw(self);
+        self.always = false;
+        result
     }
 
     /// Kursor berada di `area` dan bagian itu tidak tertutup.
@@ -919,7 +934,7 @@ impl Ui {
     }
 
     /// Panah ke bawah yang berbalik ke atas saat `turn` mendekati satu.
-    fn chevron(&mut self, area: Rect, size: f32, turn: f32, color: u32) {
+    pub fn chevron(&mut self, area: Rect, size: f32, turn: f32, color: u32) {
         let (cx, cy, unit) = (area.x + area.w / 2.0, area.y + area.h / 2.0, size / 24.0);
         let rise = 3.0 * unit * (1.0 - 2.0 * turn);
         let points = [(cx - 6.0 * unit, cy - rise), (cx, cy + rise), (cx + 6.0 * unit, cy - rise)];
@@ -1299,6 +1314,7 @@ impl Ui {
         let role = if options.password { Role::PasswordInput } else { Role::TextInput };
         let node = Node::new(role, label).value(spoken).hint(options.placeholder);
         self.node(id, area, Node { editable: true, clickable: true, ..node });
+        let arriving = self.reveal && self.focus == Some(id);
         // Enter dan spasi milik isian ini, bukan klik.
         let held = std::mem::take(&mut self.input.keys);
         let press = self.sense(id, area, 6.0, false, true);
@@ -1341,7 +1357,7 @@ impl Ui {
         }
         if press.focused && self.listens() {
             // Pindah lewat Tab memilih seluruh isinya, seperti isian Windows.
-            if self.reveal || self.was_focused != Some(id) && self.focus_visible {
+            if arriving || self.was_focused != Some(id) && self.focus_visible {
                 (caret.anchor, caret.at) = (0, count);
             }
             edited.changed |= self.edit(value, &mut caret, options);
@@ -1540,12 +1556,23 @@ impl Ui {
             ui.stroke(panel, 12.0, ui.theme.line);
             ui.node(id(("dialog", name)), panel, Node::new(Role::Dialog, title));
             draw(ui, panel);
-            let outside = ui.input.pressed && ui.listens() && !ui.over(panel);
+            let outside = ui.input.pressed && ui.listens() && !ui.over(panel) && ui.active.is_none();
             let escaped = ui.listens() && ui.popup.is_none() && ui.key(keys::ESCAPE);
             let close = dismissable && (outside || escaped);
             ui.dirty |= close;
             close
         })
+    }
+
+    /// Memindahkan kursor ke sebuah isian, dan menggulir sampai terlihat.
+    pub fn focus_to(&mut self, name: impl Hash) {
+        (self.focus, self.focus_visible) = (Some(id(name)), true);
+        self.wanted = true;
+        self.dirty = true;
+    }
+
+    pub fn is_focused(&self, name: impl Hash) -> bool {
+        self.focus == Some(id(name))
     }
 
     /// Sedang mengetik di sebuah isian, jadi pintasan satu huruf tidak berlaku.

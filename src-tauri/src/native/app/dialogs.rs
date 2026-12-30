@@ -7,20 +7,22 @@ use super::super::icons::Icon;
 use super::super::theme::{BODY, DIALOG, SMALL, STRONG};
 use super::super::ui::{Button, FieldOptions, Node, Ui, id, keys};
 use super::super::words::{folder_name, matches};
+use super::connect;
 use super::header::show_usage;
 use super::model::{Command, Dialog, RANGES, State, View};
 use super::parts::{Cat, account_name, email, empty_state, tool_name};
-use super::{connect, settings};
 use crate::accounts::Origin;
+use crate::db::settings::Settings;
 
 const HEADER: f32 = 57.0;
 
 pub fn draw(ui: &mut Ui, state: &mut State) {
-    let Some(dialog) = state.dialog.clone() else { return };
+    let Some(dialog) = state.dialog.clone().filter(|dialog| *dialog != Dialog::Settings) else { return };
     let words = ui.words;
     let mut close = match &dialog {
         Dialog::Palette => palette(ui, state),
-        Dialog::Settings => settings::draw(ui, state),
+        Dialog::Settings => false,
+        Dialog::Reset => reset(ui, state),
         Dialog::Shortcuts => sheet(ui, "pintasan", words.t("shortcuts.title"), 460.0, shortcuts),
         Dialog::Connect => sheet(ui, "hubungkan", words.t("connect.title"), 620.0, |ui, x, y, w| {
             connect::draw(ui, state, x, y, w)
@@ -75,7 +77,7 @@ fn sheet(
 }
 
 /// Judul, catatan, dan tombol tutup. Mengembalikan benar bila ditutup.
-pub fn title_row(ui: &mut Ui, title: &str, note: &str, panel: Rect) -> bool {
+fn title_row(ui: &mut Ui, title: &str, note: &str, panel: Rect) -> bool {
     let line = Rect::new(panel.x + 24.0, panel.y, panel.w - 80.0, HEADER - 1.0);
     ui.left(title, line, DIALOG, ui.theme.ink);
     ui.say(Role::Heading, title, line);
@@ -88,7 +90,7 @@ pub fn title_row(ui: &mut Ui, title: &str, note: &str, panel: Rect) -> bool {
     ui.icon_button(("tutup", title), panel.right() - 44.0, panel.y + 12.0, Icon::X, close, close)
 }
 
-fn shortcuts(ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
+pub fn shortcuts(ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
     let rows: [(&[&str], &str); 6] = [
         (&["1", "2", "3", "4"], "shortcuts.views"),
         (&["Ctrl", "K"], "palette.title"),
@@ -270,6 +272,25 @@ fn disconnect(ui: &mut Ui, state: &mut State, account: &str) -> bool {
         state.send(Command::Disconnect(account.id));
     }
     accepted || closed
+}
+
+/// Kembali ke halaman Pengaturan setelah dijawab.
+fn reset(ui: &mut Ui, state: &mut State) -> bool {
+    let words = ui.words;
+    let (title, body) = (words.t("settings.resetTitle"), words.t("settings.resetBody"));
+    let action = words.t("settings.reset");
+    let (accepted, closed) = confirm(ui, "kembalikan bawaan", title, body, None, "", action, false);
+    if accepted {
+        state.change(|settings| {
+            let (language, prices) = (settings.language.clone(), std::mem::take(&mut settings.prices));
+            *settings = Settings { language, prices, ..Default::default() };
+        });
+    }
+    if accepted || closed {
+        state.dialog = Some(Dialog::Settings);
+        ui.dirty = true;
+    }
+    false
 }
 
 #[derive(Clone)]

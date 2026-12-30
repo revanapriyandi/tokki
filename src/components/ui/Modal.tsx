@@ -30,7 +30,7 @@ export function Modal({ open, onClose, title, note, aside, children }: Props) {
           aria-describedby={undefined}
           className={clsx(
             'fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border bg-raised shadow-2xl transition duration-300 ease-(--spring) outline-none starting:scale-[0.96] starting:opacity-0',
-            aside ? 'h-[min(760px,88vh)] w-[min(980px,94vw)]' : 'max-h-[88vh] w-[min(620px,94vw)]',
+            aside ? 'h-[min(860px,92vh)] w-[min(1180px,96vw)]' : 'max-h-[88vh] w-[min(620px,94vw)]',
           )}
         >
           <header className="flex items-center gap-3 border-b py-3 pr-3 pl-6">

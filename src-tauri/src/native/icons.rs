@@ -40,6 +40,9 @@ pub enum Icon {
     Cat,
     ShieldCheck,
     CircleAlert,
+    Sun,
+    Info,
+    ArrowLeft,
 }
 
 /// Bagian-bagiannya dipisah dengan `|`.
@@ -110,6 +113,11 @@ fn path(icon: Icon) -> &'static str {
         Icon::ShieldCheck => {
             "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z|m9 12 2 2 4-4"
         }
+        Icon::Sun => {
+            "M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0|M12 2v2|M12 20v2|M4.93 4.93l1.41 1.41|M17.66 17.66l1.41 1.41|M2 12h2|M20 12h2|M6.34 17.66l-1.41 1.41|M19.07 4.93l-1.41 1.41"
+        }
+        Icon::Info => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0|M12 16v-4|M12 8h.01",
+        Icon::ArrowLeft => "M12 19l-7-7 7-7|M19 12H5",
         Icon::CircleAlert => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0|M12 8v4|M12 16h.01",
     }
 }

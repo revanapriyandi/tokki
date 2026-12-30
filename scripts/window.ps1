@@ -62,10 +62,10 @@ Step 'rentang waktu memuat ringkasan baru' {
   Press '7 hari'; Check (Has '7 hari sebelumnya') 'pembanding 7 hari'
 }
 Step 'pengaturan tersimpan dan terbaca lagi' {
-  Press 'Pengaturan'
+  Press 'Pengaturan'; Press 'Tampilan'
   $before = IsOn 'Samarkan email'
   Press 'Samarkan email'
-  Press 'Tutup'
+  Press 'Kembali'
   Press 'Pengaturan'
   Check ((IsOn 'Samarkan email') -ne $before) 'pilihan berubah'
   Press 'Samarkan email'
@@ -81,7 +81,11 @@ Step 'izin Windows terbaca' {
   Press 'Izin Windows'
   Check (Has 'Notifikasi: ') 'status notifikasi'
   Check (Has 'Berjalan saat komputer menyala: ') 'status autostart'
-  Press 'Tutup'
+}
+Step 'daftar harga memuat model yang dipakai' {
+  Press 'Harga model'
+  Check (Has 'Ubah harga ') 'baris model'
+  Press 'Kembali'
 }
 Step 'isi di balik dialog tidak ikut dibaca' {
   Press 'Pintasan papan ketik'

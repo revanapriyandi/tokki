@@ -157,13 +157,13 @@ await step('login konektor Claude Code tidak tersentuh', async () => {
 
 await step('harga diambil dari daftar terbaru', async () => {
   await click(`document.querySelector('[aria-label="Pengaturan"]')`);
-  await click(byText('[role=dialog] [role=radio]', 'Harga'));
-  await click(byText('[role=dialog] button', 'Perbarui sekarang'));
+  await click(byText('[role=dialog] [role=radio]', 'Harga model'));
+  await click(byText('[role=dialog] button', 'Sinkronkan harga'));
   await until(async () => (await invoke('prices_updated_at')) !== null, 'harga tidak terambil');
 });
 
 await step('setiap tab pengaturan terbuka dan maskot hanya dimuat di tabnya', async () => {
-  for (const tab of ['Umum', 'Sinkronisasi', 'Akun', 'Pemberitahuan', 'Harga']) {
+  for (const tab of ['Umum', 'Sinkronisasi', 'Cek akun', 'Pemberitahuan', 'Harga model']) {
     await click(byText('[role=dialog] [role=radio]', tab));
     assert.equal(await run(`document.querySelectorAll('[role=dialog] canvas').length`), 0, tab);
     await until(() => run(`document.querySelectorAll('[role=dialog] h3').length > 0`), tab);
@@ -178,7 +178,7 @@ await step('pencarian pengaturan menemukan kategorinya', async () => {
   const found = await run(
     `[...document.querySelectorAll('[role=dialog] [role=radiogroup][aria-label="Bagian pengaturan"] [role=radio]')].map((e) => e.textContent).join()`,
   );
-  assert.match(found, /^PemberitahuanAnggaran/);
+  assert.match(found, /^Pemberitahuan.*[Aa]nggaran/);
   await run(`(() => { const e = document.querySelector('[role=dialog] input[type=search]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, '');
     e.dispatchEvent(new Event('input', { bubbles: true })); })()`);

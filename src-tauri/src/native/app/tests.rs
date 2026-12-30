@@ -21,11 +21,25 @@ use crate::sync;
 use crate::tools::{ServerView, ToolView};
 use crate::usage::live::LiveTool;
 use crate::usage::predict::{Forecast, Forecasts};
+use crate::usage::price_list;
 use crate::usage::pricing::Prices;
 use crate::usage::range::Filter;
 use crate::usage::summary;
 
 const HOUR: i64 = 3_600_000;
+const TABS: [Tab; 11] = [
+    Tab::General,
+    Tab::Display,
+    Tab::Alerts,
+    Tab::Updates,
+    Tab::Permissions,
+    Tab::Prices,
+    Tab::Sync,
+    Tab::Accounts,
+    Tab::Mascot,
+    Tab::Shortcuts,
+    Tab::About,
+];
 
 struct Window {
     ui: Ui,
@@ -238,7 +252,6 @@ impl Window {
                 }
                 .into(),
             ),
-            unpriced: Some(vec!["model-tanpa-harga".into()]),
             permissions: Some(Permissions {
                 notifications: Access::Blocked,
                 startup: Access::Off,
@@ -258,6 +271,7 @@ impl Window {
         // Tanpa animasi, jadi setiap langkah langsung selesai.
         window.ui.still = true;
         window.answer();
+        window.load_prices();
         window.settle();
         window.state.commands.clear();
         window
@@ -268,6 +282,11 @@ impl Window {
         let prices = Prices::load(&self.conn, &self.state.settings().prices).unwrap();
         let built = summary::build(&self.conn, &self.state.filter(), &prices).unwrap();
         (self.state.summary, self.state.loading) = (Some(built.into()), false);
+    }
+
+    fn load_prices(&mut self) {
+        let list = price_list::load(&self.conn, &self.state.settings()).unwrap();
+        self.state.price_list = Some(list.into());
     }
 
     fn frame(&mut self, input: Input) {
@@ -493,14 +512,21 @@ fn settings_are_found_changed_and_saved() {
     window.write(",");
     assert_eq!(window.state.dialog, Some(Dialog::Settings));
     window.commands();
+    window.click("Tampilan");
     window.click("Samarkan email");
     assert!(!window.state.settings().hide_emails);
     assert!(matches!(&window.commands()[..], [Command::SaveSettings(saved)] if !saved.hide_emails));
 
+    window.click("Ukuran tampilan");
+    window.key(keys::DOWN);
+    window.key(keys::ENTER);
+    assert_eq!(window.state.settings().zoom, 1.1);
+
+    window.click("Umum");
     window.click("Bahasa");
     window.key(keys::DOWN);
     window.key(keys::ENTER);
-    assert!(window.has("Settings") && window.has("Language"));
+    assert!(window.has("Back") && window.has("Language"));
     window.click("Language");
     window.key(keys::UP);
     window.key(keys::ENTER);
@@ -519,6 +545,102 @@ fn settings_are_found_changed_and_saved() {
     // Menutup dialog tetap menyimpan angka yang baru diketik.
     window.key(keys::ESCAPE);
     assert_eq!(window.state.settings().monthly_budget, Some(1250.5));
+}
+
+#[test]
+fn prices_are_filled_one_after_another() {
+    let mut window = Window::new(&DARK);
+    let event = UsageEvent {
+        key: "aneh".into(),
+        tool: "opencode",
+        model: "model-aneh".into(),
+        ts: Local::now().timestamp_millis(),
+        input: 2_000_000,
+        ..Default::default()
+    };
+    db::events::upsert(&window.conn, &[event]).unwrap();
+    window.load_prices();
+    window.write(",");
+    window.click("Harga model");
+    window.click("Belum ada harga 2");
+    window.commands();
+
+    // Klik membuka isiannya, dan kursornya sudah siap di kotak pertama.
+    window.click("Ubah harga model-tanpa-harga");
+    window.write("2");
+    window.key(keys::ENTER);
+    window.write("8");
+    window.key(keys::ENTER);
+    let price = window.state.settings().prices["model-tanpa-harga"];
+    assert_eq!((price.input, price.output, price.cache_read), (2.0, 8.0, 2.0));
+    assert!(matches!(&window.commands()[..], [Command::SaveSettings(_)]));
+    // Menyimpan langsung melanjutkan ke model berikutnya, dan empat angka bisa ditempel sekaligus.
+    assert_eq!(window.state.price_edit.as_ref().unwrap().model, "model-aneh");
+    window.write("3 / 15 / 0,3 / 3,75");
+    assert!(window.has("bernilai US$6,00"));
+    window.key(keys::ENTER);
+    let price = window.state.settings().prices["model-aneh"];
+    assert_eq!((price.output, price.cache_read, price.cache_write_1h), (15.0, 0.3, 3.75));
+    assert_eq!(window.state.price_edit, None);
+    assert!(window.has("Semua model yang Anda pakai sudah punya harga"));
+
+    // Harga resmi yang ditimpa bisa dikembalikan.
+    window.click("Dipakai");
+    window.click("Ubah harga claude-opus-5-6");
+    assert_eq!(window.state.price_edit.as_ref().unwrap().values, ["4", "20", "0,2", "5"]);
+    // Angka lamanya sudah terpilih, jadi ketikan menggantikannya.
+    window.write("7");
+    assert_eq!(window.state.price_edit.as_ref().unwrap().values[0], "7");
+    window.click("Salin dari");
+    window.write("gpt-5.5");
+    window.key(keys::ENTER);
+    window.click("Simpan");
+    assert!(window.state.settings().prices.contains_key("claude-opus-5-6"));
+    window.click("Ubah harga claude-opus-5-6");
+    window.click("Pakai harga resmi");
+    assert!(!window.state.settings().prices.contains_key("claude-opus-5-6"));
+
+    window.click("Tambah model");
+    window.write("model-lokal");
+    window.key(keys::TAB);
+    window.write("0");
+    window.key(keys::ENTER);
+    window.write("0");
+    window.key(keys::ENTER);
+    assert_eq!(window.state.settings().prices["model-lokal"].output, 0.0);
+    window.commands();
+    window.click("Sinkronkan harga");
+    assert_eq!(window.commands(), [Command::RefreshPrices]);
+}
+
+#[test]
+fn settings_are_a_page_that_every_tab_and_escape_leave() {
+    let mut window = Window::new(&DARK);
+    window.write(",");
+    window.click("Biaya");
+    assert_eq!((window.state.dialog.clone(), window.state.view), (None, View::Cost));
+    window.write(",");
+    window.click("Kembalikan ke bawaan");
+    assert_eq!(window.state.dialog, Some(Dialog::Reset));
+    window.key(keys::ESCAPE);
+    assert!(window.state.settings().hide_emails);
+    window.click("Kembalikan ke bawaan");
+    window.click("Kembalikan ke bawaan");
+    assert_eq!(
+        (window.state.settings().hide_emails, window.state.dialog.clone()),
+        (false, Some(Dialog::Settings))
+    );
+    window.key(keys::ESCAPE);
+    assert_eq!(window.state.dialog, None);
+    // Tombol jendela tetap bisa diklik walau ada dialog.
+    window.write("?");
+    window.commands();
+    let area = window.ui.nodes.iter().find(|node| node.label == "Tutup jendela").unwrap().area;
+    let mouse = Some((area.x + 5.0, area.y + 5.0));
+    window.frame(Input { mouse, pressed: true, down: true, ..Default::default() });
+    window.frame(Input { mouse, released: true, ..Default::default() });
+    assert_eq!(window.commands(), [Command::Close]);
+    assert_eq!(window.state.dialog, Some(Dialog::Shortcuts));
 }
 
 #[test]
@@ -597,16 +719,7 @@ fn everything_clickable_is_named_and_reachable() {
     let mut window = Window::new(&LIGHT);
     let dialogs =
         [None, Some(Dialog::Settings), Some(Dialog::Connect), Some(Dialog::Review), Some(Dialog::Shortcuts)];
-    let tabs = [
-        Tab::General,
-        Tab::Sync,
-        Tab::Accounts,
-        Tab::Alerts,
-        Tab::Prices,
-        Tab::Mascot,
-        Tab::Updates,
-        Tab::Permissions,
-    ];
+    let tabs = TABS;
     let mut screens: Vec<(View, Option<Dialog>, Tab)> = Vec::new();
     screens.extend(View::ALL.map(|view| (view, None, Tab::General)));
     screens.extend(tabs.map(|tab| (View::Tokens, dialogs[1].clone(), tab)));
@@ -689,21 +802,17 @@ fn draws_every_screen() {
             window.save(&format!("{prefix}-{}-bawah", view.name()));
         }
         window.state.view = View::Tokens;
-        let tabs = [
-            Tab::General,
-            Tab::Sync,
-            Tab::Accounts,
-            Tab::Alerts,
-            Tab::Prices,
-            Tab::Mascot,
-            Tab::Updates,
-            Tab::Permissions,
-        ];
+        let tabs = TABS;
         for tab in tabs {
             (window.state.dialog, window.state.tab) = (Some(Dialog::Settings), tab);
             window.settle();
             window.save(&format!("{prefix}-atur-{tab:?}"));
         }
+        window.state.tab = Tab::Prices;
+        window.settle();
+        window.click("Ubah harga claude-opus-5-6");
+        window.save(&format!("{prefix}-atur-isian"));
+        window.state.price_edit = None;
         for (name, dialog) in [
             ("hubungkan", Dialog::Connect),
             ("tinjau", Dialog::Review),

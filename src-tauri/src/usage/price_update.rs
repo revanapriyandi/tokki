@@ -51,21 +51,21 @@ pub fn check_if_due(app: &AppHandle, conn: &Connection, agent: &Agent, settings:
     Ok(())
 }
 
-/// `None` bila daftarnya tidak bisa diambil atau tidak dikenali.
-pub fn refresh(app: &AppHandle, conn: &Connection, agent: &Agent) -> Result<Option<()>> {
+/// Jumlah harga yang berubah, atau `None` bila daftarnya tidak bisa diambil atau tidak dikenali.
+pub fn refresh(app: &AppHandle, conn: &Connection, agent: &Agent) -> Result<Option<usize>> {
     let Some(latest) = fetch(agent) else { return Ok(None) };
     let now = now_ms();
     let mut book = pricing::load_book(conn)?;
     let changed = pricing::merge(&mut book, &latest, now);
-    if changed {
+    if changed > 0 {
         pricing::save_book(conn, &book)?;
     }
     settings::write_value(conn, CHECKED_AT, &now.to_string())?;
     settings::write_value(conn, UPDATED_AT, &now.to_string())?;
-    if changed {
+    if changed > 0 {
         app.emit(USAGE_CHANGED, ()).ok();
     }
-    Ok(Some(()))
+    Ok(Some(changed))
 }
 
 fn fetch(agent: &Agent) -> Option<BTreeMap<String, Price>> {

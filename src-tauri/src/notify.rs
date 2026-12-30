@@ -47,7 +47,7 @@ pub fn limits(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result
 
 /// Kabar bahwa jatah yang tadinya menipis sudah penuh lagi. Reset yang sudah lama lewat tidak dikabarkan.
 pub fn resets(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result<()> {
-    if !settings.notify {
+    if !settings.notify || !settings.notify_resets {
         return Ok(());
     }
     let now = now_ms();
@@ -72,7 +72,9 @@ pub fn resets(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result
 }
 
 pub fn budget(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result<()> {
-    let Some(budget) = settings.monthly_budget.filter(|_| settings.notify) else { return Ok(()) };
+    let Some(budget) = settings.monthly_budget.filter(|_| settings.notify && settings.notify_budget) else {
+        return Ok(());
+    };
     let today = Local::now();
     let spent = summary::cost_since(conn, range::month_start(today), &Prices::load(conn, &settings.prices)?)?;
     if spent >= budget && first_notice(conn, &format!("budget|{}|{budget}", today.format("%Y-%m")))? {
