@@ -68,8 +68,8 @@ export const api = {
   switchAccount: (id: string) => invoke<void>('switch_account', { id }),
   /** `false` bila pemilih berkas ditutup. */
   connectFile: (tool: string) => invoke<boolean>('connect_file', { tool }),
-  connectKey: (tool: string, name: string, key: string) =>
-    invoke<void>('connect_key', { tool, name, key }),
+  connectKey: (tool: string, name: string, key: string, url: string | null) =>
+    invoke<void>('connect_key', { tool, name, key, url }),
   /** Kode yang dimasukkan pengguna di GitHub. */
   githubCode: () => invoke<string>('github_code'),
   githubOpen: () => invoke<void>('github_open'),
@@ -77,6 +77,10 @@ export const api = {
   githubWait: () => invoke<void>('github_wait'),
   githubCancel: () => invoke<void>('github_cancel'),
   disconnect: (id: string) => invoke<void>('disconnect_account', { id }),
+  /** Hilang dari daftar. Login di alat aslinya tidak disentuh. */
+  removeAccount: (id: string) => invoke<void>('remove_account', { id }),
+  removedAccounts: () => invoke<number>('removed_accounts'),
+  restoreAccounts: () => invoke<void>('restore_accounts'),
   rescan: () => invoke<void>('rescan'),
   progress: () => invoke<Progress>('scan_progress'),
   settings: () => invoke<Settings>('get_settings'),

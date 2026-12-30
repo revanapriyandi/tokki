@@ -3,6 +3,7 @@ import { useText, type Key } from '@/i18n';
 import { toolName } from '@/lib/tools';
 
 const KNOWN = [
+  'addressInvalid',
   'cliMissing',
   'loginIncomplete',
   'fileUnreadable',
@@ -44,5 +45,6 @@ export function useConnect() {
     }
   };
 
-  return { ...state, run };
+  const clear = () => setState({ busy: false, message: '', failed: false });
+  return { ...state, run, clear };
 }

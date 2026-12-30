@@ -510,13 +510,7 @@ fn sync(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
         ui.tip(id(("letak log", source.tool)), press, &source.location, Rect { w: 240.0, ..whole });
         let label = words.fill("sync.read", &[("tool", name)]);
         if ui.toggle(("sumber", source.tool), x + w - 40.0, y + 18.0, on, &label, false) {
-            let tool = source.tool.to_owned();
-            state.change(|settings| {
-                settings.disabled_sources.retain(|one| *one != tool);
-                if on {
-                    settings.disabled_sources.push(tool);
-                }
-            });
+            state.set_source(source.tool, !on);
         }
         y += 60.0;
         ui.rule(x, y, w);
@@ -761,12 +755,7 @@ fn updates(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
         let button = Button::new(&text).solid().icon(Icon::Download).busy(state.updates.installing);
         let wide = ui.button_width(&button);
         if ui.button("pasang pembaruan", left, y, wide, &button) {
-            if state.updates.installed {
-                (state.updates.installing, state.updates.error) = (true, None);
-                state.send(Command::InstallUpdate);
-            } else {
-                state.send(Command::OpenRelease);
-            }
+            state.install_update();
         }
         left += wide + 8.0;
     }

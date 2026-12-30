@@ -72,6 +72,9 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOU
 -- Akun yang ditemukan tetapi belum ada di sini belum pernah dikonfirmasi pengguna.
 CREATE TABLE IF NOT EXISTS consents (account TEXT PRIMARY KEY, allowed INTEGER NOT NULL) WITHOUT ROWID;
 
+-- Akun yang dihapus pengguna dari daftar. Login di alat aslinya masih ada, jadi tanpa ini akunnya muncul lagi.
+CREATE TABLE IF NOT EXISTS removed_accounts (account TEXT PRIMARY KEY) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS connections (
     id         TEXT PRIMARY KEY,
     tool       TEXT NOT NULL,

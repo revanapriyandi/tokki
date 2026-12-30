@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use chrono::NaiveDate;
 
+use super::parts::Brand;
 use crate::accounts::view::AccountView;
 use crate::commands::Connections;
 use crate::db::settings::Settings;
@@ -56,6 +57,10 @@ pub enum Dialog {
     /// Mengonfirmasi akun yang akan dipakai alatnya.
     Switch(String),
     Disconnect(String),
+    /// Mengonfirmasi akun yang hilang dari daftar.
+    Remove(String),
+    /// Mengonfirmasi versi baru yang dipasang sekarang.
+    Update,
     /// Mengonfirmasi pengaturan kembali ke bawaan.
     Reset,
     /// Login ulang satu akun sedang ditunggu di browser.
@@ -134,6 +139,8 @@ pub enum Command {
         tool: String,
         name: String,
         key: Secret,
+        /// Hanya untuk Custom API.
+        url: Option<String>,
     },
     GithubStart,
     GithubOpen,
@@ -143,6 +150,8 @@ pub enum Command {
         account: String,
     },
     Disconnect(String),
+    Remove(String),
+    RestoreAccounts,
     Copy(String),
     SetAutostart(bool),
     CheckUpdate,
@@ -239,6 +248,8 @@ pub struct State {
     pub turn: u64,
     pub accounts: Option<Rc<Vec<AccountView>>>,
     pub accounts_error: Option<String>,
+    /// Akun yang dihapus dari daftar dan masih bisa dikembalikan.
+    pub removed_accounts: usize,
     pub connections: Option<Rc<Connections>>,
     pub forecasts: Option<Rc<Forecasts>>,
     pub month_cost: Option<f64>,
@@ -274,8 +285,11 @@ pub struct State {
     /// Akun yang ceknya diminta dari sini, beserta waktunya.
     pub checking: Vec<(String, i64)>,
     pub attempt: Attempt,
-    pub provider: usize,
+    /// AI yang dipilih di dialog Hubungkan akun. Kosong selama daftarnya masih tampil.
+    pub brand: Option<&'static Brand>,
+    pub brand_query: String,
     pub key_name: String,
+    pub key_url: String,
     pub key: String,
     pub login_code: String,
     pub skipped: HashSet<String>,
@@ -318,6 +332,7 @@ impl Default for State {
             turn: 0,
             accounts: None,
             accounts_error: None,
+            removed_accounts: 0,
             connections: None,
             forecasts: None,
             month_cost: None,
@@ -347,8 +362,10 @@ impl Default for State {
             account_group: 0,
             checking: Vec::new(),
             attempt: Attempt::default(),
-            provider: 0,
+            brand: None,
+            brand_query: String::new(),
             key_name: String::new(),
+            key_url: String::new(),
             key: String::new(),
             login_code: String::new(),
             skipped: HashSet::new(),
@@ -420,6 +437,15 @@ impl State {
         self.reload();
     }
 
+    /// Rentang yang lebih pendek atau lebih panjang dari sekarang.
+    pub fn step_range(&mut self, longer: bool) {
+        let at = RANGES.iter().position(|days| *days == self.days).unwrap_or(0);
+        let next = if longer { at + 1 } else { at.wrapping_sub(1) };
+        if let Some(days) = RANGES.get(next) {
+            self.show_days(*days);
+        }
+    }
+
     pub fn show_day(&mut self, day: Option<NaiveDate>) {
         self.day = day;
         self.reload();
@@ -437,6 +463,12 @@ impl State {
 
     /// Dari pratinjau atau maskot.
     pub fn go(&mut self, to: Destination) {
+        if to.view == "settings" {
+            return self.open(Some(Dialog::Settings));
+        }
+        if to.view == "update" {
+            return self.open(Some(Dialog::Update));
+        }
         self.view = View::named(&to.view).unwrap_or(self.view);
         self.open(None);
         (self.tool, self.project) = (to.tool, None);
@@ -459,6 +491,7 @@ impl State {
                 self.send(Command::LoginCancel);
                 self.send(Command::GithubCancel);
                 (self.key, self.key_name, self.login_code) = Default::default();
+                self.key_url.clear();
             }
             Some(Dialog::Settings) => {
                 self.keep_budget();
@@ -471,7 +504,9 @@ impl State {
             Some(Dialog::Palette) => (self.palette_query, self.palette_cursor) = Default::default(),
             Some(Dialog::Settings) => self.enter_tab(self.tab),
             Some(Dialog::Connect | Dialog::Switch(_) | Dialog::SignIn(_)) => {
-                self.attempt = Attempt::default()
+                self.attempt = Attempt::default();
+                self.brand = None;
+                self.brand_query.clear();
             }
             Some(Dialog::Review) => {
                 self.skipped.clear();
@@ -514,6 +549,29 @@ impl State {
         self.settings = Some(Rc::new(settings.clone()));
         self.saving += 1;
         self.send(Command::SaveSettings(Box::new(settings)));
+    }
+
+    pub fn is_off(&self, key: &str) -> bool {
+        self.settings().disabled_sources.iter().any(|one| one == key)
+    }
+
+    /// Memutuskan atau menambahkan lagi sebuah alat, sumber log, atau server lokal.
+    pub fn set_source(&mut self, key: &str, on: bool) {
+        self.change(|settings| {
+            settings.disabled_sources.retain(|one| one != key);
+            if !on {
+                settings.disabled_sources.push(key.to_owned());
+            }
+        });
+    }
+
+    pub fn install_update(&mut self) {
+        if self.updates.installed {
+            (self.updates.installing, self.updates.error) = (true, None);
+            self.send(Command::InstallUpdate);
+        } else {
+            self.send(Command::OpenRelease);
+        }
     }
 
     pub fn toggle_row(&mut self, key: &str) {

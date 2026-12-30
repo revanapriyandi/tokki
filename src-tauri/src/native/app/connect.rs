@@ -1,15 +1,18 @@
-//! Dialog menghubungkan akun: GitHub, login resmi, kunci API, dan berkas login.
+//! Dialog menghubungkan akun: pilih AI-nya, lalu cara masuknya.
 
 use accesskit::Role;
 
-use super::super::canvas::{Align, Font, Rect};
-use super::super::theme::{BODY, DIALOG, HEAD, SMALL};
-use super::super::ui::{Button, Choice, FieldOptions, Ui};
-use super::super::words::Words;
+use super::super::canvas::{Font, Rect};
+use super::super::icons::Icon;
+use super::super::theme::{BODY, DIALOG, HEAD, SMALL, STRONG};
+use super::super::ui::{Button, FieldOptions, Node, Ui, id};
+use super::super::words::{Words, matches};
 use super::model::{Attempt, Command, Secret, State};
-use super::parts::{KEY_PROVIDERS, LOGIN_TOOLS, tool_name};
+use super::parts::{BRANDS, Brand, tool_name};
+use crate::accounts::keys::CUSTOM;
 
-const KNOWN: [&str; 13] = [
+const KNOWN: [&str; 14] = [
+    "addressInvalid",
     "cliMissing",
     "loginIncomplete",
     "fileUnreadable",
@@ -35,6 +38,7 @@ pub fn finish(state: &mut State, tool: &str, result: Result<bool, String>) {
             state.attempt.message = words.t("connect.done").to_owned();
             // Kunci tidak dibiarkan tersisa di layar setelah tersimpan.
             (state.key, state.key_name) = Default::default();
+            state.key_url.clear();
         }
         Err(error) if error != "cancelled" => {
             let key = if KNOWN.contains(&error.as_str()) { error.as_str() } else { "other" };
@@ -61,7 +65,6 @@ pub fn section(ui: &mut Ui, title: &str, hint: &str, x: f32, y: f32, w: f32) -> 
 }
 
 pub fn draw(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
-    let words = ui.words;
     let mut y = y;
     if !state.attempt.message.is_empty() {
         let text = state.attempt.message.clone();
@@ -74,47 +77,136 @@ pub fn draw(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
         ui.status("hasil hubungkan", &text, area);
         y += height + 20.0;
     }
+    match state.brand {
+        Some(brand) => ways(ui, state, brand, x, y, w),
+        None => brands(ui, state, x, y, w),
+    }
+}
+
+const COLUMNS: usize = 3;
+const TILE: f32 = 56.0;
+
+/// Daftar semua AI. Setiap petak menyebut cara yang tersedia, jadi tidak ada langkah yang ternyata buntu.
+fn brands(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
+    let words = ui.words;
+    let mut y = y + ui.paragraph(words.t("connect.pick"), x, y, w, BODY, ui.theme.muted) + 12.0;
+    ui.search("cari ai", words.t("connect.search"), x, y, w, &mut state.brand_query);
+    y += 48.0;
+    let wide = (w - 8.0 * (COLUMNS - 1) as f32) / COLUMNS as f32;
+    let mut found = 0;
+    for (is_app, title) in [(true, "connect.apps"), (false, "connect.providers")] {
+        let offers = |brand: &Brand| {
+            let ways = [
+                (brand.login, "connect.byLogin"),
+                (brand.key, "connect.byKey"),
+                (brand.local, "connect.byLocal"),
+            ];
+            let ways = ways.iter().filter(|(way, _)| !way.is_empty()).map(|(_, key)| words.t(key));
+            ways.collect::<Vec<_>>().join(", ")
+        };
+        let listed: Vec<_> = BRANDS
+            .iter()
+            .filter(|brand| brand.is_app == is_app)
+            .map(|brand| (brand, offers(brand)))
+            .filter(|(brand, offer)| matches(&state.brand_query, &[brand.name, offer]))
+            .collect();
+        if listed.is_empty() {
+            continue;
+        }
+        ui.heading(words.t(title), x, y, w);
+        y += 30.0;
+        for (index, (brand, offer)) in listed.iter().enumerate() {
+            let area = Rect::new(
+                x + (index % COLUMNS) as f32 * (wide + 8.0),
+                y + (index / COLUMNS) as f32 * (TILE + 8.0),
+                wide,
+                TILE,
+            );
+            let node = Node::new(Role::Button, format!("{}: {offer}", brand.name));
+            let press = ui.press(id(("ai", brand.name)), area, 8.0, node);
+            ui.wash(area, 8.0, ui.theme.sunken, press.glow);
+            ui.stroke(area, 8.0, ui.theme.line);
+            let mark = Rect::new(area.x + 12.0, area.y, 24.0, TILE);
+            if !ui.logo(brand.logo(), mark, 22.0, ui.theme.ink) {
+                ui.icon(Icon::KeyRound, mark, 20.0, ui.theme.muted);
+            }
+            let line = |top: f32, high: f32| Rect::new(area.x + 48.0, area.y + top, wide - 60.0, high);
+            ui.left(brand.name, line(9.0, 21.0), STRONG, ui.theme.ink);
+            ui.left(offer, line(30.0, 18.0), SMALL, ui.theme.muted);
+            if press.clicked {
+                state.brand = Some(brand);
+                state.attempt = Attempt::default();
+            }
+        }
+        found += listed.len();
+        y += listed.len().div_ceil(COLUMNS) as f32 * (TILE + 8.0) + 12.0;
+    }
+    if found == 0 {
+        y += ui.paragraph(words.t("palette.empty"), x, y, w, BODY, ui.theme.muted);
+    }
+    y
+}
+
+/// Semua cara menghubungkan satu AI.
+fn ways(ui: &mut Ui, state: &mut State, brand: &'static Brand, x: f32, y: f32, w: f32) -> f32 {
+    let words = ui.words;
     let busy = state.attempt.busy;
+    let back = Button::new(words.t("connect.allBrands")).quiet().icon(Icon::ArrowLeft).disabled(busy);
+    if ui.button("semua ai", x - 8.0, y, 0.0, &back) {
+        (state.brand, state.attempt) = (None, Attempt::default());
+        (state.key, state.key_name) = Default::default();
+    }
+    let mark = Rect::new(x, y + 44.0, 24.0, 26.0);
+    let shift = if ui.logo(brand.logo(), mark, 24.0, ui.theme.ink) { 34.0 } else { 0.0 };
+    let line = Rect::new(x + shift, y + 44.0, w - shift, 26.0);
+    ui.left(brand.name, line, DIALOG, ui.theme.ink);
+    ui.say(Role::Heading, brand.name, line);
+    let mut y = y + 84.0;
+    let mut is_first = true;
+    let mut next = |ui: &mut Ui, y: f32| if std::mem::take(&mut is_first) { y } else { split(ui, x, y, w) };
 
-    y = section(ui, words.t("github.title"), words.t("github.hint"), x, y, w);
-    y = github(ui, state, x, y, w);
-    y = split(ui, x, y, w);
-
-    y = section(ui, words.t("connect.login"), words.t("connect.loginHint"), x, y, w);
-    let mut left = x;
-    for tool in LOGIN_TOOLS {
-        let text = words.fill("connect.loginWith", &[("tool", tool_name(tool))]);
-        let button = Button::new(&text).disabled(busy);
-        let wide = ui.button_width(&button);
-        if ui.button(("masuk", tool), left, y, wide, &button) {
-            state.attempt = Attempt { busy: true, waiting: Some(tool.into()), ..Default::default() };
-            state.send(Command::Login { tool: tool.into(), account: None });
+    if brand.login == "github" {
+        y = next(ui, y);
+        y = section(ui, words.t("connect.browser"), words.t("github.hint"), x, y, w);
+        y = github(ui, state, x, y, w);
+    } else if !brand.login.is_empty() {
+        let tool = brand.login;
+        y = next(ui, y);
+        let hint = words.fill("connect.browserHint", &[("tool", tool_name(tool))]);
+        y = section(ui, words.t("connect.browser"), &hint, x, y, w);
+        if let Some(tool) = state.attempt.waiting.clone() {
+            y = waiting(ui, state, &tool, x, y, w);
+        } else {
+            let button = Button::new(words.t("connect.signIn")).solid().disabled(busy);
+            let wide = ui.button_width(&button);
+            if ui.button(("masuk", tool), x, y, wide, &button) {
+                state.attempt = Attempt { busy: true, waiting: Some(tool.into()), ..Default::default() };
+                state.send(Command::Login { tool: tool.into(), account: None });
+            }
+            let file = Button::new(words.t("connect.pickFile")).disabled(busy);
+            if ui.button(("berkas", tool), x + wide + 8.0, y, 0.0, &file) {
+                state.attempt = Attempt { busy: true, ..Default::default() };
+                state.send(Command::File(tool.into()));
+            }
+            y += 32.0;
         }
-        left += wide + 8.0;
     }
-    y += 32.0;
-    if let Some(tool) = state.attempt.waiting.clone() {
-        y = waiting(ui, state, &tool, x, y + 16.0, w);
+    if !brand.key.is_empty() {
+        y = next(ui, y);
+        let is_custom = brand.key == CUSTOM;
+        let hint = words.t(if is_custom { "connect.customHint" } else { "connect.keyHint" });
+        y = section(ui, words.t("connect.key"), hint, x, y, w);
+        y = key_form(ui, state, brand.key, x, y, w);
     }
-    y = split(ui, x, y, w);
-
-    y = section(ui, words.t("connect.key"), words.t("connect.keyHint"), x, y, w);
-    y = key_form(ui, state, x, y, w);
-    y = split(ui, x, y, w);
-
-    y = section(ui, words.t("connect.file"), words.t("connect.fileHint"), x, y, w);
-    let mut left = x;
-    for tool in LOGIN_TOOLS {
-        let text = words.fill("connect.fileFor", &[("tool", tool_name(tool))]);
-        let button = Button::new(&text).disabled(busy);
-        let wide = ui.button_width(&button);
-        if ui.button(("berkas", tool), left, y, wide, &button) {
-            state.attempt = Attempt { busy: true, ..Default::default() };
-            state.send(Command::File(tool.into()));
-        }
-        left += wide + 8.0;
+    if !brand.local.is_empty() {
+        y = next(ui, y);
+        let hint = match brand.local {
+            "antigravity" => words.t("connect.localLimits").to_owned(),
+            tool => words.fill("connect.localUsage", &[("tool", tool_name(tool))]),
+        };
+        y = section(ui, words.t("connect.byLocal"), &hint, x, y, w) - 12.0;
     }
-    y + 32.0
+    y
 }
 
 pub fn split(ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
@@ -201,42 +293,56 @@ pub fn waiting(ui: &mut Ui, state: &mut State, tool: &str, x: f32, y: f32, w: f3
     y + height
 }
 
-fn key_form(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
+fn key_form(ui: &mut Ui, state: &mut State, provider: &str, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
     let half = (w - 12.0) / 2.0;
     let right = x + half + 12.0;
-    let label = |ui: &mut Ui, key: &str, x: f32, y: f32| {
-        ui.text(words.t(key), Rect::new(x, y, half, 18.0), SMALL, ui.theme.muted, Align::Left);
+    let is_custom = provider == CUSTOM;
+    let mut y = y;
+    let mut sent = false;
+    if is_custom {
+        let area = Rect::new(x, y, w, 18.0);
+        ui.left(words.t("connect.address"), area, SMALL, ui.theme.muted);
+        let options =
+            FieldOptions { placeholder: "https://api.contoh.id/v1", most: 300, ..Default::default() };
+        let area = Rect::new(x, y + 20.0, w, 32.0);
+        sent =
+            ui.field("alamat api", words.t("connect.address"), area, &mut state.key_url, &options).submitted;
+        y += 64.0;
+    }
+    let label = |ui: &mut Ui, key: &str, x: f32| {
+        ui.left(words.t(key), Rect::new(x, y, half, 18.0), SMALL, ui.theme.muted);
     };
-    label(ui, "connect.provider", x, y);
-    label(ui, "connect.name", right, y);
-    let choices: Vec<_> = KEY_PROVIDERS.iter().map(|tool| Choice::new(tool_name(tool))).collect();
-    let area = Rect::new(x, y + 20.0, half, 32.0);
-    if let Some(index) =
-        ui.picker("penyedia", words.t("connect.provider"), area, &choices, state.provider, false)
-    {
-        state.provider = index;
+    label(ui, "connect.secret", x);
+    label(ui, "connect.name", right);
+    // Namanya boleh kosong. Nomor berikutnya mencegah kunci lama tertimpa.
+    let mut suggested = String::new();
+    for number in 1.. {
+        suggested = words.fill("connect.keyName", &[("number", &number.to_string())]);
+        let id = format!("{provider}:{suggested}");
+        if !state.accounts.iter().flat_map(|all| all.iter()).any(|account| account.id == id) {
+            break;
+        }
     }
-    let options =
-        FieldOptions { placeholder: words.t("connect.namePlaceholder"), most: 60, ..Default::default() };
-    let area = Rect::new(right, y + 20.0, half, 32.0);
-    ui.field("nama kunci", words.t("connect.name"), area, &mut state.key_name, &options);
-    label(ui, "connect.secret", x, y + 64.0);
     let options = FieldOptions { password: true, ..Default::default() };
-    let area = Rect::new(x, y + 84.0, w, 32.0);
-    let edited = ui.field("kunci api", words.t("connect.secret"), area, &mut state.key, &options);
-    let empty = state.key.trim().is_empty() || state.key_name.trim().is_empty();
-    let button = Button::new(words.t("connect.save")).busy(state.attempt.busy).disabled(empty);
-    let clicked = ui.button("simpan kunci", x, y + 128.0, 0.0, &button);
-    if (clicked || edited.submitted) && !empty && !state.attempt.busy {
-        state.attempt = Attempt { busy: true, ..Default::default() };
-        state.send(Command::Key {
-            tool: KEY_PROVIDERS[state.provider].into(),
-            name: state.key_name.clone(),
-            key: Secret(state.key.clone()),
-        });
+    let area = Rect::new(x, y + 20.0, half, 32.0);
+    let secret = ui.field("kunci api", words.t("connect.secret"), area, &mut state.key, &options);
+    let options = FieldOptions { placeholder: &suggested, most: 60, ..Default::default() };
+    let area = Rect::new(right, y + 20.0, half, 32.0);
+    let named = ui.field("nama kunci", words.t("connect.name"), area, &mut state.key_name, &options);
+    let empty = state.key.trim().is_empty() || is_custom && state.key_url.trim().is_empty();
+    let mut button = Button::new(words.t("connect.save")).busy(state.attempt.busy).disabled(empty);
+    if state.brand.is_some_and(|brand| brand.login.is_empty()) {
+        button = button.solid();
     }
-    y + 160.0
+    let clicked = ui.button("simpan kunci", x, y + 64.0, 0.0, &button);
+    if (clicked || sent || secret.submitted || named.submitted) && !empty && !state.attempt.busy {
+        state.attempt = Attempt { busy: true, ..Default::default() };
+        let name = if state.key_name.trim().is_empty() { suggested } else { state.key_name.clone() };
+        let url = is_custom.then(|| state.key_url.clone());
+        state.send(Command::Key { tool: provider.into(), name, key: Secret(state.key.clone()), url });
+    }
+    y + 96.0
 }
 
 /// Isi dialog login ulang satu akun.

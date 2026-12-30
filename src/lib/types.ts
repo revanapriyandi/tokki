@@ -96,6 +96,8 @@ export type Tool = {
   location: string;
   lastUsed: number | null;
   tracked: boolean;
+  /** Namanya di `disabledSources`. */
+  key: string;
 };
 
 export type Server = { name: string; port: number; online: boolean };
@@ -168,7 +170,7 @@ export type Measure = 'tokens' | 'cost';
 export type LiveTool = { tool: string; lastUsed: number; model: string; project: string };
 
 export type Destination = {
-  view: 'tokens' | 'cost' | 'limits' | 'connections';
+  view: 'tokens' | 'cost' | 'limits' | 'connections' | 'settings';
   tool: string | null;
   day: string | null;
 };

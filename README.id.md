@@ -109,7 +109,11 @@ menjelang batas, dan senang setelah reset. Pilih bentuknya, buat dari gambar sen
 |---|---|
 | `Ctrl+K` | Cari perintah dan proyek |
 | `1` sampai `4` | Token, Biaya, Limit, Koneksi |
+| `[` dan `]` | Rentang lebih pendek atau lebih panjang |
 | `R` | Baca ulang log |
+| `C` | Cek semua akun |
+| `N` | Hubungkan akun |
+| `E` | Ekspor CSV |
 | `,` | Pengaturan |
 | `?` | Semua pintasan |
 
@@ -143,7 +147,7 @@ Data Tokki ada di `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`, atau
 | Antigravity Tools | | ✓ | `~/.antigravity_tools/accounts` |
 
 **Kunci API** OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, xAI, Mistral, Groq, Kimi, Z.ai, Qwen, Cohere, Together,
-Fireworks, Cerebras, dan Hugging Face bisa dihubungkan untuk memastikan masih berlaku. OpenRouter juga menampilkan
+Fireworks, Cerebras, Hugging Face, dan API lain yang meniru OpenAI bisa dihubungkan untuk memastikan masih berlaku. OpenRouter juga menampilkan
 limitnya, dan OpenRouter, DeepSeek, serta Kimi menampilkan sisa saldo.
 
 ### Menambah akun

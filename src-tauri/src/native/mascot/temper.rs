@@ -28,9 +28,9 @@ pub fn followed(accounts: Vec<AccountView>, chosen: &str, live: &[String]) -> Ve
     if let Some(one) = allowed.iter().find(|account| account.id == chosen) {
         return vec![one.clone()];
     }
-    let active: Vec<_> = allowed.into_iter().filter(|account| account.active).collect();
-    let is_working = |account: &AccountView| live.iter().any(|tool| tool == account.tool);
-    if active.iter().any(is_working) { active.into_iter().filter(is_working).collect() } else { active }
+    // Bila yang bekerja belum punya akun yang disambungkan, limit alat lain tidak dipinjam untuk mewakilinya.
+    let is_wanted = |account: &AccountView| live.is_empty() || live.iter().any(|tool| tool == account.tool);
+    allowed.into_iter().filter(|account| account.active && is_wanted(account)).collect()
 }
 
 /// Perasaan dari keadaan akun. Yang paling mendesak didahulukan.
@@ -263,7 +263,10 @@ mod tests {
         };
         assert_eq!(ids("b", &["codex"]), ["b"]);
         assert_eq!(ids("", &["codex"]), ["a"]);
-        assert_eq!(ids("sudah dihapus", &["gemini"]), ["a", "b"]);
+        assert_eq!(ids("", &["codex", "claude"]), ["a", "b"]);
+        assert_eq!(ids("sudah dihapus", &[]), ["a", "b"]);
+        // Gemini bekerja tanpa akun: limit Codex dan Claude tidak boleh tampil seolah miliknya.
+        assert!(ids("", &["gemini"]).is_empty());
     }
 
     #[test]

@@ -96,6 +96,9 @@ fn connected(connection: &Connection) -> Option<Account> {
     if connection.tool == COPILOT {
         return Some(github::account(connection));
     }
+    if connection.tool == keys::CUSTOM {
+        return Some(keys::custom_account(connection));
+    }
     if connection.location.is_empty() {
         return keys::account(connection);
     }

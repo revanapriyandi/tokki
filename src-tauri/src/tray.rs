@@ -3,10 +3,11 @@
 use std::sync::Mutex;
 
 use rusqlite::{Connection, Result};
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindowBuilder};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::accounts::checker::Request;
 use crate::accounts::view;
@@ -16,6 +17,9 @@ use crate::notify::{is_current, tool_name};
 use crate::paths::now_ms;
 use crate::preview;
 use crate::state::{AppState, Destination, NAVIGATE};
+use crate::tray_menu::{self, Facts, Line};
+use crate::usage::live;
+use crate::{mascot, update};
 
 pub const ID: &str = "tray";
 pub const MAIN: &str = "main";
@@ -23,21 +27,18 @@ type WindowBuilder<'a> = WebviewWindowBuilder<'a, tauri::Wry, AppHandle>;
 /// Klik ganda di ikon tidak boleh membuat dua jendela sebelum yang pertama terdaftar.
 static OPENING: Mutex<()> = Mutex::new(());
 
+/// Menu yang sedang terpasang. Disusun ulang hanya bila isinya berubah, supaya menu yang terbuka tidak terganggu.
+static SHOWN: Mutex<Vec<Line>> = Mutex::new(Vec::new());
+
 pub fn create(app: &AppHandle, language: &str) -> tauri::Result<()> {
-    let menu = menu(app, language)?;
+    let lines = tray_menu::lines(&Facts { english: language == "en", ..Default::default() });
+    let menu = menu(app, &lines)?;
+    *SHOWN.lock().unwrap() = lines;
     let mut tray = TrayIconBuilder::with_id(ID)
         .tooltip("Tokki")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => show(app),
-            "preview" => preview::toggle(app, None),
-            "check" => {
-                app.state::<AppState>().check.send(Request::All).ok();
-            }
-            "quit" => app.exit(0),
-            _ => {}
-        })
+        .on_menu_event(|app, event| act(app, event.id.as_ref()))
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -60,26 +61,61 @@ pub fn create(app: &AppHandle, language: &str) -> tauri::Result<()> {
     Ok(())
 }
 
-fn menu(app: &AppHandle, language: &str) -> tauri::Result<Menu<tauri::Wry>> {
-    let labels = if language == "en" {
-        ["Open Tokki", "Quick look", "Check all accounts", "Quit"]
-    } else {
-        ["Buka Tokki", "Lihat sekilas", "Cek semua akun", "Keluar"]
-    };
-    Menu::with_items(
-        app,
-        &[
-            &MenuItem::with_id(app, "open", labels[0], true, None::<&str>)?,
-            &MenuItem::with_id(app, "preview", labels[1], true, None::<&str>)?,
-            &MenuItem::with_id(app, "check", labels[2], true, None::<&str>)?,
-            &MenuItem::with_id(app, "quit", labels[3], true, None::<&str>)?,
-        ],
-    )
+fn act(app: &AppHandle, action: &str) {
+    let to = |view: &str| Destination { view: view.into(), tool: None, day: None };
+    match action {
+        "open" => show(app),
+        "preview" => preview::toggle(app, None),
+        "place" => reset_places(app),
+        "mascot" => mascot::toggle(app),
+        "check" => drop(app.state::<AppState>().check.send(Request::All)),
+        "rescan" => drop(app.state::<AppState>().rescan.send(())),
+        "settings" => go(app, to("settings")),
+        "connect" => go(app, to("connections")),
+        // Di luar Windows, versi baru diunduh dari halaman rilisnya.
+        "update" if cfg!(windows) => go(app, to("update")),
+        "update" => drop(app.opener().open_url(update::PAGE, None::<&str>)),
+        "restart" => app.request_restart(),
+        "quit" => app.exit(0),
+        _ => {}
+    }
 }
 
-pub fn set_language(app: &AppHandle, language: &str) -> tauri::Result<()> {
-    if let Some(tray) = app.tray_by_id(ID) {
-        tray.set_menu(Some(menu(app, language)?))?;
+/// Mengembalikan jendela dan maskot yang tersesat, misalnya setelah monitornya dilepas.
+fn reset_places(app: &AppHandle) {
+    mascot::reset_place(app);
+    show(app);
+    #[cfg(windows)]
+    if !wants_web() {
+        return crate::native::app::window::reset_place();
+    }
+    if let Some(window) = app.get_webview_window(MAIN) {
+        window.center().ok();
+    }
+}
+
+fn menu(app: &AppHandle, lines: &[Line]) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::new(app)?;
+    for line in lines {
+        match line {
+            Line::Action(id, label) => {
+                menu.append(&MenuItem::with_id(app, *id, label, true, None::<&str>)?)?;
+            }
+            Line::Note(text) => menu.append(&MenuItem::new(app, text, false, None::<&str>)?)?,
+            Line::Split => menu.append(&PredefinedMenuItem::separator(app)?)?,
+        }
+    }
+    Ok(menu)
+}
+
+fn refresh_menu(app: &AppHandle, facts: &Facts) -> tauri::Result<()> {
+    let lines = tray_menu::lines(facts);
+    let mut shown = SHOWN.lock().unwrap();
+    if *shown != lines
+        && let Some(tray) = app.tray_by_id(ID)
+    {
+        tray.set_menu(Some(menu(app, &lines)?))?;
+        *shown = lines;
     }
     Ok(())
 }
@@ -176,9 +212,19 @@ fn title_bar(builder: WindowBuilder<'_>) -> WindowBuilder<'_> {
 /// Menampilkan jatah tertinggi dari setiap akun yang sedang dipakai.
 pub fn refresh(app: &AppHandle, conn: &Connection) -> Result<()> {
     let now = now_ms();
-    let unit = if settings::load(conn)?.language == "en" { "used" } else { "terpakai" };
+    let settings = settings::load(conn)?;
+    let english = settings.language == "en";
+    let unit = if english { "used" } else { "terpakai" };
+    let accounts = view::list(conn)?;
+    let version = update::available(conn)?;
+    let mascot_hidden = (settings.mascot != "off").then(|| mascot::is_dismissed(app));
+    let live = live::tools(conn, now)?.into_iter().map(|one| one.tool).collect();
+    let facts = Facts { accounts: &accounts, live, version, mascot_hidden, english, now };
+    if let Err(error) = refresh_menu(app, &facts) {
+        eprintln!("menu tray gagal disusun: {error}");
+    }
     let mut lines = vec!["Tokki".to_owned()];
-    for account in view::list(conn)?.iter().filter(|account| account.active) {
+    for account in accounts.iter().filter(|account| account.active) {
         let current = account.limits.iter().filter(|limit| is_current(limit, now));
         if let Some(used) = current.map(|limit| limit.used).reduce(f64::max) {
             lines.push(format!("{}: {used:.0}% {unit}", tool_name(account.tool)));

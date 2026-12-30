@@ -65,7 +65,7 @@ fn step(
     let index = match request {
         Some(Request::All) => {
             for entry in &known {
-                if policy::can_send(&entry.facts(), &entry.check, now) {
+                if policy::can_send(&entry.facts(now), &entry.check, now) {
                     let mut check = entry.check.clone();
                     check.next_at = policy::REQUESTED;
                     accounts::save_check(conn, &entry.account.id, &check)?;
@@ -80,7 +80,7 @@ fn step(
                 std::thread::sleep(Duration::from_millis(wait as u64));
             }
             known.iter().position(|entry| {
-                entry.account.id == id && policy::can_send(&entry.facts(), &entry.check, now)
+                entry.account.id == id && policy::can_send(&entry.facts(now), &entry.check, now)
             })
         }
         None => known
@@ -88,7 +88,7 @@ fn step(
             .enumerate()
             .filter(|(_, entry)| {
                 (!paused || entry.check.next_at == policy::REQUESTED)
-                    && policy::is_due(&entry.facts(), &entry.check, &settings, now)
+                    && policy::is_due(&entry.facts(now), &entry.check, &settings, now)
             })
             .min_by_key(|(_, entry)| (!entry.account.active, entry.check.next_at))
             .map(|(index, _)| index),
@@ -97,7 +97,11 @@ fn step(
         return Ok(());
     }
     if let Some(index) = index {
-        check(conn, agent, &known.swap_remove(index), &settings)?;
+        let entry = known.swap_remove(index);
+        let outcome = check(conn, agent, &entry, &settings)?;
+        if outcome == policy::REJECTED && entry.check.outcome.as_deref() == Some(policy::CONNECTED) {
+            notify::rejected(app, &settings, entry.account.tool, &entry.account.email);
+        }
         *last_request = now_ms();
         notify::limits(app, conn, &settings)?;
         tray::refresh(app, conn)?;
@@ -106,7 +110,7 @@ fn step(
     Ok(())
 }
 
-fn check(conn: &Connection, agent: &Agent, known: &Known, settings: &settings::Settings) -> Result<()> {
+fn check(conn: &Connection, agent: &Agent, known: &Known, settings: &settings::Settings) -> Result<String> {
     let now = now_ms();
     let outcome = probe::run(agent, &known.account, now);
     let mut changed = false;
@@ -119,5 +123,6 @@ fn check(conn: &Connection, agent: &Agent, known: &Known, settings: &settings::S
     }
     let mut next = policy::after(&outcome, &known.check, known.account.active, changed, settings, now);
     next.credential_mark = known.account.credential_mark;
-    accounts::save_check(conn, &known.account.id, &next)
+    accounts::save_check(conn, &known.account.id, &next)?;
+    Ok(next.outcome.unwrap_or_default())
 }

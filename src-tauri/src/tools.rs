@@ -18,7 +18,8 @@ struct Known {
     program: &'static str,
     /// Berkas yang hanya dibuat oleh alat ini, relatif terhadap folder rumah. `@config` adalah folder data aplikasi.
     data: &'static str,
-    tracked: bool,
+    /// Nama sumber log yang dihitung Tokki. Kosong bila lognya tidak memuat token.
+    source: &'static str,
 }
 
 const fn tool(
@@ -26,56 +27,56 @@ const fn tool(
     commands: &'static [&'static str],
     program: &'static str,
     data: &'static str,
-    tracked: bool,
+    source: &'static str,
 ) -> Known {
-    Known { name, commands, program, data, tracked }
+    Known { name, commands, program, data, source }
 }
 
 const TOOLS: &[Known] = &[
-    tool("Claude Code", &["claude"], "", ".claude/history.jsonl", true),
-    tool("Codex", &["codex"], "", ".codex/auth.json", true),
-    tool("OpenCode", &["opencode"], "OpenCode/OpenCode.exe", ".local/share/opencode/opencode.db", true),
-    tool("GitHub Copilot CLI", &["copilot"], "", ".copilot/session-store.db", true),
-    tool("Gemini CLI", &["gemini"], "", ".gemini/oauth_creds.json", true),
-    tool("Qwen Code", &["qwen"], "", ".qwen/installation_id", true),
-    tool("Cursor", &["cursor"], "cursor/Cursor.exe", "@config/Cursor/User/globalStorage/state.vscdb", false),
+    tool("Claude Code", &["claude"], "", ".claude/history.jsonl", "claude"),
+    tool("Codex", &["codex"], "", ".codex/auth.json", "codex"),
+    tool("OpenCode", &["opencode"], "OpenCode/OpenCode.exe", ".local/share/opencode/opencode.db", "opencode"),
+    tool("GitHub Copilot CLI", &["copilot"], "", ".copilot/session-store.db", "copilot"),
+    tool("Gemini CLI", &["gemini"], "", ".gemini/oauth_creds.json", "gemini"),
+    tool("Qwen Code", &["qwen"], "", ".qwen/installation_id", "qwen"),
+    tool("Cursor", &["cursor"], "cursor/Cursor.exe", "@config/Cursor/User/globalStorage/state.vscdb", ""),
     tool(
         "Antigravity",
         &["antigravity"],
         "Antigravity/Antigravity.exe",
         "@config/Antigravity/User/globalStorage/state.vscdb",
-        false,
+        "",
     ),
-    tool("Kiro", &["kiro"], "Kiro/Kiro.exe", "@config/Kiro/User/globalStorage/state.vscdb", false),
+    tool("Kiro", &["kiro"], "Kiro/Kiro.exe", "@config/Kiro/User/globalStorage/state.vscdb", ""),
     tool(
         "Windsurf",
         &["windsurf"],
         "Windsurf/Windsurf.exe",
         "@config/Windsurf/User/globalStorage/state.vscdb",
-        false,
+        "",
     ),
-    tool("Trae", &["trae"], "Trae/Trae.exe", "@config/Trae/User/globalStorage/state.vscdb", false),
-    tool("Qoder", &["qoder"], "Qoder/Qoder.exe", ".qoder/settings.json", false),
-    tool("Zed", &["zed"], "Zed/Zed.exe", "@config/Zed/settings.json", false),
-    tool("Continue", &["cn"], "", ".continue/.onboarding_complete", false),
-    tool("Grok", &["grok"], "", ".grok/auth.json", false),
-    tool("Hermes", &["hermes"], "", ".hermes/config.yaml", true),
-    tool("Kilo Code", &["kilo"], "", ".local/share/kilo/kilo.db", true),
-    tool("Pi", &["pi"], "", ".pi/agent/settings.json", true),
-    tool("Aider", &["aider"], "", ".aider/analytics.json", false),
-    tool("Ollama", &["ollama"], "Ollama/ollama.exe", ".ollama/id_ed25519", false),
-    tool("LM Studio", &["lms"], "LM Studio/LM Studio.exe", ".lmstudio/settings.json", false),
-    tool("OmniRoute", &["omniroute"], "", ".omniroute/storage.sqlite", false),
+    tool("Trae", &["trae"], "Trae/Trae.exe", "@config/Trae/User/globalStorage/state.vscdb", ""),
+    tool("Qoder", &["qoder"], "Qoder/Qoder.exe", ".qoder/settings.json", ""),
+    tool("Zed", &["zed"], "Zed/Zed.exe", "@config/Zed/settings.json", ""),
+    tool("Continue", &["cn"], "", ".continue/.onboarding_complete", ""),
+    tool("Grok", &["grok"], "", ".grok/auth.json", ""),
+    tool("Hermes", &["hermes"], "", ".hermes/config.yaml", "hermes"),
+    tool("Kilo Code", &["kilo"], "", ".local/share/kilo/kilo.db", "kilo"),
+    tool("Pi", &["pi"], "", ".pi/agent/settings.json", "pi"),
+    tool("Aider", &["aider"], "", ".aider/analytics.json", ""),
+    tool("Ollama", &["ollama"], "Ollama/ollama.exe", ".ollama/id_ed25519", ""),
+    tool("LM Studio", &["lms"], "LM Studio/LM Studio.exe", ".lmstudio/settings.json", ""),
+    tool("OmniRoute", &["omniroute"], "", ".omniroute/storage.sqlite", ""),
     tool(
         "Claude Code Router",
         &["ccr"],
         "Claude Code Router/Claude Code Router.exe",
         "@config/claude-code-router/config.sqlite",
-        false,
+        "",
     ),
-    tool("CC Switch", &[], "CC Switch/cc-switch.exe", ".cc-switch/cc-switch.db", false),
-    tool("Codex Switcher", &[], "", ".codex-switcher/accounts.json", false),
-    tool("Antigravity Tools", &[], "", ".antigravity_tools/accounts.json", false),
+    tool("CC Switch", &[], "CC Switch/cc-switch.exe", ".cc-switch/cc-switch.db", ""),
+    tool("Codex Switcher", &[], "", ".codex-switcher/accounts.json", ""),
+    tool("Antigravity Tools", &[], "", ".antigravity_tools/accounts.json", ""),
 ];
 
 const SERVERS: &[(&str, u16)] = &[
@@ -97,6 +98,8 @@ pub struct ToolView {
     pub location: String,
     pub last_used: Option<i64>,
     pub tracked: bool,
+    /// Dipakai di `disabled_sources` saat pengguna memutuskan alat ini.
+    pub key: &'static str,
 }
 
 #[derive(Serialize)]
@@ -126,7 +129,8 @@ pub fn installed() -> Vec<ToolView> {
                 installed,
                 location: location.components().collect::<PathBuf>().to_string_lossy().into_owned(),
                 last_used,
-                tracked: tool.tracked,
+                tracked: !tool.source.is_empty(),
+                key: if tool.source.is_empty() { tool.name } else { tool.source },
             })
         })
         .collect();
@@ -174,12 +178,19 @@ fn modified(path: &Path) -> Option<i64> {
     Some(time.duration_since(UNIX_EPOCH).ok()?.as_millis() as i64)
 }
 
-pub fn servers() -> Vec<ServerView> {
+/// Nama sebuah server di `disabled_sources`.
+pub fn server_key(port: u16) -> String {
+    format!("port:{port}")
+}
+
+/// Server yang diputuskan tidak pernah dihubungi.
+pub fn servers(disabled: &[String]) -> Vec<ServerView> {
     std::thread::scope(|scope| {
         let probes: Vec<_> = SERVERS
             .iter()
             .map(|(name, port)| {
-                scope.spawn(move || ServerView { name, port: *port, online: is_listening(*port) })
+                let is_off = disabled.contains(&server_key(*port));
+                scope.spawn(move || ServerView { name, port: *port, online: !is_off && is_listening(*port) })
             })
             .collect();
         probes.into_iter().filter_map(|probe| probe.join().ok()).collect()

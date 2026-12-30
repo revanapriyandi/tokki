@@ -68,6 +68,50 @@ const PROVIDERS: &[Provider] = &[
     bearer("huggingface-api", "https://huggingface.co/api/whoami-v2", None),
 ];
 
+/// Layanan mana pun yang meniru API OpenAI. Alamatnya diisi pengguna dan disimpan di `Connection::location`.
+pub const CUSTOM: &str = "custom-api";
+
+/// Kuncinya ada di brankas sistem, bukan di sebuah berkas login.
+pub fn is_key(tool: &str) -> bool {
+    tool == CUSTOM || provider(tool).is_some()
+}
+
+/// Alamat dasar yang aman dihubungi. HTTP biasa hanya untuk server di komputer ini, supaya kuncinya tidak
+/// terkirim tanpa enkripsi.
+pub fn clean_url(text: &str) -> Option<String> {
+    let text = text.trim().trim_end_matches('/');
+    let text = text.strip_suffix("/models").unwrap_or(text);
+    let address = text.parse::<ureq::http::Uri>().ok()?;
+    let host = address.host()?;
+    let is_local = ["localhost", "127.0.0.1", "[::1]"].contains(&host);
+    let is_safe = match address.scheme_str()? {
+        "https" => true,
+        "http" => is_local,
+        _ => false,
+    };
+    // Nama dan sandi di dalam alamat tidak diterima, karena alamatnya tersimpan di luar brankas.
+    let is_plain = address.query().is_none() && !address.authority()?.as_str().contains('@');
+    (is_safe && is_plain).then(|| text.to_owned())
+}
+
+pub fn custom_account(connection: &Connection) -> Account {
+    let url = Some(connection.location.clone());
+    Account {
+        id: connection.id.clone(),
+        tool: CUSTOM,
+        email: connection.name.clone(),
+        plan: None,
+        source: "",
+        origin: Origin::Key,
+        active: false,
+        disabled: false,
+        credential: vault::read(&connection.id).map(|token| Credential { token, workspace: url }),
+        expires_at: None,
+        credential_mark: connection.created_at,
+        cached_limits: Vec::new(),
+    }
+}
+
 pub fn provider(tool: &str) -> Option<&'static Provider> {
     PROVIDERS.iter().find(|provider| provider.tool == tool)
 }
@@ -131,6 +175,25 @@ mod tests {
         for (index, one) in PROVIDERS.iter().enumerate() {
             assert!(one.url.starts_with("https://") && one.tool.ends_with("-api"));
             assert!(PROVIDERS[index + 1..].iter().all(|other| other.tool != one.tool));
+        }
+    }
+
+    #[test]
+    fn a_custom_address_is_encrypted_unless_it_is_this_computer() {
+        let clean = |text| clean_url(text);
+        assert_eq!(clean(" https://contoh.id/v1/ ").as_deref(), Some("https://contoh.id/v1"));
+        assert_eq!(clean("https://contoh.id/v1/models").as_deref(), Some("https://contoh.id/v1"));
+        assert_eq!(clean("http://localhost:1234/v1").as_deref(), Some("http://localhost:1234/v1"));
+        for refused in [
+            "http://contoh.id/v1",
+            "http://localhost.contoh.id/v1",
+            "https://nama:sandi@contoh.id/v1",
+            "https://contoh.id/v1?key=a",
+            "file:///C:/rahasia",
+            "contoh.id",
+            "",
+        ] {
+            assert_eq!(clean(refused), None, "{refused}");
         }
     }
 

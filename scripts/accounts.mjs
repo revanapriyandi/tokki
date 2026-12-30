@@ -155,6 +155,35 @@ await step('login konektor Claude Code tidak tersentuh', async () => {
   assert.equal(get('.claude.json').projects.x, 1);
 });
 
+await step('akun yang dihapus hilang, loginnya utuh, dan bisa dikembalikan', async () => {
+  const emails = async () => (await accounts()).map((one) => one.email);
+  await click(`document.querySelector('main [aria-label="Hapus cadangan@contoh.id"]')`);
+  await click(byText('[role=alertdialog] button', 'Hapus'));
+  await until(async () => !(await emails()).includes('cadangan@contoh.id'), 'akun masih ada');
+  assert.equal(get('.codex-switcher/accounts.json').accounts.length, 1);
+  await until(
+    () => run(`document.querySelector('main').textContent.includes('Kembalikan 1 akun')`),
+    'tidak ada jalan kembali',
+  );
+  await click(byText('main button', 'Kembalikan 1 akun yang dihapus'));
+  await until(async () => (await emails()).includes('cadangan@contoh.id'), 'akun tidak kembali');
+});
+
+await step('alat dan server bisa diputuskan lalu ditambahkan lagi', async () => {
+  const off = async () => (await invoke('get_settings')).disabledSources;
+  for (const [name, key] of [
+    ['Codex', 'codex'],
+    ['Ollama', 'port:11434'],
+  ]) {
+    const button = (text) => `[...document.querySelectorAll('main button')].filter((e) =>
+      e.getAttribute('aria-label') === '${text} ${name}').at(-1)`;
+    await click(button('Putuskan'));
+    await until(async () => (await off()).includes(key), `${name} tidak terputus`);
+    await click(button('Tambahkan'));
+    await until(async () => !(await off()).includes(key), `${name} tidak kembali`);
+  }
+});
+
 await step('harga diambil dari daftar terbaru', async () => {
   await click(`document.querySelector('[aria-label="Pengaturan"]')`);
   await click(byText('[role=dialog] [role=radio]', 'Harga model'));

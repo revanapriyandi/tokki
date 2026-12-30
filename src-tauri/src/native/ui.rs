@@ -8,6 +8,7 @@ use accesskit::{Role, Toggled};
 
 use super::canvas::{Align, Canvas, Font, Ink, Picture, Rect};
 use super::icons::Icon;
+use super::logos;
 use super::theme::{BODY, SMALL, Theme, mix};
 use super::words::Words;
 
@@ -693,6 +694,13 @@ impl Ui {
 
     pub fn icon(&mut self, icon: Icon, area: Rect, size: f32, color: u32) {
         self.canvas.icon(icon, area.moved(0.0, self.shift), size, self.ink(color));
+    }
+
+    /// Logo sebuah AI, atau `false` bila tidak ada.
+    pub fn logo(&mut self, name: &str, area: Rect, size: f32, color: u32) -> bool {
+        let Some(index) = logos::find(name) else { return false };
+        self.canvas.logo(index, area.moved(0.0, self.shift), size, Ink(color, self.alpha));
+        true
     }
 
     pub fn line(&mut self, points: &[(f32, f32)], thickness: f32, color: u32) {

@@ -14,25 +14,61 @@ use crate::db::settings::Settings;
 /// Urutan tetap, supaya warna mengikuti alat dan bukan peringkatnya.
 pub const USAGE_TOOLS: [&str; 9] =
     ["claude", "codex", "opencode", "copilot", "gemini", "qwen", "kilo", "hermes", "pi"];
-/// Alat yang loginnya bisa dihubungkan lewat Tokki.
-pub const LOGIN_TOOLS: [&str; 2] = ["codex", "claude"];
-pub const KEY_PROVIDERS: [&str; 16] = [
-    "openai-api",
-    "anthropic-api",
-    "gemini-api",
-    "openrouter-api",
-    "deepseek-api",
-    "xai-api",
-    "mistral-api",
-    "groq-api",
-    "moonshot-api",
-    "zai-api",
-    "qwen-api",
-    "cohere-api",
-    "together-api",
-    "fireworks-api",
-    "cerebras-api",
-    "huggingface-api",
+/// Satu AI di dialog Hubungkan akun, dengan semua cara yang tersedia untuknya.
+#[derive(Debug, PartialEq)]
+pub struct Brand {
+    pub name: &'static str,
+    /// Aplikasi atau langganan, bukan sekadar penyedia API.
+    pub is_app: bool,
+    /// `claude`, `codex`, `github`, atau kosong bila tidak ada loginnya.
+    pub login: &'static str,
+    /// Penyedia kunci API, atau kosong.
+    pub key: &'static str,
+    /// Alat yang terbaca sendiri dari komputer ini, atau kosong.
+    pub local: &'static str,
+}
+
+const fn brand(
+    name: &'static str,
+    is_app: bool,
+    login: &'static str,
+    key: &'static str,
+    local: &'static str,
+) -> Brand {
+    Brand { name, is_app, login, key, local }
+}
+
+impl Brand {
+    /// Nama yang dipakai mencari logonya.
+    pub fn logo(&self) -> &'static str {
+        [self.local, self.login, self.key].into_iter().find(|name| !name.is_empty()).unwrap_or("")
+    }
+}
+
+pub const BRANDS: &[Brand] = &[
+    brand("Claude", true, "claude", "anthropic-api", ""),
+    brand("Codex", true, "codex", "openai-api", ""),
+    brand("Gemini", true, "", "gemini-api", "gemini"),
+    brand("GitHub Copilot", true, "github", "", ""),
+    brand("Antigravity", true, "", "", "antigravity"),
+    brand("Qwen", true, "", "qwen-api", "qwen"),
+    brand("OpenCode", true, "", "", "opencode"),
+    brand("Kilo Code", true, "", "", "kilo"),
+    brand("Hermes", true, "", "", "hermes"),
+    brand("Pi", true, "", "", "pi"),
+    brand("OpenRouter", false, "", "openrouter-api", ""),
+    brand("DeepSeek", false, "", "deepseek-api", ""),
+    brand("xAI (Grok)", false, "", "xai-api", ""),
+    brand("Mistral", false, "", "mistral-api", ""),
+    brand("Groq", false, "", "groq-api", ""),
+    brand("Kimi (Moonshot)", false, "", "moonshot-api", ""),
+    brand("Z.ai (GLM)", false, "", "zai-api", ""),
+    brand("Cohere", false, "", "cohere-api", ""),
+    brand("Together AI", false, "", "together-api", ""),
+    brand("Fireworks AI", false, "", "fireworks-api", ""),
+    brand("Cerebras", false, "", "cerebras-api", ""),
+    brand("Hugging Face", false, "", "huggingface-api", ""),
+    brand("Custom API", false, "", "custom-api", ""),
 ];
 
 pub fn tool_name(tool: &str) -> &str {
@@ -62,6 +98,7 @@ pub fn tool_name(tool: &str) -> &str {
         "together-api" => "Together AI",
         "fireworks-api" => "Fireworks AI",
         "cerebras-api" => "Cerebras",
+        "custom-api" => "Custom API",
         "huggingface-api" => "Hugging Face",
         other => other,
     }
@@ -96,6 +133,9 @@ pub fn account_line(account: &AccountView, words: Words) -> String {
 /// Nama dan keterangan akun, tinggi 39.
 pub fn account_name(ui: &mut Ui, account: &AccountView, settings: &Settings, x: f32, y: f32, width: f32) {
     let (name, line) = (email(account, settings), account_line(account, ui.words));
+    let shift =
+        if ui.logo(account.tool, Rect::new(x, y, 24.0, 39.0), 22.0, ui.theme.ink) { 36.0 } else { 0.0 };
+    let (x, width) = (x + shift, width - shift);
     let first = Rect::new(x, y, width, 21.0);
     ui.left(&name, first, STRONG, ui.theme.ink);
     ui.left(&line, Rect::new(x, y + 21.0, width, 18.0), SMALL, ui.theme.muted);

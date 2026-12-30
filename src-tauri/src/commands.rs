@@ -172,8 +172,11 @@ pub fn list_accounts(state: State<AppState>) -> Answer<Vec<AccountView>> {
 }
 
 #[tauri::command(async)]
-pub fn list_connections() -> Connections {
-    Connections { tools: tools::installed(), servers: tools::servers(), metered: network::is_metered() }
+pub fn list_connections(state: State<AppState>) -> Answer<Connections> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let disabled = settings::load(&conn).map_err(text)?.disabled_sources;
+    let (tools, servers) = (tools::installed(), tools::servers(&disabled));
+    Ok(Connections { tools, servers, metered: network::is_metered() })
 }
 
 #[tauri::command]
@@ -269,9 +272,17 @@ pub fn connect_key(
     tool: String,
     name: String,
     key: String,
+    url: Option<String>,
 ) -> Answer<()> {
     let (name, key) = (name.trim(), key.trim());
-    keys::provider(&tool).ok_or("unsupportedTool")?;
+    if !keys::is_key(&tool) {
+        return Err("unsupportedTool".into());
+    }
+    let location = match url.filter(|_| tool == keys::CUSTOM) {
+        Some(url) => keys::clean_url(&url).ok_or("addressInvalid")?,
+        None if tool == keys::CUSTOM => return Err("addressInvalid".into()),
+        None => String::new(),
+    };
     if name.is_empty() || key.is_empty() || !key.bytes().all(|byte| byte.is_ascii_graphic()) {
         return Err("keyInvalid".into());
     }
@@ -279,7 +290,7 @@ pub fn connect_key(
         id: format!("{tool}:{name}"),
         tool,
         name: name.to_owned(),
-        location: String::new(),
+        location,
         managed: false,
         created_at: now_ms(),
     };
@@ -325,6 +336,7 @@ fn connect(
 ) -> Answer<()> {
     connections::save(conn, connection).map_err(text)?;
     connections::set_consent(conn, &connection.id, true).map_err(text)?;
+    connections::set_removed(conn, &connection.id, false).map_err(text)?;
     state.check.send(Request::One(connection.id.clone())).map_err(text)?;
     app.emit(ACCOUNTS_CHANGED, ()).map_err(text)
 }
@@ -332,17 +344,46 @@ fn connect(
 /// Akun terdeteksi hanya berhenti dicek. Akun yang ditambahkan sendiri dihapus beserta kuncinya.
 #[tauri::command(async)]
 pub fn disconnect_account(app: AppHandle, state: State<AppState>, id: String) -> Answer<()> {
-    let conn = db::open(&state.database).map_err(text)?;
-    let known = connections::list(&conn).map_err(text)?;
+    disconnect(&db::open(&state.database).map_err(text)?, &id)?;
+    app.emit(ACCOUNTS_CHANGED, ()).map_err(text)
+}
+
+fn disconnect(conn: &rusqlite::Connection, id: &str) -> Answer<()> {
+    let known = connections::list(conn).map_err(text)?;
     if let Some(connection) = known.iter().find(|connection| connection.id == id) {
-        if connection.location.is_empty() {
-            vault::remove(&id).map_err(text)?;
+        if connection.location.is_empty() || keys::is_key(&connection.tool) {
+            vault::remove(id).map_err(text)?;
         }
         login::forget(connection);
-        connections::remove(&conn, &id).map_err(text)?;
+        connections::remove(conn, id).map_err(text)?;
     }
-    connections::set_consent(&conn, &id, false).map_err(text)?;
-    accounts::forget(&conn, &id).map_err(text)?;
+    connections::set_consent(conn, id, false).map_err(text)?;
+    accounts::forget(conn, id).map_err(text)
+}
+
+/// Seperti memutuskan, lalu akunnya juga hilang dari daftar. Login di alat aslinya tidak disentuh.
+#[tauri::command(async)]
+pub fn remove_account(app: AppHandle, state: State<AppState>, id: String) -> Answer<()> {
+    let conn = db::open(&state.database).map_err(text)?;
+    disconnect(&conn, &id)?;
+    // Akun yang ditambahkan sendiri sudah hilang. Yang masih ditemukan di alatnya perlu disembunyikan.
+    if all(&connections::list(&conn).map_err(text)?).iter().any(|account| account.id == id) {
+        connections::set_removed(&conn, &id, true).map_err(text)?;
+    }
+    app.emit(ACCOUNTS_CHANGED, ()).map_err(text)
+}
+
+/// Berapa akun yang bisa dikembalikan ke daftar.
+#[tauri::command(async)]
+pub fn removed_accounts(state: State<AppState>) -> Answer<usize> {
+    let conn = db::open(&state.database).map_err(text)?;
+    Ok(connections::removed(&conn).map_err(text)?.len())
+}
+
+/// Akunnya kembali sebagai akun yang tidak disambungkan.
+#[tauri::command(async)]
+pub fn restore_accounts(app: AppHandle, state: State<AppState>) -> Answer<()> {
+    connections::restore_all(&db::open(&state.database).map_err(text)?).map_err(text)?;
     app.emit(ACCOUNTS_CHANGED, ()).map_err(text)
 }
 
@@ -371,9 +412,6 @@ pub fn save_settings(
     let before = settings::load(&conn).map_err(text)?;
     let settings = settings.sanitized();
     settings::save(&conn, &settings).map_err(text)?;
-    if before.language != settings.language {
-        tray::set_language(&app, &settings.language).map_err(text)?;
-    }
     if before.prices != settings.prices {
         app.emit(USAGE_CHANGED, ()).map_err(text)?;
     }

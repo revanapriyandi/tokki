@@ -61,7 +61,9 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
         }
         Command::LoadAccounts => {
             let result = commands::list_accounts(state());
+            let removed = commands::removed_accounts(state()).unwrap_or(0);
             reply(Box::new(move |state| {
+                state.removed_accounts = removed;
                 match result {
                     Ok(accounts) => (state.accounts, state.accounts_error) = (Some(accounts.into()), None),
                     Err(error) => state.accounts_error = Some(error),
@@ -70,8 +72,9 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
             }));
         }
         Command::LoadConnections => {
-            let found = commands::list_connections();
-            reply(Box::new(move |state| state.connections = Some(found.into())));
+            if let Ok(found) = commands::list_connections(state()) {
+                reply(Box::new(move |state| state.connections = Some(found.into())));
+            }
         }
         Command::LoadExtras => extras(app, reply),
         Command::LoadSync => {
@@ -201,8 +204,8 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
             let result = commands::connect_file(app.clone(), state(), tool.clone());
             reply(Box::new(move |state| finish(state, &tool, result)));
         }
-        Command::Key { tool, name, key } => {
-            let result = commands::connect_key(app.clone(), state(), tool.clone(), name, key.0);
+        Command::Key { tool, name, key, url } => {
+            let result = commands::connect_key(app.clone(), state(), tool.clone(), name, key.0, url);
             reply(Box::new(move |state| finish(state, &tool, result.map(|()| true))));
         }
         Command::GithubStart => {
@@ -224,6 +227,8 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
                 }
             }));
         }
+        Command::Remove(account) => drop(commands::remove_account(app.clone(), state(), account)),
+        Command::RestoreAccounts => drop(commands::restore_accounts(app.clone(), state())),
         Command::Disconnect(account) => drop(commands::disconnect_account(app.clone(), state(), account)),
         Command::SetAutostart(on) => {
             commands::set_autostart(app.clone(), on).ok();
@@ -243,7 +248,7 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
             }));
         }
         Command::InstallUpdate => {
-            let error = update::install(app, &accounts::probe::agent()).err();
+            let error = update::install(app, &accounts::probe::agent(), false).err();
             reply(Box::new(move |state| (state.updates.installing, state.updates.error) = (false, error)));
         }
         Command::OpenRelease => drop(commands::open_release(app.clone())),

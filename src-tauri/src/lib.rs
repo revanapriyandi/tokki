@@ -21,6 +21,7 @@ mod sync;
 mod taskbar;
 mod tools;
 mod tray;
+mod tray_menu;
 mod update;
 mod usage;
 
@@ -94,6 +95,9 @@ pub fn run() {
             commands::github_wait,
             commands::github_cancel,
             commands::disconnect_account,
+            commands::remove_account,
+            commands::removed_accounts,
+            commands::restore_accounts,
             commands::rescan,
             commands::scan_progress,
             commands::get_settings,

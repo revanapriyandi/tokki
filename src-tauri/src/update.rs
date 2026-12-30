@@ -48,7 +48,7 @@ pub fn check_if_due(
     #[cfg(windows)]
     if let Some(version) = installs_itself(app, conn, settings)? {
         settings::write_value(conn, TRIED, &version)?;
-        if let Err(error) = install(app, agent) {
+        if let Err(error) = install(app, agent, true) {
             eprintln!("pembaruan gagal: {error}");
         }
     }
@@ -131,8 +131,9 @@ mod installer {
         sha256: String,
     }
 
-    /// Mengunduh installer, mencocokkan checksum-nya, menjalankannya diam-diam, lalu menutup Tokki.
-    pub fn install(app: &AppHandle, agent: &Agent) -> Result<(), &'static str> {
+    /// Mengunduh installer, mencocokkan checksum-nya, menjalankannya diam-diam, lalu menutup Tokki. Sesudahnya Tokki
+    /// terbuka lagi, dan `hidden` membuatnya kembali ke tray saja.
+    pub fn install(app: &AppHandle, agent: &Agent, hidden: bool) -> Result<(), &'static str> {
         let release = latest(agent).ok_or("download")?;
         let asset = asset(&release).ok_or("download")?;
         let bytes = download(&asset)?;
@@ -142,10 +143,8 @@ mod installer {
         std::fs::remove_dir_all(&folder).ok();
         std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&file, bytes)).map_err(|_| "start")?;
         // `/R` membuka Tokki lagi setelah terpasang, dan `/ARGS` harus terakhir.
-        Command::new(&file)
-            .args(["/S", "/R", "/UPDATE", "/ARGS", crate::HIDDEN_FLAG])
-            .spawn()
-            .map_err(|_| "start")?;
+        let reopen: &[&str] = if hidden { &["/ARGS", crate::HIDDEN_FLAG] } else { &[] };
+        Command::new(&file).args(["/S", "/R", "/UPDATE"]).args(reopen).spawn().map_err(|_| "start")?;
         app.exit(0);
         Ok(())
     }

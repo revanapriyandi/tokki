@@ -24,7 +24,7 @@ pub fn draw(ui: &mut Ui, state: &mut State) {
         Dialog::Settings => false,
         Dialog::Reset => reset(ui, state),
         Dialog::Shortcuts => sheet(ui, "pintasan", words.t("shortcuts.title"), 460.0, shortcuts),
-        Dialog::Connect => sheet(ui, "hubungkan", words.t("connect.title"), 620.0, |ui, x, y, w| {
+        Dialog::Connect => sheet(ui, "hubungkan", words.t("connect.title"), 660.0, |ui, x, y, w| {
             connect::draw(ui, state, x, y, w)
         }),
         Dialog::Review => {
@@ -37,9 +37,11 @@ pub fn draw(ui: &mut Ui, state: &mut State) {
         }
         Dialog::Switch(account) => switch(ui, state, account),
         Dialog::Disconnect(account) => disconnect(ui, state, account),
+        Dialog::Remove(account) => remove(ui, state, account),
+        Dialog::Update => update(ui, state),
     };
     // Dialog tanpa akunnya lagi, misalnya setelah akunnya dihapus.
-    if let Dialog::Switch(account) | Dialog::Disconnect(account) = &dialog {
+    if let Dialog::Switch(account) | Dialog::Disconnect(account) | Dialog::Remove(account) = &dialog {
         close |= state.account(account).is_none();
     }
     // Login ulang yang berhasil atau dibatalkan tidak menyisakan apa pun untuk dibaca.
@@ -91,12 +93,19 @@ fn title_row(ui: &mut Ui, title: &str, note: &str, panel: Rect) -> bool {
 }
 
 pub fn shortcuts(ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
-    let rows: [(&[&str], &str); 6] = [
+    let rows: [(&[&str], &str); 13] = [
         (&["1", "2", "3", "4"], "shortcuts.views"),
+        (&["[", "]"], "shortcuts.range"),
         (&["Ctrl", "K"], "palette.title"),
+        (&["/"], "shortcuts.search"),
         (&["R"], "shortcuts.refresh"),
+        (&["C"], "limits.checkAll"),
+        (&["N"], "connections.add"),
+        (&["E"], "breakdown.export"),
         (&[","], "shortcuts.settings"),
+        (&["Tab"], "shortcuts.focus"),
         (&["Esc"], "shortcuts.back"),
+        (&["Ctrl", "W"], "shortcuts.close"),
         (&["?"], "shortcuts.help"),
     ];
     let mut y = y;
@@ -274,6 +283,46 @@ fn disconnect(ui: &mut Ui, state: &mut State, account: &str) -> bool {
     accepted || closed
 }
 
+/// Menghapus akun dari daftar. Login di alat aslinya tidak disentuh, jadi masih bisa dikembalikan.
+fn remove(ui: &mut Ui, state: &mut State, account: &str) -> bool {
+    let Some(account) = state.account(account) else { return true };
+    let words = ui.words;
+    let name = email(&account, &state.settings());
+    let title = words.fill("connections.removeTitle", &[("account", &name)]);
+    let body = match account.origin {
+        Origin::Detected => words.fill("connections.removeDetected", &[("source", account.source)]),
+        Origin::File => words.t("connections.disconnectFile").to_owned(),
+        _ => words.t("connections.disconnectOwn").to_owned(),
+    };
+    let action = words.t("connections.remove");
+    let (accepted, closed) = confirm(ui, "hapus akun", &title, &body, None, "", action, false);
+    if accepted {
+        state.send(Command::Remove(account.id));
+    }
+    accepted || closed
+}
+
+/// Memasang versi baru dari dalam Tokki. Dialognya tetap terbuka sampai Tokki menutup dirinya untuk dipasang.
+fn update(ui: &mut Ui, state: &mut State) -> bool {
+    // Jendela yang baru dibuka dari menu tray belum memuat versinya.
+    let Some(version) = state.updates.available.clone() else { return state.progress.is_some() };
+    let words = ui.words;
+    let title = words.fill("updates.install", &[("version", &version)]);
+    let busy = state.updates.installing;
+    let body = words.t(match (state.updates.installed, busy) {
+        (false, _) => "updates.portable",
+        (true, true) => "updates.installing",
+        (true, false) => "updates.installBody",
+    });
+    let error = state.updates.error.map(|error| words.t(&format!("updateError.{error}"))).unwrap_or_default();
+    let action = words.t(if state.updates.installed { "updates.installNow" } else { "updates.download" });
+    let (accepted, closed) = confirm(ui, "pasang versi", &title, body, None, error, action, busy);
+    if accepted {
+        state.install_update();
+    }
+    closed || accepted && !state.updates.installed
+}
+
 /// Kembali ke halaman Pengaturan setelah dijawab.
 fn reset(ui: &mut Ui, state: &mut State) -> bool {
     let words = ui.words;
@@ -322,10 +371,10 @@ fn entries(ui: &Ui, state: &State) -> Vec<(&'static str, Vec<Entry>)> {
         .zip(["1", "2", "3", "4"])
         .map(|(view, key)| plain(&format!("view.{}", view.name()), key, Act::View(view)));
     let actions = vec![
-        plain("connections.add", "", Act::Connect),
-        plain("limits.checkAll", "", Act::CheckAll),
+        plain("connections.add", "N", Act::Connect),
+        plain("limits.checkAll", "C", Act::CheckAll),
         plain("app.refresh", "R", Act::Refresh),
-        plain("breakdown.export", "", Act::Export),
+        plain("breakdown.export", "E", Act::Export),
         plain("app.settings", ",", Act::Settings),
         plain("app.shortcuts", "?", Act::Shortcuts),
     ];

@@ -66,7 +66,7 @@ export function AccountRow({ account, paused, order }: RowProps) {
 
   return (
     <li className="rise border-b" style={nth(order)}>
-      <div className="grid items-center gap-x-6 gap-y-2 py-3 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_18.5rem]">
+      <div className="grid items-center gap-x-6 gap-y-2 py-3 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_23rem]">
         <AccountName account={account} />
         <div className="flex min-w-0 gap-2.5">
           <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${color}`} />
@@ -93,7 +93,11 @@ export function AccountRow({ account, paused, order }: RowProps) {
           )}
           <MainAction account={account} name={name} checking={checking} onCheck={check} />
           {account.switchable && <SwitchDialog account={account} name={name} />}
-          {account.allowed && <DisconnectDialog account={account} name={name} />}
+          {/* Untuk akun yang ditambahkan sendiri, memutuskan sama dengan menghapus. */}
+          {account.allowed && account.origin === 'detected' && (
+            <DisconnectDialog account={account} name={name} />
+          )}
+          <DisconnectDialog account={account} name={name} remove />
           <Expand open={open} label={name} onToggle={() => setOpen(!open)} />
         </div>
       </div>

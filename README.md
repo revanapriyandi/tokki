@@ -109,7 +109,11 @@ near the cap, and celebrates a reset. Pick a character, make one from your own i
 |---|---|
 | `Ctrl+K` | Search commands and projects |
 | `1` to `4` | Tokens, Cost, Limits, Connections |
+| `[` and `]` | Shorter or longer range |
 | `R` | Read the logs again |
+| `C` | Check all accounts |
+| `N` | Connect an account |
+| `E` | Export CSV |
 | `,` | Settings |
 | `?` | All shortcuts |
 
@@ -143,7 +147,8 @@ Tokki keeps its data in `%APPDATA%\Tokki`, `~/Library/Application Support/Tokki`
 | Antigravity Tools | | ✓ | `~/.antigravity_tools/accounts` |
 
 **API keys** for OpenAI, Anthropic, Gemini, DeepSeek, OpenRouter, xAI, Mistral, Groq, Kimi, Z.ai, Qwen, Cohere,
-Together, Fireworks, Cerebras, and Hugging Face can be connected to confirm they still work. OpenRouter also shows its
+Together, Fireworks, Cerebras, Hugging Face, and any other API that follows OpenAI's can be connected to confirm they
+still work. OpenRouter also shows its
 limit, and OpenRouter, DeepSeek, and Kimi show the remaining balance.
 
 ### Adding more accounts

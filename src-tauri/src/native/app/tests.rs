@@ -192,6 +192,7 @@ impl Window {
             location: "C:/Program Files/Contoh".into(),
             last_used: Some(now - 3 * HOUR),
             tracked,
+            key: if name == "Claude Code" { "claude" } else { name },
         };
         let source = |tool, requests| sync::Source {
             tool,
@@ -488,15 +489,16 @@ fn keys_are_typed_hidden_and_forgotten_when_the_dialog_closes() {
     let mut window = Window::new(&DARK);
     window.write("4");
     window.click("Hubungkan akun");
+    window.click("Codex: Langganan, Kunci API");
     window.commands();
-    window.click("Nama");
+    window.click("Nama, boleh kosong");
     window.write("kerja");
     window.click("Kunci");
     window.write("rahasia-123");
     assert!(!window.has("rahasia"), "kunci tidak boleh terbaca di layar");
     window.key(keys::ENTER);
     let sent = window.commands();
-    assert!(matches!(&sent[..], [Command::Key { tool, name, key }]
+    assert!(matches!(&sent[..], [Command::Key { tool, name, key, url: None }]
         if tool == "openai-api" && name == "kerja" && key.0 == "rahasia-123"));
     assert!(!format!("{sent:?}").contains("rahasia"));
     window.state.attempt.busy = false;
@@ -824,7 +826,15 @@ fn draws_every_screen() {
             window.settle();
             window.save(&format!("{prefix}-{name}"));
         }
-        window.state.dialog = None;
+        for brand in super::parts::BRANDS
+            .iter()
+            .filter(|brand| ["Claude", "Gemini", "Custom API"].contains(&brand.name))
+        {
+            (window.state.dialog, window.state.brand) = (Some(Dialog::Connect), Some(brand));
+            window.settle();
+            window.save(&format!("{prefix}-hubungkan-{}", brand.name));
+        }
+        (window.state.dialog, window.state.brand) = (None, None);
         window.settle();
         window.click("Alat");
         window.save(&format!("{prefix}-pilihan"));
@@ -837,4 +847,107 @@ fn draws_every_screen() {
         window.settle();
         window.save(&format!("{prefix}-kosong"));
     }
+}
+
+#[test]
+fn an_account_can_be_removed_and_brought_back() {
+    let mut window = Window::new(&DARK);
+    window.write("4");
+    window.commands();
+    window.click("Hapus ca•••an@contoh.id");
+    assert!(window.commands().is_empty());
+    window.click("Hapus");
+    assert_eq!(window.commands(), [Command::Remove("cadangan".into())]);
+    window.state.removed_accounts = 2;
+    window.settle();
+    window.click("Kembalikan 2 akun yang dihapus");
+    assert_eq!(window.commands(), [Command::RestoreAccounts]);
+}
+
+#[test]
+fn a_tool_and_a_server_can_be_disconnected_and_added_again() {
+    let mut window = Window::new(&DARK);
+    window.write("4");
+    window.commands();
+    window.click("Putuskan Claude Code");
+    assert!(window.state.is_off("claude"));
+    window.click("Putuskan Ollama");
+    assert!(window.state.is_off("port:11434"));
+    window.commands();
+    window.click("Tambahkan Ollama");
+    assert!(!window.state.is_off("port:11434"));
+    // Lognya dibaca lagi segera setelah alatnya ditambahkan.
+    window.commands();
+    window.click("Tambahkan Claude Code");
+    assert!(window.commands().contains(&Command::Rescan) && !window.state.is_off("claude"));
+}
+
+#[test]
+fn a_new_version_installs_from_inside_the_window() {
+    let mut window = Window::new(&DARK);
+    window.state.updates.available = Some("9.0.0".into());
+    window.state.updates.installed = true;
+    window.settle();
+    window.commands();
+    window.click("Versi 9.0.0 tersedia");
+    assert_eq!(window.state.dialog, Some(Dialog::Update));
+    window.click("Pasang sekarang");
+    assert_eq!(window.commands(), [Command::InstallUpdate]);
+    // Selama mengunduh, dialognya tidak bisa ditutup.
+    window.key(keys::ESCAPE);
+    assert_eq!(window.state.dialog, Some(Dialog::Update));
+    (window.state.updates.installing, window.state.updates.error) = (false, Some("checksum"));
+    window.settle();
+    window.click("Batal");
+    assert_eq!(window.state.dialog, None);
+}
+
+#[test]
+fn every_listed_shortcut_does_something() {
+    let mut window = Window::new(&DARK);
+    window.commands();
+    window.write("c");
+    assert_eq!(window.commands(), [Command::Check(None)]);
+    let days = window.state.days;
+    window.write("]");
+    assert!(window.state.days > days);
+    window.write("[");
+    assert_eq!(window.state.days, days);
+    window.commands();
+    window.write("e");
+    assert!(matches!(window.commands()[..], [Command::Export(_)]));
+    window.write("n");
+    assert_eq!(window.state.dialog, Some(Dialog::Connect));
+    window.key(keys::ESCAPE);
+    window.write("/");
+    assert_eq!(window.state.dialog, Some(Dialog::Palette));
+}
+
+#[test]
+fn every_ai_offers_a_way_in_and_custom_needs_an_address() {
+    let mut window = Window::new(&DARK);
+    window.write("n");
+    window.click("Claude: Langganan, Kunci API");
+    window.commands();
+    window.click("Masuk lewat browser");
+    assert_eq!(window.commands(), [Command::Login { tool: "claude".into(), account: None }]);
+    window.state.attempt = Default::default();
+    window.settle();
+    window.click("Semua AI");
+    window.click("Gemini: Kunci API, Otomatis");
+    assert!(window.has("Pemakaian Gemini CLI dihitung sendiri"));
+    window.click("Semua AI");
+    window.click("Cari AI");
+    window.write("custom");
+    window.click("Custom API: Kunci API");
+    window.commands();
+    window.click("Kunci");
+    window.write("rahasia");
+    window.key(keys::ENTER);
+    assert!(window.commands().is_empty(), "tanpa alamat tidak ada yang dikirim");
+    window.click("Alamat API");
+    window.write("https://contoh.id/v1");
+    window.key(keys::ENTER);
+    assert!(matches!(&window.commands()[..], [Command::Key { tool, name, url: Some(url), .. }]
+        if tool == "custom-api" && name == "Kunci 1" && url == "https://contoh.id/v1"));
 }

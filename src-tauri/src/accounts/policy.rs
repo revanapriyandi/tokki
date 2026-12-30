@@ -7,6 +7,8 @@ use crate::db::accounts::{Check, Limit};
 use crate::db::settings::Settings;
 
 const MINUTE: i64 = 60_000;
+/// Selama alatnya bekerja, limit akunnya dicek sesering ini supaya angkanya tetap sesuai.
+const WORKING: i64 = 5 * MINUTE;
 const DAY: i64 = 24 * 60 * MINUTE;
 const MAX_DOUBLINGS: i64 = 3;
 
@@ -43,6 +45,15 @@ pub struct Facts {
     pub credential_mark: i64,
     /// Waktu limit terakhir yang terbaca dari log lokal.
     pub log_seen_at: Option<i64>,
+    /// Akun ini sedang dipakai alatnya, dan alatnya sedang bekerja.
+    pub working: bool,
+    /// Sebuah limit sudah direset sejak cek terakhir, jadi angkanya pasti berubah.
+    pub reset: bool,
+}
+
+fn interval(facts: &Facts, settings: &Settings) -> i64 {
+    let usual = settings.interval_minutes * MINUTE;
+    if facts.working { usual.min(WORKING) } else { usual }
 }
 
 pub fn can_send(facts: &Facts, check: &Check, now: i64) -> bool {
@@ -54,15 +65,18 @@ pub fn can_send(facts: &Facts, check: &Check, now: i64) -> bool {
 }
 
 pub fn is_due(facts: &Facts, check: &Check, settings: &Settings, now: i64) -> bool {
-    let interval = settings.interval_minutes * MINUTE;
+    let interval = interval(facts, settings);
     // Log lokal yang masih segar sudah memuat limit, jadi permintaan tidak diperlukan.
     let fresh = facts.log_seen_at.is_some_and(|time| now - time < interval);
     let new_login =
         check.outcome.as_deref() == Some(REJECTED) && check.credential_mark != facts.credential_mark;
     // Permintaan pengguna tetap dijalankan walau cek otomatisnya mati atau lognya masih segar.
     let requested = check.next_at == REQUESTED;
+    // Jadwalnya dibuat saat alatnya masih diam, jadi dimajukan. Cek yang gagal tetap menunggu gilirannya.
+    let soon = check.outcome.as_deref() == Some(CONNECTED)
+        && check.checked_at.is_some_and(|time| facts.working && now - time >= interval || facts.reset);
     can_send(facts, check, now)
-        && (requested || check.enabled && !fresh && (new_login || now >= check.next_at))
+        && (requested || check.enabled && !fresh && (new_login || soon || now >= check.next_at))
 }
 
 /// Menentukan giliran berikutnya. `changed` berarti angka limit berbeda dari cek sebelumnya.
@@ -119,6 +133,8 @@ mod tests {
             expires_at: Some(100 * HOUR),
             credential_mark: 1,
             log_seen_at: None,
+            working: false,
+            reset: false,
         }
     }
 
@@ -170,6 +186,21 @@ mod tests {
         assert!(!can_send(&Facts { allowed: false, ..facts() }, &check(), HOUR));
         let logged = Facts { log_seen_at: Some(HOUR), ..facts() };
         assert!(!is_due(&logged, &check(), &settings, HOUR + 5 * MINUTE));
+    }
+
+    #[test]
+    fn a_working_account_is_checked_every_few_minutes() {
+        let settings = Settings::default();
+        let done = after(&connected(), &check(), true, false, &settings, HOUR);
+        let working = Facts { working: true, ..facts() };
+        assert!(!is_due(&working, &done, &settings, HOUR + 4 * MINUTE));
+        assert!(is_due(&working, &done, &settings, HOUR + 5 * MINUTE));
+        assert!(!is_due(&facts(), &done, &settings, HOUR + 5 * MINUTE));
+        assert!(is_due(&Facts { reset: true, ..facts() }, &done, &settings, HOUR + MINUTE));
+        // Diminta berhenti sebentar tetap dipatuhi, walau alatnya sedang bekerja.
+        let limited =
+            after(&Outcome::RateLimited { retry_after_ms: None }, &done, true, false, &settings, HOUR);
+        assert!(!is_due(&working, &limited, &settings, 2 * HOUR));
     }
 
     #[test]

@@ -23,7 +23,7 @@ use super::super::theme::{BODY, FIGURE, SMALL, SMALL_STRONG, Theme};
 use super::super::ui::{Button, Input, Key, Node, Request, Ui, id, keys};
 use super::super::view::{MARGIN, spring};
 use super::super::words::Words;
-use super::window::{Data, theme_of};
+use super::window::{Data, ROWS, theme_of};
 use crate::paths::now_ms;
 use crate::state::Destination;
 use crate::{mascot, taskbar, tray};
@@ -51,6 +51,7 @@ thread_local! {
 enum Action {
     Close,
     Limits,
+    Connections,
     Open,
     Hide,
 }
@@ -76,6 +77,11 @@ pub struct Beside {
 
 pub fn is_open() -> bool {
     BUBBLE.with(|slot| slot.try_borrow().is_ok_and(|slot| slot.is_some()))
+}
+
+/// Hanya alat berlangganan ini yang limitnya bisa dibaca dari akunnya.
+fn has_limits(tool: &str) -> bool {
+    ["claude", "codex", "copilot"].contains(&tool)
 }
 
 fn height(data: &Data) -> f32 {
@@ -197,9 +203,9 @@ fn draw(ui: &mut Ui, data: &Data) -> Option<Action> {
     y += 56.0;
 
     let now = ui.now;
-    let limits = data.accounts.iter().take(2).filter_map(|account| Some((account, highest(account, now)?)));
+    let limits = data.accounts.iter().filter_map(|account| Some((account, highest(account, now)?)));
     let mut shown = 0;
-    for (account, limit) in limits {
+    for (account, limit) in limits.take(ROWS) {
         let name = format!("{}, {}", tool_name(account.tool), window_name(words, limit).to_lowercase());
         let used = words.whole_percent(limit.used / 100.0);
         let area = Rect::new(x, y, wide, 30.0);
@@ -212,6 +218,26 @@ fn draw(ui: &mut Ui, data: &Data) -> Option<Action> {
         meter(ui, &account.id, bar, limit.used, level(limit.used, &data.settings, theme), &name, &used);
         if press.clicked {
             action = Some(Action::Limits);
+        }
+        shown += 1;
+        y += 42.0;
+    }
+    // Alatnya bekerja, tetapi akunnya belum disambungkan. Dikatakan apa adanya, bukan diganti limit alat lain.
+    for tool in data.unknown.iter().take(ROWS - shown) {
+        let name = tool_name(tool);
+        let note = words.t(if has_limits(tool) { "mascot.unlinked" } else { "mascot.unlimited" });
+        let area = Rect::new(x, y, wide, 30.0);
+        let press = ui.press(
+            id(("alat", tool)),
+            area.grown(6.0),
+            8.0,
+            Node::new(Role::Button, format!("{name}: {note}")),
+        );
+        ui.wash(area.grown(6.0), 8.0, theme.sunken, press.glow);
+        ui.left(name, Rect::new(x, y - 2.0, wide, 18.0), SMALL_STRONG, theme.ink);
+        ui.left(note, Rect::new(x, y + 15.0, wide, 18.0), SMALL, theme.muted);
+        if press.clicked {
+            action = Some(Action::Connections);
         }
         shown += 1;
         y += 42.0;
@@ -270,6 +296,9 @@ fn render() {
     match action {
         Action::Close => {}
         Action::Limits => tray::go(&app, Destination { view: "limits".into(), tool: None, day: None }),
+        Action::Connections => {
+            tray::go(&app, Destination { view: "connections".into(), tool: None, day: None });
+        }
         Action::Open => tray::show(&app),
         Action::Hide => mascot::mascot_dismiss(app),
     }

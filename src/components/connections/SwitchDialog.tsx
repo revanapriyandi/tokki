@@ -1,4 +1,3 @@
-import { ArrowRightLeft } from 'lucide-react';
 import { AlertDialog } from 'radix-ui';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -21,11 +20,11 @@ export function SwitchDialog({ account, name }: { account: Account; name: string
     <AlertDialog.Root open={open} onOpenChange={(next) => !change.busy && setOpen(next)}>
       <AlertDialog.Trigger asChild>
         <Button
-          variant="icon"
+          variant="quiet"
           aria-label={t('switch.for', { account: name, tool })}
           title={t('switch.use', { tool })}
         >
-          <ArrowRightLeft aria-hidden className="size-4" />
+          {t('switch.short')}
         </Button>
       </AlertDialog.Trigger>
       <AlertDialog.Portal>

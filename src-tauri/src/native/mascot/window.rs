@@ -55,6 +55,8 @@ const WM_FRESH: u32 = WM_APP + 1;
 const WM_REQUEST: u32 = WM_APP + 2;
 /// Geseran sependek ini masih dianggap klik.
 const DRAG: f32 = 4.0;
+/// Baris limit di gelembungnya. Cukup untuk beberapa alat yang bekerja bersamaan.
+pub const ROWS: usize = 4;
 const POKE_SECONDS: f32 = 0.6;
 /// Piksel logis per detik saat berjalan.
 const WALK_SPEED: f32 = 62.0;
@@ -87,6 +89,8 @@ thread_local! {
 pub struct Data {
     pub settings: Settings,
     pub accounts: Vec<AccountView>,
+    /// Alat yang bekerja tetapi akunnya belum disambungkan, jadi limitnya tidak diketahui.
+    pub unknown: Vec<String>,
     pub tokens: i64,
     pub cost: f64,
     pub felt: Emotion,
@@ -102,6 +106,7 @@ impl Data {
         let now = now_ms();
         let live: Vec<String> = live::tools(&conn, now)?.into_iter().map(|one| one.tool).collect();
         let accounts = followed(view::list(&conn)?, &settings.mascot_account, &live);
+        let unknown = live.into_iter().filter(|tool| !accounts.iter().any(|one| one.tool == tool)).collect();
         let prices = Prices::load(&conn, &settings.prices)?;
         let day = summary::build(&conn, &Filter { days: 1, ..Default::default() }, &prices)?;
         let is_idle = day.buckets.iter().rev().take(2).all(|bucket| bucket.tools.is_empty());
@@ -110,6 +115,7 @@ impl Data {
         std::fs::metadata(mascot::image_path()).and_then(|about| about.modified()).ok().hash(&mut image);
         Ok(Self {
             accounts,
+            unknown,
             tokens: day.totals.tokens,
             cost: day.totals.cost,
             felt,
@@ -125,7 +131,8 @@ impl Data {
 
     pub fn shown_limits(&self) -> usize {
         let now = now_ms();
-        self.accounts.iter().take(2).filter(|account| highest(account, now).is_some()).count()
+        let known = self.accounts.iter().filter(|account| highest(account, now).is_some()).count();
+        (known + self.unknown.len()).min(ROWS)
     }
 
     fn levels(&self) -> [f32; 2] {
@@ -140,7 +147,8 @@ impl Data {
     #[cfg(test)]
     pub fn sample(settings: Settings, accounts: Vec<AccountView>) -> Self {
         let (tokens, cost) = (38_400_000, 21.7);
-        Self { settings, accounts, tokens, cost, felt: Emotion::Calm, mood: Mood::Calm, image: 0 }
+        let unknown = Vec::new();
+        Self { settings, accounts, unknown, tokens, cost, felt: Emotion::Calm, mood: Mood::Calm, image: 0 }
     }
 }
 

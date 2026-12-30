@@ -256,8 +256,41 @@ pub fn mascot_moved(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn mascot_dismiss(app: AppHandle) {
-    *app.state::<Mascot>().dismissed.lock().unwrap() = true;
-    sync(&app);
+    dismiss(&app, true);
+}
+
+pub fn is_dismissed(app: &AppHandle) -> bool {
+    *app.state::<Mascot>().dismissed.lock().unwrap()
+}
+
+/// Dari menu tray: menyembunyikan maskot, atau memanggilnya kembali.
+pub fn toggle(app: &AppHandle) {
+    dismiss(app, !is_dismissed(app));
+}
+
+fn dismiss(app: &AppHandle, dismissed: bool) {
+    *app.state::<Mascot>().dismissed.lock().unwrap() = dismissed;
+    sync(app);
+    // Tulisan di menu tray ikut berubah. Dikerjakan di thread lain karena menunggu thread utama.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let done = db::open(&app.state::<AppState>().database).and_then(|conn| tray::refresh(&app, &conn));
+        if let Err(error) = done {
+            eprintln!("tray gagal diperbarui: {error}");
+        }
+    });
+}
+
+/// Maskot kembali ke pojok kanan bawah layar utama.
+pub fn reset_place(app: &AppHandle) {
+    let cleared = db::open(&app.state::<AppState>().database)
+        .and_then(|conn| conn.execute("DELETE FROM kv WHERE key = ?1", [POSITION]));
+    if let Err(error) = cleared {
+        eprintln!("letak maskot gagal dihapus: {error}");
+    }
+    #[cfg(windows)]
+    crate::native::mascot::window::hide();
+    sync(app);
 }
 
 #[tauri::command]

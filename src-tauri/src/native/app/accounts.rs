@@ -16,6 +16,7 @@ use crate::accounts::Origin;
 use crate::accounts::view::AccountView;
 use crate::commands::Connections;
 use crate::notify::is_current;
+use crate::tools::server_key;
 
 const VISIBLE: usize = 6;
 /// Cek yang tidak terjawab dalam waktu ini dianggap selesai agar tombol tidak macet.
@@ -80,7 +81,7 @@ pub fn draw(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
         return list_skeleton(ui, Rect::new(x, y, w, 0.0), 3, false);
     };
     y = tools(ui, state, &connections, x, y, w) + 48.0;
-    servers(ui, &connections, x, y, w)
+    servers(ui, state, &connections, x, y, w)
 }
 
 fn account_list(ui: &mut Ui, state: &mut State, accounts: &[AccountView], x: f32, y: f32, w: f32) -> f32 {
@@ -140,6 +141,13 @@ fn account_list(ui: &mut Ui, state: &mut State, accounts: &[AccountView], x: f32
         y = ui.rise(time, index, |ui| row(ui, state, account, paused.is_some(), x, y, w));
     }
     y = show_all(ui, state, "akun", found.len(), VISIBLE, x, y);
+    if state.removed_accounts > 0 {
+        let text = words.fill("connections.restore", &[("count", &state.removed_accounts.to_string())]);
+        if ui.button("kembalikan akun", x, y + 8.0, 0.0, &Button::new(&text).quiet()) {
+            state.send(Command::RestoreAccounts);
+        }
+        y += 40.0;
+    }
     let place = Rect::new(x, y, w, 0.0);
     if accounts.is_empty() {
         let actions = [Button::new(words.t("connections.add")).solid()];
@@ -214,7 +222,7 @@ fn row(ui: &mut Ui, state: &mut State, account: &AccountView, paused: bool, x: f
     let settings = state.settings();
     let now = ui.now;
     let name = email(account, &settings);
-    let room = w - 296.0 - 48.0;
+    let room = w - 364.0 - 48.0;
     let (first, second) = (room / 2.6, room * 1.6 / 2.6);
 
     let left = x + first + 24.0 + 26.0;
@@ -266,7 +274,14 @@ fn row(ui: &mut Ui, state: &mut State, account: &AccountView, paused: bool, x: f
     if ui.expand(("buka koneksi", &account.id), right, middle, open, &name) {
         state.toggle_row(&key);
     }
-    if account.allowed == Some(true) {
+    right -= 36.0;
+    let label = words.fill("connections.removeFor", &[("account", &name)]);
+    let tip = words.t("connections.remove");
+    if ui.icon_button(("hapus", &account.id), right, middle, Icon::Trash, &label, tip) {
+        state.open(Some(Dialog::Remove(account.id.clone())));
+    }
+    // Untuk akun yang ditambahkan sendiri, memutuskan sama dengan menghapus.
+    if account.allowed == Some(true) && account.origin == Origin::Detected {
         right -= 36.0;
         let label = words.fill("connections.disconnectFor", &[("account", &name)]);
         let tip = words.t("connections.disconnect");
@@ -274,16 +289,18 @@ fn row(ui: &mut Ui, state: &mut State, account: &AccountView, paused: bool, x: f
             state.open(Some(Dialog::Disconnect(account.id.clone())));
         }
     }
+    // Tempat tombol Pakai selalu disediakan, supaya tombol lain sejajar di semua baris.
+    let beside = right - ui.button_width(&Button::new(words.t("switch.short")).quiet()) - 4.0;
     if account.switchable {
-        right -= 36.0;
         let tool = tool_name(account.tool);
         let label = words.fill("switch.for", &[("account", &name), ("tool", tool)]);
-        let tip = words.fill("switch.use", &[("tool", tool)]);
-        if ui.icon_button(("ganti ke", &account.id), right, middle, Icon::ArrowRightLeft, &label, &tip) {
+        let button = Button::new(words.t("switch.short")).quiet().spoken(&label);
+        let wide = ui.button_width(&button);
+        if ui.button(("ganti ke", &account.id), beside, middle, wide, &button) {
             state.open(Some(Dialog::Switch(account.id.clone())));
         }
     }
-    right -= 124.0;
+    right = beside - 124.0;
     main_action(ui, state, account, &name, right, middle);
     if account.allowed == Some(true) {
         let unusable =
@@ -382,26 +399,40 @@ fn tools(ui: &mut Ui, state: &mut State, connections: &Connections, x: f32, y: f
     let wide = (w + 32.0) / columns as f32 - 32.0;
     let time = ui.scene(id("daftar alat"), ());
     let shown = shown_count(state, "alat", connections.tools.len(), VISIBLE);
-    for (row, group) in connections.tools[..shown].chunks(columns).enumerate() {
-        for (column, tool) in group.iter().enumerate() {
+    let listed: Vec<_> = connections.tools.iter().map(|tool| (state.is_off(tool.key), tool)).collect();
+    for (row, group) in listed[..shown].chunks(columns).enumerate() {
+        for (column, (is_off, tool)) in group.iter().enumerate() {
             let left = x + column as f32 * (wide + 32.0);
             ui.rise(time, row * columns + column, |ui| {
-                let (key, color) = if tool.installed {
+                let (key, color) = if *is_off {
+                    ("connections.offTool", ui.theme.muted)
+                } else if tool.installed {
                     ("connections.installed", ui.theme.good)
                 } else {
                     ("connections.leftover", ui.theme.muted)
                 };
-                let line = Rect::new(left, y + 12.0, wide, 21.0);
-                ui.left(tool.name, line, STRONG, ui.theme.ink);
+                if source_button(ui, tool.key, tool.name, *is_off, left + wide - 32.0, y + 16.0) {
+                    state.set_source(tool.key, *is_off);
+                    if *is_off && tool.tracked {
+                        state.send(Command::Rescan);
+                    }
+                }
+                let ink = if *is_off { ui.theme.muted } else { ui.theme.ink };
+                let shift =
+                    if ui.logo(tool.key, Rect::new(left, y, 20.0, 63.0), 20.0, ink) { 32.0 } else { 0.0 };
+                let line = Rect::new(left + shift, y + 12.0, wide - 40.0 - shift, 21.0);
+                ui.left(tool.name, line, STRONG, if *is_off { ui.theme.muted } else { ui.theme.ink });
                 ui.right(words.t(key), line, SMALL, color);
                 let used = tool.last_used.map(|time| words.relative(time, ui.now));
                 let used = used.map(|time| words.fill("connections.lastUsed", &[("time", &time)]));
-                let tracked = tool.tracked.then(|| words.t("connections.tracked").to_owned());
+                let tracked = tool.tracked.then(|| {
+                    words.t(if *is_off { "connections.untracked" } else { "connections.tracked" }).to_owned()
+                });
                 let note = [tracked, used].into_iter().flatten().collect::<Vec<_>>().join(" · ");
                 let note = if note.is_empty() { tool.location.clone() } else { note };
-                let below = Rect::new(left, y + 33.0, wide, 18.0);
+                let below = Rect::new(left + shift, y + 33.0, wide - 40.0 - shift, 18.0);
                 ui.left(&note, below, SMALL, ui.theme.muted);
-                let whole = Rect::new(left, y, wide, 63.0);
+                let whole = Rect::new(left, y, wide - 40.0, 63.0);
                 ui.say(Role::Label, &format!("{}: {}. {note}", tool.name, words.t(key)), whole);
                 let press = super::super::ui::Press { hovered: ui.over(whole), ..Default::default() };
                 ui.tip(id(("letak alat", tool.name)), press, &tool.location, whole);
@@ -413,26 +444,51 @@ fn tools(ui: &mut Ui, state: &mut State, connections: &Connections, x: f32, y: f
     show_all(ui, state, "alat", connections.tools.len(), VISIBLE, x, y)
 }
 
-fn servers(ui: &mut Ui, connections: &Connections, x: f32, y: f32, w: f32) -> f32 {
+/// Memutuskan yang tersambung, atau menambahkan yang sudah diputuskan. Bisa dibalik, jadi tanpa konfirmasi.
+fn source_button(ui: &mut Ui, key: &str, name: &str, is_off: bool, x: f32, y: f32) -> bool {
+    let words = ui.words;
+    let (icon, label, tip) = if is_off {
+        (Icon::Plus, "connections.addTool", "connections.addAgain")
+    } else {
+        (Icon::Unplug, "connections.disconnectFor", "connections.disconnect")
+    };
+    let label = words.fill(label, &[("account", name)]);
+    ui.icon_button(("sumber alat", key), x, y, icon, &label, words.t(tip))
+}
+
+fn servers(ui: &mut Ui, state: &mut State, connections: &Connections, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
     ui.heading(words.t("connections.servers"), x, y, w);
     let height = ui.paragraph(words.t("connections.serversHint"), x, y + 24.0, w, BODY, ui.theme.muted);
     let (mut left, mut top) = (x, y + 36.0 + height);
     for server in &connections.servers {
-        let state = words.t(if server.online { "connections.online" } else { "connections.offline" });
+        let key = server_key(server.port);
+        let is_off = state.is_off(&key);
+        let status = words.t(match (is_off, server.online) {
+            (true, _) => "connections.offTool",
+            (_, true) => "connections.online",
+            _ => "connections.offline",
+        });
         let note =
-            format!("{state} · {}", words.fill("connections.port", &[("port", &server.port.to_string())]));
+            format!("{status} · {}", words.fill("connections.port", &[("port", &server.port.to_string())]));
         let wide = 26.0 + ui.width(server.name, STRONG).max(ui.width(&note, SMALL)).ceil();
-        if left > x && left + wide > x + w {
+        if left > x && left + wide + 40.0 > x + w {
             (left, top) = (x, top + 51.0);
         }
-        let (icon, color) =
-            if server.online { (Icon::CircleCheck, ui.theme.good) } else { (Icon::Circle, ui.theme.muted) };
+        let (icon, color) = if server.online && !is_off {
+            (Icon::CircleCheck, ui.theme.good)
+        } else {
+            (Icon::Circle, ui.theme.muted)
+        };
         ui.icon(icon, Rect::new(left, top, 16.0, 39.0), 16.0, color);
         ui.left(server.name, Rect::new(left + 26.0, top, wide, 21.0), STRONG, ui.theme.ink);
         ui.left(&note, Rect::new(left + 26.0, top + 21.0, wide, 18.0), SMALL, ui.theme.muted);
         ui.say(Role::Label, &format!("{}: {note}", server.name), Rect::new(left, top, wide, 39.0));
-        left += wide + 32.0;
+        if source_button(ui, &key, server.name, is_off, left + wide + 4.0, top + 3.0) {
+            state.set_source(&key, is_off);
+            state.send(Command::LoadConnections);
+        }
+        left += wide + 60.0;
     }
     top + 39.0
 }

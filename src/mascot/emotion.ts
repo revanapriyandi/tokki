@@ -16,9 +16,10 @@ export function followed(accounts: Account[], chosen: string, live: string[] = [
   const allowed = accounts.filter((account) => account.allowed);
   const one = allowed.filter((account) => account.id === chosen);
   if (one.length > 0) return one;
-  const active = allowed.filter((account) => account.active);
-  const working = active.filter((account) => live.includes(account.tool));
-  return working.length > 0 ? working : active;
+  // Bila yang bekerja belum punya akun yang disambungkan, limit alat lain tidak dipinjam untuk mewakilinya.
+  return allowed.filter(
+    (account) => account.active && (live.length === 0 || live.includes(account.tool)),
+  );
 }
 
 /** Perasaan dari keadaan akun. Yang paling mendesak didahulukan. */

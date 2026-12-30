@@ -137,6 +137,20 @@ pub fn open(app: &AppHandle, visible: bool) {
     *slot = created.recv().ok();
 }
 
+/// Kembali ke tengah layar dengan ukuran semula.
+pub fn reset_place() {
+    let Some(window) = *WINDOW.lock().unwrap() else { return };
+    let (x, y, width, height) = first_place();
+    unsafe {
+        let window = HWND(window as _);
+        if IsZoomed(window).as_bool() || IsIconic(window).as_bool() {
+            ShowWindowAsync(window, SW_RESTORE).ok().ok();
+        }
+        // Tidak menunggu, karena jendelanya milik thread lain.
+        SetWindowPos(window, None, x, y, width, height, SWP_NOZORDER | SWP_ASYNCWINDOWPOS).ok();
+    }
+}
+
 fn run(app: &AppHandle, visible: bool, created: &Sender<isize>) -> Result<(), Box<dyn std::error::Error>> {
     let window = unsafe {
         let module = GetModuleHandleW(None)?;
@@ -176,6 +190,9 @@ fn run(app: &AppHandle, visible: bool, created: &Sender<isize>) -> Result<(), Bo
     let theme = theme_of(&state);
     let ui = Ui::new(Canvas::new(1, 1, scale)?.with_app_font(), theme, words);
     if let Some(to) = app.state::<AppState>().destination.lock().unwrap().take() {
+        if matches!(to.view.as_str(), "settings" | "update") {
+            state.reload();
+        }
         state.go(to);
     } else {
         state.reload();

@@ -39,6 +39,7 @@ export function Mascot() {
 
   const live = useLiveTools().map((one) => one.tool);
   const watched = followed(accounts.data ?? [], settings.mascotAccount, live);
+  const unknown = live.filter((tool) => !watched.some((account) => account.tool === tool));
   const [first = 0, second = 0] = watched.map((account) => highest(account, now)?.used ?? 0);
   const quiet = today.data?.buckets
     .slice(-2)
@@ -127,7 +128,13 @@ export function Mascot() {
   return (
     <main className="flex h-full flex-col justify-end overflow-hidden select-none">
       {open && (
-        <Bubble accounts={watched} today={today.data} now={now} onClose={() => toggle(false)} />
+        <Bubble
+          accounts={watched}
+          unknown={unknown}
+          today={today.data}
+          now={now}
+          onClose={() => toggle(false)}
+        />
       )}
       <button
         type="button"

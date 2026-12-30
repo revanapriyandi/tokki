@@ -243,8 +243,7 @@ pub fn footer(ui: &mut Ui, state: &mut State, area: Rect) {
         button.font = SMALL_STRONG;
         let wide = ui.button_width(&button);
         if ui.button("versi baru", right - wide, area.y + 2.0, wide, &button) {
-            state.enter_tab(super::model::Tab::Updates);
-            state.open(Some(Dialog::Settings));
+            state.open(Some(Dialog::Update));
         }
     }
 }

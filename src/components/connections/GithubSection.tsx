@@ -26,7 +26,7 @@ export function GithubSection({ connect }: { connect: ReturnType<typeof useConne
   };
 
   return (
-    <Section title={t('github.title')} hint={t('github.hint')}>
+    <Section title={t('connect.browser')} hint={t('github.hint')}>
       {code === null ? (
         <Button
           variant="solid"

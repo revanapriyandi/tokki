@@ -5,11 +5,23 @@ import { Tap } from '@/components/Tap';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
 import { highest } from '@/lib/limits';
+import { toolName } from '@/lib/tools';
 import type { Account, Summary } from '@/lib/types';
 
-type Props = { accounts: Account[]; today: Summary | null; now: number; onClose: () => void };
+/** Hanya alat berlangganan ini yang limitnya bisa dibaca dari akunnya. */
+const HAS_LIMITS = ['claude', 'codex', 'copilot'];
+const ROWS = 4;
 
-export function Bubble({ accounts, today, now, onClose }: Props) {
+type Props = {
+  accounts: Account[];
+  /** Alat yang bekerja tetapi akunnya belum disambungkan. */
+  unknown: string[];
+  today: Summary | null;
+  now: number;
+  onClose: () => void;
+};
+
+export function Bubble({ accounts, unknown, today, now, onClose }: Props) {
   const { t, f } = useText();
   return (
     <section
@@ -31,8 +43,10 @@ export function Bubble({ accounts, today, now, onClose }: Props) {
           <X aria-hidden className="size-4" />
         </Button>
       </header>
-      {accounts.length === 0 && <p className="text-muted">{t('mascot.noAccounts')}</p>}
-      {accounts.slice(0, 2).map((account) => {
+      {accounts.length + unknown.length === 0 && (
+        <p className="text-muted">{t('mascot.noAccounts')}</p>
+      )}
+      {accounts.slice(0, ROWS).map((account) => {
         const limit = highest(account, now);
         if (!limit) return null;
         return (
@@ -41,6 +55,14 @@ export function Bubble({ accounts, today, now, onClose }: Props) {
           </Tap>
         );
       })}
+      {unknown.slice(0, ROWS).map((tool) => (
+        <Tap key={tool} label={t('view.connections')} view="connections">
+          <p className="text-xs font-medium">{toolName(tool)}</p>
+          <p className="text-xs text-muted">
+            {t(HAS_LIMITS.includes(tool) ? 'mascot.unlinked' : 'mascot.unlimited')}
+          </p>
+        </Tap>
+      ))}
       <footer className="flex gap-2">
         <Button className="flex-1" onClick={() => void api.showMain()}>
           {t('mascot.open')}

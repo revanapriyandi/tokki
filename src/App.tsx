@@ -83,15 +83,29 @@ function Dashboard() {
     reloadConnections();
   }, [reloadConnections]);
 
+  /** Rentang yang lebih pendek atau lebih panjang dari sekarang. */
+  const stepRange = useCallback(
+    (step: number) => {
+      const next = RANGES[RANGES.indexOf(days) + step];
+      if (next) changeFilter({ days: Number(next), day: null });
+    },
+    [days, changeFilter],
+  );
   const shortcuts = useMemo(
     () => ({
       ...Object.fromEntries(VIEWS.map((name, index) => [String(index + 1), () => setView(name)])),
       r: refresh,
+      n: () => setDialog('connect'),
+      c: () => void api.check(null),
+      e: () => void api.exportCsv(filter),
+      '[': () => stepRange(-1),
+      ']': () => stepRange(1),
+      '/': () => setPalette(true),
       ',': () => setDialog('settings'),
       '?': () => setDialog('shortcuts'),
       Escape: () => changeFilter({ day: null }),
     }),
-    [refresh, changeFilter, setView],
+    [refresh, changeFilter, setView, stepRange, filter],
   );
   useShortcuts(shortcuts);
   usePaletteKey(useCallback(() => setPalette((open) => !open), []));
@@ -101,6 +115,7 @@ function Dashboard() {
     const go = () =>
       void api.takeDestination().then((destination) => {
         if (!destination) return;
+        if (destination.view === 'settings') return setDialog('settings');
         setView(destination.view);
         setDialog(null);
         changeFilter({ tool: destination.tool, project: null, day: destination.day });
@@ -136,10 +151,15 @@ function Dashboard() {
     {
       title: t('palette.actions'),
       actions: [
-        { id: 'connect', label: t('connections.add'), run: () => setDialog('connect') },
-        { id: 'check', label: t('limits.checkAll'), run: () => void api.check(null) },
+        { id: 'connect', label: t('connections.add'), keys: 'N', run: () => setDialog('connect') },
+        { id: 'check', label: t('limits.checkAll'), keys: 'C', run: () => void api.check(null) },
         { id: 'refresh', label: t('app.refresh'), keys: 'R', run: refresh },
-        { id: 'export', label: t('breakdown.export'), run: () => void api.exportCsv(filter) },
+        {
+          id: 'export',
+          label: t('breakdown.export'),
+          keys: 'E',
+          run: () => void api.exportCsv(filter),
+        },
         { id: 'settings', label: t('app.settings'), keys: ',', run: () => setDialog('settings') },
         {
           id: 'shortcuts',
@@ -251,7 +271,11 @@ function Dashboard() {
         onTab={setTab}
         onClose={() => setDialog(null)}
       />
-      <ConnectDialog open={dialog === 'connect'} onClose={() => setDialog(null)} />
+      <ConnectDialog
+        open={dialog === 'connect'}
+        accounts={accounts.data ?? []}
+        onClose={() => setDialog(null)}
+      />
       <ReviewDialog
         open={(firstTime || dialog === 'review') && pending.length > 0}
         accounts={pending}

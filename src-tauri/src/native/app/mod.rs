@@ -22,7 +22,7 @@ mod usage;
 pub mod window;
 mod work;
 
-use model::{Dialog, State, View};
+use model::{Command, Dialog, State, View};
 
 use super::canvas::Rect;
 use super::ui::{Ui, keys};
@@ -67,6 +67,9 @@ fn shortcuts(ui: &mut Ui, state: &mut State) {
         state.open(next);
         ui.dirty = true;
     }
+    if ui.take_key(|key| key.ctrl && key.code == u16::from(b'W')).is_some() {
+        state.send(Command::Close);
+    }
     if ui.is_covered() {
         return;
     }
@@ -90,6 +93,11 @@ fn shortcuts(ui: &mut Ui, state: &mut State) {
         match letter {
             '1'..='4' => state.show_view(View::ALL[letter as usize - '1' as usize]),
             'r' | 'R' => state.refresh(),
+            'n' | 'N' => state.open(Some(Dialog::Connect)),
+            'c' | 'C' => state.send(Command::Check(None)),
+            'e' | 'E' => state.send(Command::Export(state.filter())),
+            '[' | ']' => state.step_range(letter == ']'),
+            '/' => state.open(Some(Dialog::Palette)),
             ',' => state.open(Some(Dialog::Settings)),
             '?' => state.open(Some(Dialog::Shortcuts)),
             _ => continue,

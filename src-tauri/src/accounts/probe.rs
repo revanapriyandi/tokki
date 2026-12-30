@@ -32,6 +32,9 @@ pub fn run(agent: &Agent, account: &Account, now: i64) -> Outcome {
     if account.tool == COPILOT {
         return github::check(agent, &account.id, now);
     }
+    if account.tool == keys::CUSTOM {
+        return check_custom(credential.workspace.as_deref(), &credential.token);
+    }
     if let Some(provider) = keys::provider(account.tool) {
         return check_key(agent, provider, &credential.token, now);
     }
@@ -49,6 +52,25 @@ pub fn run(agent: &Agent, account: &Account, now: i64) -> Outcome {
     };
     match request.header("Authorization", &bearer).call() {
         Ok(response) => interpret(response, account.tool, now),
+        Err(_) => Outcome::Unreachable,
+    }
+}
+
+/// Meminta daftar model, satu-satunya jawaban yang dimiliki semua layanan bergaya OpenAI.
+fn check_custom(url: Option<&str>, key: &str) -> Outcome {
+    // Diperiksa lagi, karena isi database bisa berubah di luar Tokki.
+    let Some(url) = url.and_then(keys::clean_url) else { return Outcome::Unreadable };
+    let agent: Agent = Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .user_agent(USER_AGENT)
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .build()
+        .into();
+    let request = agent.get(format!("{url}/models")).header("Authorization", format!("Bearer {key}"));
+    match request.call().map(read) {
+        Ok(Ok(_)) => Outcome::Connected { limits: Vec::new(), plan: None },
+        Ok(Err(outcome)) => outcome,
         Err(_) => Outcome::Unreachable,
     }
 }

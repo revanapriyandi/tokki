@@ -20,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
 use windows::core::{PCWSTR, Result, w};
 
 use super::icons::{self, Icon};
+use super::logos;
 
 /// Hanken Grotesk, dipasang hanya untuk proses ini. Lisensinya ada di `assets/OFL.txt`.
 const FONTS: [&[u8]; 3] = [
@@ -113,6 +114,7 @@ pub struct Canvas {
     turn: u32,
     /// Ikon yang sudah digambar, menurut ukurannya di layar.
     icons: HashMap<(Icon, i32), Vec<u8>>,
+    logos: HashMap<(usize, i32), Vec<u8>>,
     /// Gambar yang sudah disesuaikan ukurannya, menurut kunci dan ukurannya di layar.
     pictures: HashMap<(u64, i32, i32), Vec<u8>>,
 }
@@ -189,6 +191,7 @@ impl Canvas {
                 measured: HashMap::new(),
                 turn: 0,
                 icons: HashMap::new(),
+                logos: HashMap::new(),
                 pictures: HashMap::new(),
             })
         }
@@ -224,6 +227,7 @@ impl Canvas {
             next.fonts = std::mem::take(&mut self.fonts);
             next.measured = std::mem::take(&mut self.measured);
             next.icons = std::mem::take(&mut self.icons);
+            next.logos = std::mem::take(&mut self.logos);
             next.pictures = std::mem::take(&mut self.pictures);
             // Huruf yang terpilih di perangkat lama tidak boleh ikut dilepas bersamanya.
             unsafe { SelectObject(self.device, GetStockObject(SYSTEM_FONT)) };
@@ -413,7 +417,23 @@ impl Canvas {
             lines.iter().for_each(|line| mask.line(line, icons::STROKE * ratio));
             mask.cover.iter().map(|value| (value * 255.0) as u8).collect()
         });
-        let at = |start: f32, length: f32| ((start + (length - size) / 2.0) * self.scale).round() as i32;
+        self.stamp(&cover, side, area, ink);
+        self.icons.insert((icon, side), cover);
+    }
+
+    /// Logo ke-`index` dari `logos::NAMES`, di tengah `area`.
+    pub fn logo(&mut self, index: usize, area: Rect, size: f32, ink: Ink) {
+        let side = (size * self.scale).round().max(1.0) as i32;
+        let cover = self.logos.remove(&(index, side)).unwrap_or_else(|| logos::cover(index, side as usize));
+        self.stamp(&cover, side, area, ink);
+        self.logos.insert((index, side), cover);
+    }
+
+    /// Topeng persegi di tengah `area`.
+    fn stamp(&mut self, cover: &[u8], side: i32, area: Rect, ink: Ink) {
+        let at = |start: f32, length: f32| {
+            (start * self.scale + (length * self.scale - side as f32) / 2.0).round() as i32
+        };
         let (x, y) = (at(area.x, area.w), at(area.y, area.h));
         let [left, top, right, bottom] = self.clip;
         for row in y.max(top)..(y + side).min(bottom) {
@@ -425,7 +445,6 @@ impl Canvas {
                 }
             }
         }
-        self.icons.insert((icon, side), cover);
     }
 
     /// Garis bersudut bulat yang melewati semua titik.

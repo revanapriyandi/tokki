@@ -45,6 +45,27 @@ pub fn limits(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result
     Ok(())
 }
 
+/// Akun atau kunci API yang tadinya berfungsi kini ditolak penyedianya.
+pub fn rejected(app: &AppHandle, settings: &Settings, tool: &str, name: &str) {
+    if !settings.notify {
+        return;
+    }
+    let is_key = tool.ends_with("-api");
+    let service = tool_name(tool);
+    let (title, body) = match (settings.language == "en", is_key) {
+        (true, true) => (format!("{service}: the API key stopped working"), "Replace it in Connections."),
+        (true, false) => {
+            (format!("{service}: the login was refused"), "Sign in again to keep seeing its limits.")
+        }
+        (false, true) => (format!("{service}: kunci API-nya ditolak"), "Ganti kuncinya di Koneksi."),
+        (false, false) => {
+            (format!("{service}: loginnya ditolak"), "Masuk lagi supaya limitnya tetap terbaca.")
+        }
+    };
+    let body = if settings.hide_emails && !is_key { body.to_owned() } else { format!("{name}. {body}") };
+    send(app, &title, &body);
+}
+
 /// Kabar bahwa jatah yang tadinya menipis sudah penuh lagi. Reset yang sudah lama lewat tidak dikabarkan.
 pub fn resets(app: &AppHandle, conn: &Connection, settings: &Settings) -> Result<()> {
     if !settings.notify || !settings.notify_resets {
@@ -105,6 +126,22 @@ pub fn tool_name(tool: &str) -> &str {
         "hermes" => "Hermes",
         "pi" => "Pi",
         "openrouter-api" => "OpenRouter",
+        "openai-api" => "OpenAI",
+        "anthropic-api" => "Anthropic",
+        "gemini-api" => "Gemini",
+        "deepseek-api" => "DeepSeek",
+        "xai-api" => "xAI",
+        "mistral-api" => "Mistral",
+        "groq-api" => "Groq",
+        "moonshot-api" => "Kimi",
+        "zai-api" => "Z.ai",
+        "qwen-api" => "Qwen",
+        "cohere-api" => "Cohere",
+        "together-api" => "Together AI",
+        "fireworks-api" => "Fireworks AI",
+        "cerebras-api" => "Cerebras",
+        "huggingface-api" => "Hugging Face",
+        "custom-api" => "Custom API",
         other => other,
     }
 }

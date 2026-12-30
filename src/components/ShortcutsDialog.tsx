@@ -5,9 +5,15 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
   const { t } = useText();
   const rows = [
     [['1', '2', '3', '4'], t('shortcuts.views')],
+    [['[', ']'], t('shortcuts.range')],
     [['Ctrl', 'K'], t('palette.title')],
+    [['/'], t('shortcuts.search')],
     [['R'], t('shortcuts.refresh')],
+    [['C'], t('limits.checkAll')],
+    [['N'], t('connections.add')],
+    [['E'], t('breakdown.export')],
     [[','], t('shortcuts.settings')],
+    [['Tab'], t('shortcuts.focus')],
     [['Esc'], t('shortcuts.back')],
     [['?'], t('shortcuts.help')],
   ] as const;

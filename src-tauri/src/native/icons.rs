@@ -32,6 +32,7 @@ pub enum Icon {
     KeyRound,
     UserPlus,
     Unplug,
+    Trash,
     ArrowRightLeft,
     SlidersHorizontal,
     UsersRound,
@@ -90,6 +91,9 @@ fn path(icon: Icon) -> &'static str {
         }
         Icon::UserPlus => {
             "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2|M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0|M19 8L19 14|M22 11L16 11"
+        }
+        Icon::Trash => {
+            "M10 11v6|M14 11v6|M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6|M3 6h18|M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
         }
         Icon::Unplug => {
             "m19 5 3-3|m2 22 3-3|M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z|M7.5 13.5 10 11|M10.5 16.5 13 14|m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"
@@ -271,6 +275,7 @@ mod tests {
             Icon::X,
             Icon::KeyRound,
             Icon::Unplug,
+            Icon::Trash,
             Icon::CircleCheck,
             Icon::RefreshCw,
         ];

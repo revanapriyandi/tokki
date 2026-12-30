@@ -10,6 +10,7 @@ use super::{Account, Origin, all};
 use crate::db::accounts::{self, Check, History, Limit};
 use crate::db::connections;
 use crate::paths::now_ms;
+use crate::usage::live;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +50,8 @@ pub struct Known {
     pub limits: Vec<Limit>,
     pub history: History,
     pub allowed: Option<bool>,
+    /// Akunnya sedang dipakai, dan alatnya sedang bekerja menurut lognya.
+    pub working: bool,
 }
 
 /// Jendela limit terpanjang yang dikenal adalah 30 hari.
@@ -60,20 +63,24 @@ pub fn known(conn: &Connection) -> Result<Vec<Known>> {
     let mut limits = accounts::limits(conn)?;
     let mut history = accounts::history(conn, now_ms() - HISTORY_MS)?;
     let consents = connections::consents(conn)?;
+    let removed = connections::removed(conn)?;
+    let live = live::tools(conn, now_ms())?;
     Ok(all(&connections::list(conn)?)
         .into_iter()
+        .filter(|account| !removed.contains(&account.id))
         .map(|account| Known {
             check: checks.remove(&account.id).unwrap_or(Check { enabled: true, ..Default::default() }),
             limits: limits.remove(&account.id).unwrap_or_else(|| account.cached_limits.clone()),
             history: history.remove(&account.id).unwrap_or_default(),
             allowed: consents.get(&account.id).copied(),
+            working: account.active && live.iter().any(|one| one.tool == account.tool),
             account,
         })
         .collect())
 }
 
 impl Known {
-    pub fn facts(&self) -> Facts {
+    pub fn facts(&self, now: i64) -> Facts {
         let logged = self.limits.iter().filter(|limit| limit.origin == "log");
         Facts {
             allowed: self.allowed == Some(true),
@@ -81,6 +88,11 @@ impl Known {
             expires_at: self.account.expires_at,
             credential_mark: self.account.credential_mark,
             log_seen_at: logged.map(|limit| limit.observed_at).max(),
+            working: self.working,
+            reset: self.limits.iter().any(|limit| {
+                let checked = self.check.checked_at.unwrap_or(i64::MAX);
+                self.account.active && limit.resets_at.is_some_and(|time| checked < time && time <= now)
+            }),
         }
     }
 
@@ -108,7 +120,7 @@ impl Known {
             Some(REJECTED) if new_login => "unchecked".into(),
             Some(outcome) => outcome.into(),
             // Limit dari log membuktikan akun ini baru saja dipakai.
-            None if self.facts().log_seen_at.is_some() => "connected".into(),
+            None if self.facts(now).log_seen_at.is_some() => "connected".into(),
             None => "unchecked".into(),
         }
     }
@@ -121,7 +133,7 @@ impl Known {
         AccountView {
             status,
             auto_check: self.check.enabled,
-            checkable: super::policy::can_send(&self.facts(), &self.check, now),
+            checkable: super::policy::can_send(&self.facts(now), &self.check, now),
             switchable: super::switch::is_supported(&self.account),
             checked_at: self.check.checked_at,
             next_at: scheduled.then_some(self.check.next_at),
@@ -163,7 +175,7 @@ mod tests {
         let status = |cached_limits: Vec<Limit>, allowed| {
             let account = Account { cached_limits, expires_at: Some(1), ..signed_out() };
             let (check, history) = (Check::default(), History::default());
-            Known { account, check, limits: Vec::new(), history, allowed }.status(10)
+            Known { account, check, limits: Vec::new(), history, allowed, working: false }.status(10)
         };
         assert_eq!(status(vec![limit.clone()], None), "pending");
         assert_eq!(status(vec![limit], Some(true)), "connected");

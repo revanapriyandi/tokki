@@ -56,8 +56,7 @@ await step('hanya akun yang dipilih yang disambungkan', async () => {
 await step('kunci API disimpan di brankas sistem dan ditolak penyedia bila salah', async () => {
   await click(byText('[role=radio]', 'Koneksi'));
   await click(byText('main button', 'Hubungkan akun'));
-  await click(`document.querySelector('[role=dialog] [role=combobox]')`);
-  await click(byText('[role=option]', 'DeepSeek'));
+  await click(byText('[role=dialog] button', 'DeepSeek'));
   await type('name', 'uji-tokki');
   await type('key', 'kunci-palsu-untuk-uji');
   await click(byText('[role=dialog] button', 'Simpan dan cek'));
@@ -71,8 +70,8 @@ await step('kunci API disimpan di brankas sistem dan ditolak penyedia bila salah
 });
 
 await step('memutus akun menghapus kuncinya', async () => {
-  await click(`document.querySelector('[aria-label="Putuskan uji-tokki"]')`);
-  await click(byText('[role=alertdialog] button', 'Putuskan'));
+  await click(`document.querySelector('[aria-label="Hapus uji-tokki"]')`);
+  await click(byText('[role=alertdialog] button', 'Hapus'));
   await until(async () => !(await accounts()).some((account) => account.origin === 'key'));
   assert.ok(!vault());
 });

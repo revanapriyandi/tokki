@@ -8,8 +8,10 @@ import { Picker } from '@/components/ui/Picker';
 import { ListSkeleton } from '@/components/ui/Loading';
 import { matches, SearchField } from '@/components/ui/SearchField';
 import { Segmented } from '@/components/ui/Segmented';
+import { useLive } from '@/hooks/useLive';
 import { useSettings } from '@/hooks/useSettings';
 import { useText } from '@/i18n';
+import { api } from '@/lib/api';
 import { toolName } from '@/lib/tools';
 import type { Account, Connections } from '@/lib/types';
 import { AccountRow } from './AccountRow';
@@ -34,6 +36,7 @@ type Props = {
 export function ConnectionsView({ accounts, connections, onConnect, onReview }: Props) {
   const { t, f } = useText();
   const { settings } = useSettings();
+  const { data: removed } = useLive(api.removedAccounts, 'accounts-changed');
   const [query, setQuery] = useState('');
   const [tool, setTool] = useState(ALL);
   const [group, setGroup] = useState<StatusGroup | 'all'>('all');
@@ -118,6 +121,11 @@ export function ConnectionsView({ accounts, connections, onConnect, onReview }: 
           ))}
         </ul>
         {showAll}
+        {Boolean(removed) && (
+          <Button variant="quiet" className="mt-2" onClick={() => void api.restoreAccounts()}>
+            {t('connections.restore', { count: f.number(removed ?? 0) })}
+          </Button>
+        )}
         {accounts.length === 0 ? (
           <EmptyState cat="calm" title={t('connections.empty')} hint={t('connections.noAccounts')}>
             <Button variant="solid" onClick={onConnect}>
