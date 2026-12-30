@@ -27,6 +27,8 @@ pub struct Facts<'a> {
     pub version: Option<String>,
     /// `None` selama keadaannya belum diketahui.
     pub mascot_hidden: Option<bool>,
+    /// Teks pemakaian di taskbar sedang dinyalakan.
+    pub taskbar: Option<bool>,
     pub english: bool,
     pub now: i64,
 }
@@ -48,6 +50,19 @@ pub fn lines(facts: &Facts) -> Vec<Line> {
         Some(true) => all.push(say("mascot", "Tampilkan maskot", "Show mascot")),
         Some(false) => all.push(say("mascot", "Sembunyikan maskot", "Hide mascot")),
         None => {}
+    }
+    let place = match std::env::consts::OS {
+        "windows" => "taskbar",
+        "macos" => "menu bar",
+        _ => "panel",
+    };
+    if let Some(on) = facts.taskbar {
+        let (indonesian, english) = if on {
+            (format!("Sembunyikan pemakaian dari {place}"), format!("Hide usage from the {place}"))
+        } else {
+            (format!("Tampilkan pemakaian di {place}"), format!("Show usage in the {place}"))
+        };
+        all.push(say("taskbar", &indonesian, &english));
     }
     all.push(Line::Split);
     let is_live = |tool: &str| facts.live.iter().any(|one| one == tool);
@@ -267,6 +282,8 @@ mod tests {
         assert_eq!(always, ["open", "preview", "place", "check", "rescan", "settings", "restart", "quit"]);
         let full =
             ids(Facts { version: Some("9.0.0".into()), mascot_hidden: Some(true), ..Default::default() });
+        let taskbar = |on| format!("{:?}", lines(&Facts { taskbar: Some(on), ..Default::default() }));
+        assert!(taskbar(false).contains("Tampilkan pemakaian di") && taskbar(true).contains("Sembunyikan"));
         assert!(full[0] == "update" && full.contains(&"mascot") && !full.contains(&"updates"));
     }
 }

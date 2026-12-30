@@ -434,8 +434,8 @@
   "permissions.notificationsHint": "Untuk kabar limit, anggaran, dan versi baru.",
   "permissions.startup": "Berjalan saat komputer menyala",
   "permissions.startupHint": "Pemakaian tetap tercatat dan limit tetap dicek sejak Anda masuk ke Windows.",
-  "permissions.tray": "Ikon di dekat jam",
-  "permissions.trayHint": "Windows menyembunyikan ikon baru di balik panah kecil.",
+  "permissions.tray": "Ikon Tokki di dekat jam",
+  "permissions.trayHint": "Ikon kelinci untuk membuka Tokki dan menunya. Windows menaruh ikon baru di balik panah kecil di sebelah jam.",
   "permissions.allowed": "Diizinkan",
   "permissions.blocked": "Dimatikan di Windows",
   "permissions.policy": "Dimatikan oleh kebijakan komputer",
@@ -559,5 +559,7 @@
   "mascot.show": "Tampilkan maskot",
   "mascot.hideNow": "Sembunyikan maskot",
   "mascot.toggle": "Tampilkan atau sembunyikan maskot",
-  "updates.look": "Cek pembaruan"
+  "updates.look": "Cek pembaruan",
+  "settingsTab.taskbar": "Taskbar",
+  "taskbar.toggle": "Tampilkan atau sembunyikan pemakaian di taskbar"
 }

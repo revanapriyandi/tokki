@@ -76,7 +76,7 @@ masing-masing, jadi beberapa alat bisa aktif sekaligus:
 
 Klik angkanya untuk pemakaian hari ini per jam, alat, dan model, lalu klik baris mana pun untuk membukanya di aplikasi. Di Linux, buka lewat **Lihat sekilas** di menu ikonnya.
 
-Nyalakan di **Tampilkan pemakaian di taskbar** di Pengaturan.
+Awalnya mati. Nyalakan atau matikan dengan `T`, dari menu tray, atau di **Pengaturan > Taskbar** (**Umum** di macOS dan Linux).
 
 <br clear="right">
 
@@ -115,6 +115,7 @@ menjelang batas, dan senang setelah reset. Pilih bentuknya, buat dari gambar sen
 | `N` | Hubungkan akun |
 | `E` | Ekspor CSV |
 | `M` | Tampilkan atau sembunyikan maskot |
+| `T` | Tampilkan atau sembunyikan pemakaian di taskbar |
 | `U` | Cek pembaruan (Windows) |
 | `,` | Pengaturan |
 | `?` | Semua pintasan |

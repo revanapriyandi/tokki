@@ -57,14 +57,13 @@ const GROUPS: [(&str, &[Category]); 3] = [
                 Tab::Display,
                 "display",
                 Icon::Sun,
-                &[
-                    "settings.theme",
-                    "settings.zoom",
-                    "settings.reduceMotion",
-                    "settings.hideEmails",
-                    "settings.taskbar",
-                    "settings.taskbarShows",
-                ],
+                &["settings.theme", "settings.zoom", "settings.reduceMotion", "settings.hideEmails"],
+            ),
+            category(
+                Tab::Taskbar,
+                "taskbar",
+                Icon::PanelBottom,
+                &["settings.taskbar", "settings.taskbarShows"],
             ),
             category(
                 Tab::Mascot,
@@ -196,6 +195,7 @@ pub fn page(ui: &mut Ui, state: &mut State, view: Rect) {
             Tab::Prices => prices::draw(ui, state, x, y, w),
             Tab::Sync => sync(ui, state, x, y, w),
             Tab::Accounts => checks(ui, state, x, y, w),
+            Tab::Taskbar => taskbar(ui, state, x, y, w),
             Tab::Mascot => mascot(ui, state, x, y, w),
             Tab::Shortcuts => dialogs::shortcuts(ui, x, y, w),
             Tab::About => about(ui, state, x, y, w),
@@ -417,6 +417,14 @@ fn display(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let (label, hint) = (words.t("settings.hideEmails"), words.t("settings.hideEmailsHint"));
     let clicked = rows.toggle(ui, label, hint, settings.hide_emails, false);
     flip(state, clicked, |settings| &mut settings.hide_emails);
+    rows.y
+}
+
+/// Teks pemakaian di sebelah jam.
+fn taskbar(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
+    let words = ui.words;
+    let settings = state.settings();
+    let mut rows = Rows::new(x, y, w);
     let (label, hint) = (words.t("settings.taskbar"), words.t("settings.taskbarHint"));
     let clicked = rows.toggle(ui, label, hint, settings.taskbar, false);
     flip(state, clicked, |settings| &mut settings.taskbar);

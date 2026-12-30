@@ -73,6 +73,7 @@ pub enum Dialog {
 pub enum Tab {
     General,
     Display,
+    Taskbar,
     Alerts,
     Updates,
     Permissions,

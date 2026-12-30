@@ -97,6 +97,7 @@ fn shortcuts(ui: &mut Ui, state: &mut State) {
             'c' | 'C' => state.send(Command::Check(None)),
             'e' | 'E' => state.send(Command::Export(state.filter())),
             'm' | 'M' => state.send(Command::ToggleMascot),
+            't' | 'T' => state.change(|settings| settings.taskbar = !settings.taskbar),
             'u' | 'U' => state.seek_update(),
             '[' | ']' => state.step_range(letter == ']'),
             '/' => state.open(Some(Dialog::Palette)),

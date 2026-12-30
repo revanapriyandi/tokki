@@ -13,6 +13,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     [['N'], t('connections.add')],
     [['E'], t('breakdown.export')],
     [['M'], t('mascot.toggle')],
+    [['T'], t('taskbar.toggle')],
     [[','], t('shortcuts.settings')],
     [['Tab'], t('shortcuts.focus')],
     [['Esc'], t('shortcuts.back')],

@@ -16,7 +16,7 @@ import { ListSkeleton, UsageSkeleton } from '@/components/ui/Loading';
 import { Notice } from '@/components/ui/Notice';
 import { UsageView } from '@/components/usage/UsageView';
 import { useLive } from '@/hooks/useLive';
-import { SettingsContext, useSettingsStore } from '@/hooks/useSettings';
+import { SettingsContext, useSettings, useSettingsStore } from '@/hooks/useSettings';
 import { useScrollMark } from '@/hooks/useScrollMark';
 import { usePaletteKey } from '@/hooks/usePaletteKey';
 import { useStored } from '@/hooks/useStored';
@@ -50,6 +50,11 @@ export function App() {
 
 function Dashboard() {
   const { t, f } = useText();
+  const { settings, update } = useSettings();
+  const toggleTaskbar = useCallback(
+    () => void update({ taskbar: !settings.taskbar }),
+    [settings.taskbar, update],
+  );
   const [view, setView] = useStored<View>('view', VIEWS, 'tokens');
   const [days, setDays] = useStored('days', RANGES, '7');
   const [scope, setScope] = useState<Omit<Filter, 'days'>>({
@@ -99,6 +104,7 @@ function Dashboard() {
       c: () => void api.check(null),
       e: () => void api.exportCsv(filter),
       m: () => void api.mascotToggle(),
+      t: toggleTaskbar,
       '[': () => stepRange(-1),
       ']': () => stepRange(1),
       '/': () => setPalette(true),
@@ -106,7 +112,7 @@ function Dashboard() {
       '?': () => setDialog('shortcuts'),
       Escape: () => changeFilter({ day: null }),
     }),
-    [refresh, changeFilter, setView, stepRange, filter],
+    [refresh, changeFilter, setView, stepRange, filter, toggleTaskbar],
   );
   useShortcuts(shortcuts);
   usePaletteKey(useCallback(() => setPalette((open) => !open), []));
@@ -162,6 +168,7 @@ function Dashboard() {
           run: () => void api.exportCsv(filter),
         },
         { id: 'mascot', label: t('mascot.toggle'), keys: 'M', run: () => void api.mascotToggle() },
+        { id: 'taskbar', label: t('taskbar.toggle'), keys: 'T', run: toggleTaskbar },
         { id: 'settings', label: t('app.settings'), keys: ',', run: () => setDialog('settings') },
         {
           id: 'shortcuts',

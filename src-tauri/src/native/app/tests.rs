@@ -27,9 +27,10 @@ use crate::usage::range::Filter;
 use crate::usage::summary;
 
 const HOUR: i64 = 3_600_000;
-const TABS: [Tab; 11] = [
+const TABS: [Tab; 12] = [
     Tab::General,
     Tab::Display,
+    Tab::Taskbar,
     Tab::Alerts,
     Tab::Updates,
     Tab::Permissions,
@@ -1063,4 +1064,16 @@ fn asking_for_an_update_always_checks() {
     window.commands();
     window.click("Cek pembaruan");
     assert_eq!(window.commands(), [Command::CheckUpdate]);
+}
+
+#[test]
+fn the_taskbar_text_has_its_own_page_and_switch() {
+    let mut window = Window::new(&DARK);
+    let before = window.state.settings().taskbar;
+    window.write("t");
+    assert_eq!(window.state.settings().taskbar, !before);
+    window.write(",");
+    window.click("Taskbar");
+    window.click("Tampilkan pemakaian di taskbar");
+    assert_eq!(window.state.settings().taskbar, before);
 }

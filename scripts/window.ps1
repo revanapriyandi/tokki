@@ -81,6 +81,22 @@ Step 'maskot tampil dan hilang dari bilah atas' {
   Press 'Sembunyikan maskot'; Check (MascotIs $false) 'maskot hilang'
   Check (Has 'Tampilkan maskot') 'tulisan tombolnya kembali'
 }
+function StripIs($shown) {
+  foreach ($try in 1..50) {
+    $strip = Own ([Native]::FindWindowW('Shell_TrayWnd', $none)) 'TokkiTaskbar'
+    if (($strip -ne 0 -and [Native]::IsWindowVisible($strip)) -eq $shown) { return $true }
+    Start-Sleep -Milliseconds 100
+  }
+  $false
+}
+Step 'teks taskbar menyala dan mati dari halamannya' {
+  Press 'Pengaturan'; Press 'Taskbar'
+  $switch = 'Tampilkan pemakaian di taskbar'
+  if (IsOn $switch) { Press $switch }
+  Check (StripIs $false) 'teks taskbar hilang'
+  Press $switch; Check (StripIs $true) 'teks taskbar tampil'
+  Press 'Kembali'
+}
 Step 'versi baru dicek dari Tentang' {
   Press 'Pengaturan'; Press 'Tentang'; Press 'Cek pembaruan'
   Check ((Has 'Belum ada versi yang lebih baru') -or (Has 'tersedia')) 'hasil cek versi'

@@ -434,8 +434,8 @@
   "permissions.notificationsHint": "For news about limits, your budget, and new versions.",
   "permissions.startup": "Run at startup",
   "permissions.startupHint": "Usage is recorded and limits are checked from the moment you sign in.",
-  "permissions.tray": "Icon next to the clock",
-  "permissions.trayHint": "Windows hides new icons behind the small arrow.",
+  "permissions.tray": "Tokki icon next to the clock",
+  "permissions.trayHint": "The rabbit icon that opens Tokki and its menu. Windows puts new icons behind the small arrow next to the clock.",
   "permissions.allowed": "Allowed",
   "permissions.blocked": "Turned off in Windows",
   "permissions.policy": "Turned off by a policy",
@@ -559,5 +559,7 @@
   "mascot.show": "Show mascot",
   "mascot.hideNow": "Hide mascot",
   "mascot.toggle": "Show or hide the mascot",
-  "updates.look": "Check for updates"
+  "updates.look": "Check for updates",
+  "settingsTab.taskbar": "Taskbar",
+  "taskbar.toggle": "Show or hide usage in the taskbar"
 }

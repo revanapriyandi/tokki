@@ -76,7 +76,7 @@ from their logs, so several can be active at once:
 
 Click the numbers for today's usage by hour, tool, and model, then click any row to open it in the app. On Linux, open it with **Quick look** in the icon menu.
 
-Turn this on with **Show usage in the taskbar** in Settings.
+It is off at first. Turn it on or off with `T`, from the tray menu, or under **Settings > Taskbar** (**General** on macOS and Linux).
 
 <br clear="right">
 
@@ -115,6 +115,7 @@ near the cap, and celebrates a reset. Pick a character, make one from your own i
 | `N` | Connect an account |
 | `E` | Export CSV |
 | `M` | Show or hide the mascot |
+| `T` | Show or hide usage in the taskbar |
 | `U` | Check for updates (Windows) |
 | `,` | Settings |
 | `?` | All shortcuts |

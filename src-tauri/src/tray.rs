@@ -11,7 +11,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::accounts::checker::Request;
 use crate::accounts::view;
-use crate::db::settings;
+use crate::db::{self, settings};
 use crate::glance;
 use crate::notify::{is_current, tool_name};
 use crate::paths::now_ms;
@@ -19,7 +19,7 @@ use crate::preview;
 use crate::state::{AppState, Destination, NAVIGATE};
 use crate::tray_menu::{self, Facts, Line};
 use crate::usage::live;
-use crate::{mascot, update};
+use crate::{commands, mascot, update};
 
 pub const ID: &str = "tray";
 pub const MAIN: &str = "main";
@@ -68,6 +68,7 @@ fn act(app: &AppHandle, action: &str) {
         "preview" => preview::toggle(app, None),
         "place" => reset_places(app),
         "mascot" => mascot::toggle(app),
+        "taskbar" => toggle_taskbar(app),
         "check" => drop(app.state::<AppState>().check.send(Request::All)),
         "rescan" => drop(app.state::<AppState>().rescan.send(())),
         "settings" => go(app, to("settings")),
@@ -80,6 +81,22 @@ fn act(app: &AppHandle, action: &str) {
         "quit" => app.exit(0),
         _ => {}
     }
+}
+
+/// Dikerjakan di thread lain, karena menyusun ulang menu menunggu thread utama.
+fn toggle_taskbar(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let settings = db::open(&state.database).and_then(|conn| settings::load(&conn));
+        let saved = settings.map_err(|error| error.to_string()).and_then(|mut settings| {
+            settings.taskbar = !settings.taskbar;
+            commands::save_settings(app.clone(), app.state(), settings)
+        });
+        if let Err(error) = saved {
+            eprintln!("pilihan taskbar gagal disimpan: {error}");
+        }
+    });
 }
 
 /// Mengembalikan jendela dan maskot yang tersesat, misalnya setelah monitornya dilepas.
@@ -218,9 +235,10 @@ pub fn refresh(app: &AppHandle, conn: &Connection) -> Result<()> {
     let unit = if english { "used" } else { "terpakai" };
     let accounts = view::list(conn)?;
     let version = update::available(conn)?;
+    let taskbar = Some(settings.taskbar);
     let mascot_hidden = Some(!mascot::is_shown(app, &settings));
     let live = live::tools(conn, now)?.into_iter().map(|one| one.tool).collect();
-    let facts = Facts { accounts: &accounts, live, version, mascot_hidden, english, now };
+    let facts = Facts { accounts: &accounts, live, version, mascot_hidden, taskbar, english, now };
     if let Err(error) = refresh_menu(app, &facts) {
         eprintln!("menu tray gagal disusun: {error}");
     }
