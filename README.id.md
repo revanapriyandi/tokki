@@ -20,7 +20,7 @@ Datanya dibaca dari log yang sudah ada di komputer Anda. Tanpa akun Tokki, tanpa
 
 </div>
 
-![Token per hari selama 30 hari untuk Claude Code, Codex, dan OpenCode, beserta total dan jenis token](site/app.png)
+![Ringkasan 30 hari: token, nilai, dan porsi cache, porsi tiap alat, token per hari, dan hal yang menunggu Anda](site/app.png)
 
 <sub>Semua gambar memakai data contoh.</sub>
 
@@ -54,6 +54,8 @@ disetujui, atau anggaran yang akan terlewati.
 Di bawahnya, setiap model yang Anda pakai tampil dengan token, biaya, permintaan, dan porsi cache-nya. Garis waktu menunjukkan kapan tiap sesi bekerja dalam 24 jam terakhir dan berapa yang berjalan bersamaan,
 di samping sisa anggaran bulan ini. Kalender setahun menunjukkan hari tersibuk dan hari beruntun Anda. Laporan mingguan membandingkan tiap minggu dengan minggu sebelumnya, dan bisa
 disimpan sebagai gambar. Geser bolanya untuk memutar, dan tunjuk sebuah titik untuk melihat proyeknya.
+
+![Aktivitas setahun per hari, dan laporan mingguan beserta proyek dan model terbesarnya](site/activity.png)
 
 ### Pemakaian dan biaya
 
@@ -120,7 +122,7 @@ salin dari model yang mirip, lalu Tokki melanjutkan ke model berikutnya yang bel
 
 ### Teman di desktop
 
-![Lima maskot: kucing bos, kucing keren, kucing imut, kucing meme, dan kelinci](site/mascots.png)
+![Don mengetik di laptop dengan gelas di lantai, Kage bersedekap, Mochi bersorak, Oyen selonjoran, dan Kiko melompat](site/mascots.png)
 
 Perkecil Tokki, lalu maskot 3D menggantikannya. Ia santai saat jatah longgar, cemas saat terlalu cepat terpakai, panik
 menjelang batas, dan senang setelah reset. Pilih bentuknya, buat dari gambar sendiri, atau matikan.

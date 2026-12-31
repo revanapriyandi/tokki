@@ -20,7 +20,7 @@ It reads the logs already on your computer. No Tokki account, no Tokki server.
 
 </div>
 
-![Tokens per day over 30 days for Claude Code, Codex, and OpenCode, with totals and token types](site/app.png)
+![Overview of 30 days: tokens, value, and cache share, the share of each tool, tokens per day, and what is waiting for you](site/app.png)
 
 <sub>All screenshots use sample data.</sub>
 
@@ -52,6 +52,8 @@ you is listed beside the chart: a limit about to run out, a new account to appro
 
 Click a session to follow its context from start to finish, with each compaction marked. Below that, every model you used is listed with its tokens, cost, requests, and cache share. A timeline shows when each session worked in the last 24 hours and how many ran at once, next to what is left
 of this month's budget. A year calendar shows your busiest days and streaks. A weekly report compares each finished week with the one before, and saves as an image. Drag the globe to turn it, and point at a dot to see its project.
+
+![A year of activity by day, and a weekly report with its largest projects and models](site/activity.png)
 
 ### Usage and cost
 
@@ -114,7 +116,7 @@ a similar model, and Tokki moves on to the next model without a price.
 
 ### A desktop companion
 
-![Five mascots: boss cat, cool cat, cute cat, meme cat, and rabbit](site/mascots.png)
+![Don types on a laptop with the glass set down, Kage folds its arms, Mochi cheers, Oyen lounges, and Kiko hops](site/mascots.png)
 
 Minimize Tokki and a 3D mascot takes its place. It relaxes when you have room, worries when you go too fast, panics
 near the cap, and celebrates a reset. Pick a character, make one from your own image, or turn it off.

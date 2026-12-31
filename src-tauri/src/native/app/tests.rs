@@ -32,6 +32,8 @@ use crate::usage::range::Filter;
 use crate::usage::{calendar, compare};
 use crate::usage::{session, summary};
 
+mod site;
+
 const HOUR: i64 = 3_600_000;
 const TABS: [Tab; 12] = [
     Tab::General,

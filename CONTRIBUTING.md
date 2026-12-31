@@ -31,6 +31,9 @@ TOKKI_SHOTS=/some/folder cargo test draws_every_screen -- --ignored
 TOKKI_PICTURES=/some/folder cargo test mascot::tests
 ```
 
+The README and download page pictures in `site/` are drawn the same way. After a visible change, refresh them on Windows
+with `cargo test --lib draws_the_site -- --ignored`.
+
 ## Testing the real app (Windows)
 
 ```powershell

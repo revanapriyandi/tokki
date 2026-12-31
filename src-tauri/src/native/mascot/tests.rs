@@ -49,6 +49,7 @@ fn frame(emotion: Emotion, mood: Mood) -> Frame {
 }
 
 struct Studio {
+    size: (usize, usize),
     kind: Kind,
     model: super::model::Model,
     face: Face,
@@ -57,9 +58,13 @@ struct Studio {
 
 impl Studio {
     fn new(kind: Kind, coat: &str, sticker: Option<&Image>) -> Self {
+        Self::sized(kind, coat, sticker, SIZE)
+    }
+
+    fn sized(kind: Kind, coat: &str, sticker: Option<&Image>, size: (usize, usize)) -> Self {
         let model = load(kind, coat).unwrap();
-        let gpu = Gpu::new(&model, SIZE, 256, &signs::draw(48).unwrap(), sticker).unwrap();
-        Self { kind, face: Face::new(kind, coat, 256), model, gpu }
+        let gpu = Gpu::new(&model, size, 512, &signs::draw(48).unwrap(), sticker).unwrap();
+        Self { size, kind, face: Face::new(kind, coat, 512), model, gpu }
     }
 
     fn shoot(&mut self, frame: &Frame, facing: f32, sprites: &[signs::Sprite]) -> Vec<u32> {
@@ -67,7 +72,7 @@ impl Studio {
         self.face.update(frame.emotion, frame.mood, frame.look, 1.0, frame.time);
         self.gpu.set_face(&self.face.pen.pixels);
         let places = motion.pose(frame, facing).to_vec();
-        let mut out = vec![0; SIZE.0 * SIZE.1];
+        let mut out = vec![0; self.size.0 * self.size.1];
         self.gpu.draw(&self.model, &places, frame, 0.0, sprites, &mut out).unwrap();
         out
     }
@@ -300,6 +305,45 @@ fn working_falling_and_landing_look_different_and_never_jump() {
             before = Some(now);
         }
     }
+}
+
+/// Gambar kelima maskot untuk README dan halaman unduh, masing-masing dengan wataknya:
+/// `cargo test --lib draws_the_site -- --ignored`
+#[test]
+#[ignore = "menulis gambar"]
+fn draws_the_site_mascots() {
+    const EACH: (usize, usize) = (400, 480);
+    const PAPER: [f32; 3] = [244.0, 241.0, 236.0];
+    let calm = Frame { levels: [0.3, 0.55], ..frame(Emotion::Calm, Mood::Calm) };
+    let typing = Frame { work: 1.0, look: (0.0, 0.55), ..calm };
+    let happy = Frame { stand: 1.0, emotion: Emotion::Happy, ..calm };
+    let hop = Frame { stand: 1.0, walk: 1.0, step: 0.8, ..calm };
+    let shots = [
+        (Kind::Boss, "black", typing, 0.0),
+        (Kind::Cool, "black", Frame { stand: 1.0, look: (0.3, 0.0), ..calm }, 0.0),
+        (Kind::Cute, "gray", happy, 0.0),
+        (Kind::Meme, "black", calm, 0.0),
+        (Kind::Rabbit, "white", hop, 0.7),
+    ];
+    let wide = EACH.0 * shots.len();
+    let mut out = vec![255u8; wide * EACH.1 * 4];
+    for (index, (kind, coat, frame, facing)) in shots.into_iter().enumerate() {
+        let mut signs = Signs::default();
+        signs.update(frame.emotion, 2.2);
+        let sprites = signs.update(frame.emotion, 3.0);
+        let picture = Studio::sized(kind, coat, None, EACH).shoot(&frame, facing, &sprites);
+        for (at, pixel) in picture.into_iter().enumerate() {
+            let to = ((at / EACH.0) * wide + index * EACH.0 + at % EACH.0) * 4;
+            // Warnanya sudah dikalikan dengan kepekatannya.
+            let clear = 1.0 - (pixel >> 24) as f32 / 255.0;
+            for part in 0..3 {
+                let own = (pixel >> (8 * part) & 255) as f32;
+                out[to + part] = (own + PAPER[2 - part] * clear).min(255.0) as u8;
+            }
+        }
+    }
+    let png = super::super::app::mascot_image::png(out, wide, EACH.1).unwrap();
+    std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/../site/mascots.png"), png).unwrap();
 }
 
 #[test]
