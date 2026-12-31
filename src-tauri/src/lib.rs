@@ -23,6 +23,8 @@ mod reminder;
 mod scanner;
 mod sources;
 mod state;
+#[cfg(windows)]
+mod store;
 mod sync;
 #[cfg(windows)]
 mod taskbar;
@@ -199,6 +201,8 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     keep_running(move || reminder::watch(&handle));
 
     let hidden = std::env::args().any(|argument| argument == HIDDEN_FLAG);
+    #[cfg(windows)]
+    let hidden = hidden || store::started_by_windows();
     if !hidden || std::env::var_os(TEST_WINDOW).is_some() {
         tray::open(app.handle(), !hidden);
     }

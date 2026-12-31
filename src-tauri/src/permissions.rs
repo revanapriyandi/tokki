@@ -2,9 +2,12 @@
 
 use tauri::AppHandle;
 use tauri_plugin_autostart::ManagerExt;
+use windows::ApplicationModel::StartupTaskState;
 use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
 use windows::core::HSTRING;
 use windows_registry::CURRENT_USER;
+
+use crate::store;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Access {
@@ -52,8 +55,12 @@ pub fn read(app: &AppHandle) -> Permissions {
 }
 
 fn notifications(identifier: &str) -> Access {
-    let setting = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(identifier))
-        .and_then(|notifier| notifier.Setting());
+    let setting = if store::packaged() {
+        store::notification_setting()
+    } else {
+        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(identifier))
+            .and_then(|notifier| notifier.Setting())
+    };
     match setting {
         Ok(NotificationSetting::Enabled) => Access::Allowed,
         Ok(NotificationSetting::DisabledByGroupPolicy) => Access::Policy,
@@ -65,7 +72,16 @@ fn notifications(identifier: &str) -> Access {
     }
 }
 
-fn startup(app: &AppHandle) -> Access {
+pub fn startup(app: &AppHandle) -> Access {
+    if store::packaged() {
+        return match store::startup() {
+            Ok(StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy) => Access::Allowed,
+            Ok(StartupTaskState::DisabledByUser) => Access::Blocked,
+            Ok(StartupTaskState::DisabledByPolicy) => Access::Policy,
+            Ok(_) => Access::Off,
+            Err(_) => Access::Unknown,
+        };
+    }
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     if app.autolaunch().is_enabled().unwrap_or(false) {
         return Access::Allowed;

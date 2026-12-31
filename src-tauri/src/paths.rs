@@ -16,6 +16,10 @@ pub fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("TOKKI_DATA_DIR") {
         return PathBuf::from(dir);
     }
+    #[cfg(windows)]
+    if let Some(dir) = crate::store::data_dir() {
+        return dir;
+    }
     config_dir().join("Tokki")
 }
 

@@ -25,6 +25,14 @@ pub fn may_connect(conn: &Connection) -> Result<bool> {
     Ok(answered || view::list(conn)?.iter().all(|account| account.status != "pending"))
 }
 
+/// Versi dari Microsoft Store diperbarui oleh Store, jadi Tokki tidak mencari atau memasang apa pun sendiri.
+pub fn is_managed() -> bool {
+    #[cfg(windows)]
+    return crate::store::packaged();
+    #[cfg(not(windows))]
+    false
+}
+
 /// Beberapa kali sehari.
 pub fn check_if_due(
     app: &AppHandle,
@@ -33,7 +41,7 @@ pub fn check_if_due(
     settings: &settings::Settings,
 ) -> Result<()> {
     let last = settings::read_value(conn, CHECKED_AT)?.and_then(|text| text.parse().ok()).unwrap_or(0);
-    if !settings.check_updates || !may_connect(conn)? {
+    if is_managed() || !settings.check_updates || !may_connect(conn)? {
         return Ok(());
     }
     if now_ms() - last >= INTERVAL_MS
@@ -79,6 +87,9 @@ fn installs_itself(
 
 /// Versi baru yang diketahui, atau `None` bila aplikasi ini sudah yang terbaru.
 pub fn available(conn: &Connection) -> Result<Option<String>> {
+    if is_managed() {
+        return Ok(None);
+    }
     Ok(settings::read_value(conn, "updateVersion")?.filter(|version| is_newer(version, CURRENT)))
 }
 

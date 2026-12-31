@@ -233,7 +233,7 @@ fn categories(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
     let mut found = Vec::new();
     for (group, categories) in &GROUPS {
         let mut titled = false;
-        for one in *categories {
+        for one in categories.iter().filter(|one| one.tab != Tab::Updates || !update::is_managed()) {
             let title = words.t(&format!("settingsTab.{}", one.name));
             let mut labels: Vec<&str> = Vec::new();
             if !query.is_empty() {
@@ -482,14 +482,18 @@ fn about(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
         }
         left += wide + 8.0;
     }
-    let button = Button::new(words.t("updates.look")).busy(state.updates.job == Job::Busy);
-    let button =
-        if state.updates.available.is_some() { button } else { button.icon(Icon::RefreshCw).solid() };
-    let wide = ui.button_width(&button);
-    if ui.button("cek dari tentang", left, y, wide, &button) {
-        state.check_update();
+    if update::is_managed() {
+        y += ui.paragraph(words.t("updates.managed"), x, y, w, BODY, ui.theme.muted) + 14.0;
+    } else {
+        let button = Button::new(words.t("updates.look")).busy(state.updates.job == Job::Busy);
+        let button =
+            if state.updates.available.is_some() { button } else { button.icon(Icon::RefreshCw).solid() };
+        let wide = ui.button_width(&button);
+        if ui.button("cek dari tentang", left, y, wide, &button) {
+            state.check_update();
+        }
+        y += 40.0;
     }
-    y += 40.0;
     left = x;
     for (key, command) in [
         ("updates.notes", Command::OpenRelease),

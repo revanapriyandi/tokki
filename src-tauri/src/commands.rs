@@ -33,6 +33,8 @@ use crate::usage::replay::{self, Replay};
 use crate::usage::session::{self, Detail};
 use crate::usage::summary::{self, Summary};
 use crate::{companion, mascot, network, notify, prayer, sync, tray, update};
+#[cfg(windows)]
+use crate::{permissions, store};
 
 type Answer<T> = Result<T, String>;
 
@@ -575,11 +577,19 @@ pub fn save_settings(
 
 #[tauri::command(async)]
 pub fn get_autostart(app: AppHandle) -> Answer<bool> {
+    #[cfg(windows)]
+    if store::packaged() {
+        return Ok(permissions::startup(&app) == permissions::Access::Allowed);
+    }
     app.autolaunch().is_enabled().map_err(text)
 }
 
 #[tauri::command(async)]
 pub fn set_autostart(app: AppHandle, enabled: bool) -> Answer<()> {
+    #[cfg(windows)]
+    if store::packaged() {
+        return store::set_startup(enabled).map_err(text);
+    }
     let launcher = app.autolaunch();
     if enabled { launcher.enable() } else { launcher.disable() }.map_err(text)
 }

@@ -602,6 +602,7 @@
   "mascot.show": "Show mascot",
   "mascot.hideNow": "Hide mascot",
   "mascot.toggle": "Show or hide the mascot",
+  "updates.managed": "This Tokki comes from the Microsoft Store, so the Store installs its updates automatically.",
   "updates.look": "Check for updates",
   "settingsTab.taskbar": "Taskbar",
   "taskbar.toggle": "Show or hide usage in the taskbar",

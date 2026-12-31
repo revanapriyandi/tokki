@@ -49,7 +49,12 @@ sha2 = "0.10"
 windows-registry = "0.6"
 keyring = { version = "3", features = ["windows-native"] }
 windows = { version = "0.101.0", features = [
+    "ApplicationModel",
+    "ApplicationModel_Activation",
+    "Data_Xml_Dom",
     "Networking_Connectivity",
+    "Storage",
+    "Storage_Search",
     "UI_Notifications",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",

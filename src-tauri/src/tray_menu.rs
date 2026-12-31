@@ -90,7 +90,7 @@ pub fn lines(facts: &Facts) -> Vec<Line> {
     all.push(say("rescan", "Baca ulang log", "Read the logs again"));
     all.push(say("settings", "Pengaturan...", "Settings..."));
     // Di luar Windows belum ada halaman pembaruan, dan versi baru yang sudah ditemukan ada di baris teratas.
-    if cfg!(windows) && facts.version.is_none() {
+    if cfg!(windows) && !crate::update::is_managed() && facts.version.is_none() {
         all.push(say("updates", "Cek pembaruan...", "Check for updates..."));
     }
     all.push(Line::Split);

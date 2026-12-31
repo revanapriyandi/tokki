@@ -93,3 +93,13 @@ TOKKI_SCAN_DB=/tmp/scan.db cargo test --release real_logs -- --ignored --nocaptu
 Set the same version in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`, then push to
 `main`. Once CI passes on every system and Cloudflare has deployed that commit, `release.yml` creates the tag,
 builds the installers, and publishes them with checksums. Nobody needs to create a tag by hand.
+
+### Microsoft Store
+
+The Store has its own package, signed by Microsoft. It does not look for updates on GitHub, because the Store installs
+them. After the release is published, build the package on Windows and upload it in Partner Center:
+
+```powershell
+npx tauri build --no-bundle
+powershell -ExecutionPolicy Bypass -File scripts/msix.ps1
+```

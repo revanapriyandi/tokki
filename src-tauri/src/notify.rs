@@ -363,6 +363,13 @@ pub fn update(app: &AppHandle, settings: &Settings, version: &str, installing: b
 }
 
 pub fn send(app: &AppHandle, title: &str, body: &str) {
+    #[cfg(windows)]
+    if crate::store::packaged() {
+        if let Err(error) = crate::store::notify(title, body) {
+            eprintln!("pemberitahuan gagal: {error}");
+        }
+        return;
+    }
     if let Err(error) = app.notification().builder().title(title).body(body).show() {
         eprintln!("pemberitahuan gagal: {error}");
     }

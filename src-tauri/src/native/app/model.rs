@@ -22,6 +22,7 @@ use crate::reminder::Reminder;
 use crate::sources::Progress;
 use crate::state::Destination;
 use crate::sync;
+use crate::update;
 use crate::usage::calendar::Calendar;
 use crate::usage::compare::Comparison;
 use crate::usage::live::LiveTool;
@@ -769,7 +770,7 @@ impl State {
     }
 
     pub fn check_update(&mut self) {
-        if self.updates.job != Job::Busy {
+        if !update::is_managed() && self.updates.job != Job::Busy {
             (self.updates.job, self.updates.error) = (Job::Busy, None);
             self.send(Command::CheckUpdate);
         }
@@ -777,7 +778,7 @@ impl State {
 
     /// Diminta langsung oleh pengguna, jadi selalu dicek, juga bila cek otomatisnya mati.
     pub fn seek_update(&mut self) {
-        self.tab = Tab::Updates;
+        self.tab = if update::is_managed() { Tab::About } else { Tab::Updates };
         self.open(Some(Dialog::Settings));
         self.check_update();
     }

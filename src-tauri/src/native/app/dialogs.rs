@@ -121,7 +121,8 @@ pub fn shortcuts(ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
         (&["?"], "shortcuts.help"),
     ];
     let mut y = y;
-    for (names, key) in rows {
+    let shown = |key| key != "updates.look" || !crate::update::is_managed();
+    for (names, key) in rows.into_iter().filter(|(_, key)| shown(*key)) {
         let text = ui.words.t(key);
         let line = Rect::new(x, y, w, 24.0);
         ui.left(text, line, BODY, ui.theme.ink);
@@ -386,7 +387,7 @@ fn entries(ui: &Ui, state: &State) -> Vec<(&'static str, Vec<Entry>)> {
         .into_iter()
         .zip(["1", "2", "3", "4", "5", "6"])
         .map(|(view, key)| plain(&format!("view.{}", view.name()), key, Act::View(view)));
-    let actions = vec![
+    let mut actions = vec![
         plain("connections.add", "N", Act::Connect),
         plain("limits.checkAll", "C", Act::CheckAll),
         plain("app.refresh", "R", Act::Refresh),
@@ -402,6 +403,7 @@ fn entries(ui: &Ui, state: &State) -> Vec<(&'static str, Vec<Entry>)> {
         plain("app.settings", ",", Act::Settings),
         plain("app.shortcuts", "?", Act::Shortcuts),
     ];
+    actions.retain(|entry| !matches!(entry.act, Act::Update) || !crate::update::is_managed());
     let ranges = RANGES.map(|days| plain(&format!("range.{days}"), "", Act::Range(days)));
     let projects = state.summary.iter().flat_map(|summary| &summary.project_options).map(|path| Entry {
         label: folder_name(path).to_owned(),
