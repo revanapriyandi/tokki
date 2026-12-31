@@ -2,13 +2,16 @@ import { listen } from '@tauri-apps/api/event';
 import { X } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ContextView } from '@/components/context/ContextView';
 import { ConnectDialog } from '@/components/connections/ConnectDialog';
 import { ReviewDialog } from '@/components/connections/ReviewDialog';
 import { ConnectionsView } from '@/components/connections/ConnectionsView';
 import { CommandPalette, projectAction, type PaletteGroup } from '@/components/CommandPalette';
-import { Header, RANGES, VIEWS, type View } from '@/components/Header';
+import { Header, RANGES, showsUsage as isUsage, VIEWS, type View } from '@/components/Header';
+import { OverviewView } from '@/components/overview/OverviewView';
 import { StatusBar } from '@/components/StatusBar';
 import { LimitsView } from '@/components/limits/LimitsView';
+import { SessionDialog, type SessionKey } from '@/components/session/SessionDialog';
 import { SettingsDialog, type SettingsTab } from '@/components/settings/SettingsDialog';
 import { ShortcutsDialog } from '@/components/ShortcutsDialog';
 import { Button } from '@/components/ui/Button';
@@ -21,7 +24,7 @@ import { useScrollMark } from '@/hooks/useScrollMark';
 import { usePaletteKey } from '@/hooks/usePaletteKey';
 import { useStored } from '@/hooks/useStored';
 import { useShortcuts } from '@/hooks/useShortcuts';
-import { useTheme } from '@/hooks/useTheme';
+import { useIsDark, useTheme } from '@/hooks/useTheme';
 import { createText, TextContext, useText } from '@/i18n';
 import { api } from '@/lib/api';
 import type { Filter } from '@/lib/types';
@@ -51,22 +54,25 @@ export function App() {
 function Dashboard() {
   const { t, f } = useText();
   const { settings, update } = useSettings();
+  const isDark = useIsDark(settings.theme);
   const toggleTaskbar = useCallback(
     () => void update({ taskbar: !settings.taskbar }),
     [settings.taskbar, update],
   );
-  const [view, setView] = useStored<View>('view', VIEWS, 'tokens');
+  const [view, setView] = useStored<View>('view', VIEWS, 'overview');
   const [days, setDays] = useStored('days', RANGES, '7');
   const [scope, setScope] = useState<Omit<Filter, 'days'>>({
     day: null,
     tool: null,
     project: null,
+    model: null,
   });
   const filter = useMemo<Filter>(() => ({ ...scope, days: Number(days) }), [scope, days]);
   const [palette, setPalette] = useState(false);
   const [dialog, setDialog] = useState<'settings' | 'shortcuts' | 'connect' | 'review' | null>(
     null,
   );
+  const [session, setSession] = useState<SessionKey | null>(null);
   const [tab, setTab] = useState<SettingsTab>('general');
   const [reviewed, setReviewed] = useState(false);
 
@@ -78,7 +84,9 @@ function Dashboard() {
   const changeFilter = useCallback(
     ({ days: range, ...change }: Partial<Filter>) => {
       if (range !== undefined) setDays(String(range) as (typeof RANGES)[number]);
-      setScope((before) => ({ ...before, ...change }));
+      // Model milik alat lain hanya akan menghasilkan halaman kosong.
+      const reset = change.tool !== undefined && change.model === undefined ? { model: null } : {};
+      setScope((before) => ({ ...before, ...reset, ...change }));
     },
     [setDays],
   );
@@ -125,7 +133,12 @@ function Dashboard() {
         if (destination.view === 'settings') return setDialog('settings');
         setView(destination.view);
         setDialog(null);
-        changeFilter({ tool: destination.tool, project: null, day: destination.day });
+        changeFilter({
+          tool: destination.tool,
+          project: null,
+          model: null,
+          day: destination.day,
+        });
       });
     go();
     const subscription = listen('navigate', go);
@@ -142,7 +155,7 @@ function Dashboard() {
   };
 
   const showUsage = (change: Partial<Filter>) => {
-    if (view !== 'cost') setView('tokens');
+    if (!isUsage(view)) setView('tokens');
     changeFilter(change);
   };
   const groups: PaletteGroup[] = [
@@ -169,6 +182,11 @@ function Dashboard() {
         },
         { id: 'mascot', label: t('mascot.toggle'), keys: 'M', run: () => void api.mascotToggle() },
         { id: 'taskbar', label: t('taskbar.toggle'), keys: 'T', run: toggleTaskbar },
+        {
+          id: 'theme',
+          label: t(isDark ? 'theme.toLight' : 'theme.toDark'),
+          run: () => void update({ theme: isDark ? 'light' : 'dark' }),
+        },
         { id: 'settings', label: t('app.settings'), keys: ',', run: () => setDialog('settings') },
         {
           id: 'shortcuts',
@@ -194,7 +212,11 @@ function Dashboard() {
     },
   ];
 
-  const showsUsage = view === 'tokens' || view === 'cost';
+  const showsUsage = isUsage(view);
+  const setPrices = () => {
+    setTab('prices');
+    setDialog('settings');
+  };
   const source = showsUsage ? usage : accounts;
   const loading = source.loading || (view === 'connections' && connections.loading);
   const waiting = !source.data && !source.error;
@@ -224,21 +246,22 @@ function Dashboard() {
         filter={filter}
         onFilter={changeFilter}
         projects={usage.data?.projectOptions ?? []}
+        models={usage.data?.modelOptions ?? []}
         loading={loading}
         onSearch={() => setPalette(true)}
         onRefresh={refresh}
       />
       <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto outline-none">
         <div
-          key={showsUsage ? 'usage' : view}
+          key={view === 'tokens' || view === 'cost' ? 'usage' : view}
           className="mx-auto grid max-w-7xl gap-6 px-8 pt-5 pb-7"
         >
-          {failure.error && (
+          {failure.error && view !== 'context' && (
             <Notice action={<Button onClick={failure.reload}>{t('app.retry')}</Button>}>
               <span role="alert">{t('app.failed', { error: failure.error })}</span>
             </Notice>
           )}
-          {waiting && (showsUsage ? <UsageSkeleton /> : <ListSkeleton />)}
+          {waiting && view !== 'context' && (showsUsage ? <UsageSkeleton /> : <ListSkeleton />)}
           {showsUsage && filter.day && (
             <Button className="justify-self-start" onClick={() => changeFilter({ day: null })}>
               <X aria-hidden className="size-4" />
@@ -247,22 +270,37 @@ function Dashboard() {
               })}
             </Button>
           )}
-          {showsUsage && usage.data && (
-            <UsageView
+          {view === 'overview' && usage.data && usage.data.totals.tokens > 0 && (
+            <OverviewView
               summary={usage.data}
-              measure={view}
               filter={filter}
               loading={usage.loading}
               onFilter={changeFilter}
-              onSetPrices={() => {
-                setTab('prices');
+              accounts={accounts.data ?? []}
+              onView={setView}
+              onReview={() => setDialog('review')}
+              onSession={setSession}
+              onSetPrices={setPrices}
+              onSetBudget={() => {
+                setTab('alerts');
                 setDialog('settings');
               }}
+            />
+          )}
+          {showsUsage && usage.data && (view !== 'overview' || usage.data.totals.tokens === 0) && (
+            <UsageView
+              summary={usage.data}
+              measure={view === 'cost' ? 'cost' : 'tokens'}
+              filter={filter}
+              loading={usage.loading}
+              onFilter={changeFilter}
+              onSetPrices={setPrices}
             />
           )}
           {view === 'limits' && accounts.data && (
             <LimitsView accounts={accounts.data} onConnections={() => setView('connections')} />
           )}
+          {view === 'context' && <ContextView onSession={setSession} />}
           {view === 'connections' && accounts.data && (
             <ConnectionsView
               accounts={accounts.data}
@@ -290,6 +328,15 @@ function Dashboard() {
         open={(firstTime || dialog === 'review') && pending.length > 0}
         accounts={pending}
         onClose={closeReview}
+      />
+      <SessionDialog
+        session={session}
+        onClose={() => setSession(null)}
+        onProject={(project, tool) => {
+          setSession(null);
+          setView('tokens');
+          changeFilter(project ? { project } : { tool });
+        }}
       />
       <ShortcutsDialog open={dialog === 'shortcuts'} onClose={() => setDialog(null)} />
     </div>

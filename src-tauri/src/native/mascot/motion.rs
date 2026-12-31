@@ -2,6 +2,7 @@
 //! telinga dan ekornya tidak pernah melompat.
 
 use super::model::{Model, Place, combined, turned, wine_level, wine_surface};
+use super::rig::{HEAD_BACK, Rig, crouch, dangle};
 use super::{Emotion, Frame, Kind};
 
 /// Lama pembauran antara dua perasaan.
@@ -12,6 +13,7 @@ const SIP_LENGTH: f32 = 2.6;
 
 pub struct Motion {
     kind: Kind,
+    rig: Option<Rig>,
     group: Option<usize>,
     body: Option<usize>,
     head: Option<usize>,
@@ -19,9 +21,6 @@ pub struct Motion {
     fills: [Option<usize>; 2],
     chime: Option<usize>,
     scarf: [Option<usize>; 2],
-    holding: Option<usize>,
-    forearm: Option<usize>,
-    hand: Option<usize>,
     spectacles: Option<usize>,
     surface: Option<usize>,
     tail: Vec<usize>,
@@ -158,6 +157,7 @@ impl Motion {
         let rest: Vec<Place> = model.nodes.iter().map(|node| node.rest).collect();
         Self {
             kind,
+            rig: Rig::new(kind, model),
             group: find("group"),
             body: find("body"),
             head: find("head"),
@@ -165,9 +165,6 @@ impl Motion {
             fills: [find("fill-1"), find("fill1")],
             chime: find("chime"),
             scarf: [find("scarf0"), find("scarf1")],
-            holding: find("holding"),
-            forearm: find("forearm"),
-            hand: find("hand"),
             spectacles: find("spectacles"),
             surface: find("surface"),
             tail: (0..).map_while(|index| find(&format!("tail{index}"))).collect(),
@@ -255,7 +252,8 @@ impl Motion {
         }
         if let Some(head) = self.head {
             places[head].at[1] += lift;
-            places[head].turn = turned(turn[0], turn[1], turn[2]);
+            // Wajahnya tetap terlihat walau badannya menyamping saat berjalan.
+            places[head].turn = turned(turn[0], turn[1] - frame.walk * HEAD_BACK, turn[2]);
         }
     }
 
@@ -263,7 +261,8 @@ impl Motion {
     fn sip(&self, frame: &Frame) -> f32 {
         let cycle = frame.time.rem_euclid(SIP_EVERY);
         let calm = matches!(frame.emotion, Emotion::Calm | Emotion::Bored);
-        if self.kind != Kind::Boss || !calm || cycle >= SIP_LENGTH {
+        // Gelasnya tidak disentuh selama bekerja.
+        if self.kind != Kind::Boss || !calm || cycle >= SIP_LENGTH || frame.work > 0.0 {
             return 0.0;
         }
         (cycle / SIP_LENGTH * std::f32::consts::PI).sin().max(0.0).powf(0.7)
@@ -326,18 +325,7 @@ impl Motion {
     }
 
     fn boss(&self, places: &mut [Place], frame: &Frame) {
-        let (Some(holding), Some(forearm), Some(hand)) = (self.holding, self.forearm, self.hand) else {
-            return;
-        };
-        let Frame { time, emotion, poke, levels, .. } = *frame;
-        let sip = self.sip(frame);
-        let trembles = matches!(emotion, Emotion::Panic | Emotion::Angry);
-        let shake = if trembles { (time * 34.0).sin() * 0.05 } else { 0.0 };
-        let lift = toast(emotion) + sip * 0.52 + poke * 0.3;
-        places[holding].turn = turned(-0.55 - lift * 0.5, 0.0, -0.78 + sip * 0.58 + shake);
-        places[forearm].turn = turned(-1.15 - lift * 0.7, 0.0, 0.3 + sip * 0.22);
-        // Gelas tetap tegak ke mana pun lengannya bergerak, dan baru miring saat diminum.
-        places[hand].turn = turned(1.7 + lift * 1.2 - sip * 0.3, 0.0, 0.48 - sip * 1.11 - shake);
+        let Frame { emotion, levels, .. } = *frame;
         // Kacamata melorot saat kaget.
         if let Some(spectacles) = self.spectacles
             && matches!(emotion, Emotion::Surprised | Emotion::Panic)
@@ -352,18 +340,25 @@ impl Motion {
         }
     }
 
-    /// Lompatan saat berjalan atau disentuh, lengkap dengan memipih ketika mendarat.
+    /// Yang bertulang digerakkan rangkanya. Stiker melompat saat berjalan, lengkap dengan memipih ketika mendarat.
     fn whole(&self, places: &mut [Place], frame: &Frame, facing: f32) {
+        if let Some(rig) = &self.rig {
+            let poke = if self.kind == Kind::Boss { frame.poke * 0.5 } else { frame.poke };
+            let trembles = matches!(frame.emotion, Emotion::Panic | Emotion::Angry);
+            let shake = if trembles { (frame.time * 34.0).sin() * 0.05 } else { 0.0 };
+            let lift = toast(frame.emotion) + frame.poke * 0.3 + shake;
+            rig.pose(places, &Frame { poke, ..*frame }, facing, (self.sip(frame), lift));
+            return;
+        }
         let Some(group) = self.group else { return };
-        let Frame { time, walk, poke, .. } = *frame;
+        let Frame { time, walk, poke, land, swing, .. } = *frame;
         let stride = walk.abs();
         let air = ((time * HOPS_PER_SECOND).fract() * std::f32::consts::PI).sin();
-        let squash = (0.24 - air).max(0.0) * 0.36 * stride;
-        let strength = if self.kind == Kind::Boss { 0.5 } else { 1.0 };
-        let jump = (poke * strength * std::f32::consts::PI).sin() * 0.22;
+        let squash = (0.24 - air).max(0.0) * 0.36 * stride + crouch(land) * 0.2;
+        let jump = (poke * std::f32::consts::PI).sin() * 0.22;
         places[group].at[1] = air * 0.2 * stride + jump;
         places[group].scale = [1.0 + squash, 1.0 - squash, 1.0 + squash];
-        places[group].turn = turned(0.0, facing, 0.0);
+        dangle(&mut places[group], facing, swing);
     }
 }
 

@@ -74,6 +74,9 @@ const TABS = {
       'settings.notifyResets',
       'settings.budget',
       'settings.notifyBudget',
+      'settings.notifyContext',
+      'settings.notifyWeekly',
+      'settings.notifyFinished',
     ],
   },
   prices: {
@@ -91,6 +94,9 @@ const TABS = {
       'mascot.size',
       'mascot.follows',
       'mascot.walk',
+      'mascot.desk',
+      'mascot.talks',
+      'mascot.ai',
       'mascot.make',
     ],
   },
@@ -301,6 +307,24 @@ function NotifySection() {
         label={t('settings.notifyBudget')}
         checked={settings.notifyBudget}
         onChange={(notifyBudget) => update({ notifyBudget })}
+      />
+      <ToggleField
+        label={t('settings.notifyContext')}
+        hint={t('settings.notifyContextHint')}
+        checked={settings.notifyContext}
+        onChange={(notifyContext) => update({ notifyContext })}
+      />
+      <ToggleField
+        label={t('settings.notifyWeekly')}
+        hint={t('settings.notifyWeeklyHint')}
+        checked={settings.notifyWeekly}
+        onChange={(notifyWeekly) => update({ notifyWeekly })}
+      />
+      <ToggleField
+        label={t('settings.notifyFinished')}
+        hint={t('settings.notifyFinishedHint')}
+        checked={settings.notifyFinished}
+        onChange={(notifyFinished) => update({ notifyFinished })}
       />
     </Section>
   );

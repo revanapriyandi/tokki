@@ -8,36 +8,46 @@ use chrono::NaiveDate;
 use super::parts::Brand;
 use crate::accounts::view::AccountView;
 use crate::commands::Connections;
+use crate::context::Report;
+use crate::context::memory::Preview;
+use crate::context::search::Hit;
+use crate::context::sessions::SessionContext;
 use crate::db::settings::Settings;
 use crate::paths::now_ms;
 use crate::permissions::{Page, Permissions};
 use crate::sources::Progress;
 use crate::state::Destination;
 use crate::sync;
+use crate::usage::calendar::Calendar;
+use crate::usage::compare::Comparison;
 use crate::usage::live::LiveTool;
 use crate::usage::predict::Forecasts;
 use crate::usage::price_list::ModelPrice;
 use crate::usage::range::Filter;
+use crate::usage::session::Detail;
 use crate::usage::summary::Summary;
 
 const RECENT_CHECK_MS: i64 = 10 * 60 * 1000;
 pub const RANGES: [u64; 5] = [1, 7, 30, 90, 365];
 /// Sepadan dengan `LIVE_MS` di `live.rs`.
-const LIVE_MS: i64 = 10 * 60_000;
+pub const LIVE_MS: i64 = 10 * 60_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum View {
+    Overview,
     Tokens,
     Cost,
     Limits,
     Connections,
+    Context,
 }
 
 impl View {
-    pub const ALL: [Self; 4] = [Self::Tokens, Self::Cost, Self::Limits, Self::Connections];
+    pub const ALL: [Self; 6] =
+        [Self::Overview, Self::Tokens, Self::Cost, Self::Limits, Self::Connections, Self::Context];
 
     pub fn name(self) -> &'static str {
-        ["tokens", "cost", "limits", "connections"][self as usize]
+        ["overview", "tokens", "cost", "limits", "connections", "context"][self as usize]
     }
 
     pub fn named(name: &str) -> Option<Self> {
@@ -45,7 +55,7 @@ impl View {
     }
 
     pub fn shows_usage(self) -> bool {
-        matches!(self, Self::Tokens | Self::Cost)
+        matches!(self, Self::Overview | Self::Tokens | Self::Cost)
     }
 }
 
@@ -63,6 +73,8 @@ pub enum Dialog {
     Remove(String),
     /// Mengonfirmasi versi baru yang dipasang sekarang.
     Update,
+    /// Rincian satu sesi dari sebuah alat.
+    Session(String, String),
     /// Mengonfirmasi pengaturan kembali ke bawaan.
     Reset,
     /// Login ulang satu akun sedang ditunggu di browser.
@@ -108,6 +120,16 @@ pub enum Command {
     LoadAccounts,
     LoadConnections,
     LoadExtras,
+    LoadContext,
+    ReadMemory(String),
+    RevealMemory(String),
+    SearchMemory(String),
+    /// Laporan sekian minggu yang lalu.
+    LoadReport(u64),
+    LoadCalendar,
+    LoadSession(String, String),
+    Compare(Filter),
+    SaveReport(u64),
     LoadSync,
     LoadPrices,
     LoadSettings,
@@ -223,6 +245,9 @@ pub struct Updates {
     pub error: Option<&'static str>,
 }
 
+/// Isi berkas memori, atau alasan ia tidak bisa dibaca.
+pub type Opened = Result<Rc<Preview>, String>;
+
 /// Isian harga satu model yang sedang diubah.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct PriceDraft {
@@ -230,6 +255,15 @@ pub struct PriceDraft {
     pub values: [String; 4],
     /// Modelnya diketik sendiri, belum ada di daftar.
     pub is_new: bool,
+}
+
+/// Bola di Ringkasan yang sedang digeser pengguna.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Globe {
+    /// Putaran pilihan pengguna. Kosong berarti bolanya mengikuti sorotan.
+    pub turn: Option<f32>,
+    /// Letak kursor dan putaran saat tombolnya ditekan.
+    pub grab: Option<(f32, f32)>,
 }
 
 pub struct State {
@@ -245,6 +279,7 @@ pub struct State {
     pub day: Option<NaiveDate>,
     pub tool: Option<String>,
     pub project: Option<String>,
+    pub model: Option<String>,
 
     pub summary: Option<Rc<Summary>>,
     pub summary_error: Option<String>,
@@ -263,6 +298,33 @@ pub struct State {
     pub sync: Option<Rc<sync::Status>>,
     pub prices_at: Option<i64>,
     pub price_list: Option<Rc<Vec<ModelPrice>>>,
+    pub context: Option<Rc<Report>>,
+    pub context_error: Option<String>,
+    pub memory_kind: usize,
+    pub memory_query: String,
+    /// Cuplikan isi berkas yang cocok dengan pencarian, beserta kata yang dicari.
+    pub memory_hits: (String, Vec<Hit>),
+    pub sessions: Vec<SessionContext>,
+    pub calendar: Option<Rc<Calendar>>,
+    pub calendar_day: Option<usize>,
+    pub report: Option<Rc<Summary>>,
+    pub report_week: u64,
+    pub report_error: Option<String>,
+    pub session: Option<Rc<Detail>>,
+    pub session_error: Option<String>,
+    pub session_point: Option<usize>,
+    pub comparison: Option<Rc<Comparison>>,
+    /// Model yang diganti, atau semuanya.
+    pub compare_model: Option<String>,
+    /// Bagian yang diganti, dalam persen.
+    pub compare_share: u32,
+    pub compare_query: String,
+    /// Biaya bulan ini setiap proyek, termahal dulu.
+    pub project_costs: Vec<(String, f64)>,
+    /// Anggaran proyek yang sedang diketik.
+    pub project_budget: Option<(String, String)>,
+    /// Berkas memori yang sedang dibuka. Isinya kosong selama masih dibaca.
+    pub memory_open: Option<(String, Option<Opened>)>,
     /// Jumlah harga yang berubah pada sinkron terakhir.
     pub prices_changed: Option<usize>,
     pub autostart: bool,
@@ -277,6 +339,9 @@ pub struct State {
 
     pub as_table: bool,
     pub hour: Option<usize>,
+    /// Bagian yang sedang disorot di Ringkasan.
+    pub slice: Option<usize>,
+    pub globe: Globe,
     pub grouping: Grouping,
     pub sort: Option<(Column, bool)>,
     pub opened: HashSet<String>,
@@ -327,11 +392,12 @@ impl Default for State {
             settings: None,
             settings_error: None,
             saving: 0,
-            view: View::Tokens,
+            view: View::Overview,
             days: 7,
             day: None,
             tool: None,
             project: None,
+            model: None,
             summary: None,
             summary_error: None,
             loading: false,
@@ -347,6 +413,27 @@ impl Default for State {
             sync: None,
             prices_at: None,
             price_list: None,
+            context: None,
+            context_error: None,
+            memory_kind: 0,
+            memory_query: String::new(),
+            memory_hits: Default::default(),
+            sessions: Vec::new(),
+            calendar: None,
+            calendar_day: None,
+            report: None,
+            report_week: 1,
+            report_error: None,
+            session: None,
+            session_error: None,
+            session_point: None,
+            comparison: None,
+            compare_model: None,
+            compare_share: 100,
+            compare_query: String::new(),
+            project_costs: Vec::new(),
+            project_budget: None,
+            memory_open: None,
             prices_changed: None,
             autostart: false,
             mascot_shown: false,
@@ -357,6 +444,8 @@ impl Default for State {
             is_active: true,
             as_table: false,
             hour: None,
+            slice: None,
+            globe: Globe::default(),
             grouping: Grouping::Model,
             sort: None,
             opened: HashSet::new(),
@@ -407,7 +496,13 @@ impl State {
     }
 
     pub fn filter(&self) -> Filter {
-        Filter { days: self.days, day: self.day, tool: self.tool.clone(), project: self.project.clone() }
+        Filter {
+            days: self.days,
+            day: self.day,
+            tool: self.tool.clone(),
+            project: self.project.clone(),
+            model: self.model.clone(),
+        }
     }
 
     /// Pengaturan adalah halaman penuh, bukan dialog di atas halaman lain.
@@ -417,7 +512,7 @@ impl State {
 
     /// Setiap tampilan mengingat letak gulirnya sendiri.
     pub fn scroll_key(&self) -> &'static str {
-        if self.view.shows_usage() { "usage" } else { self.view.name() }
+        if matches!(self.view, View::Tokens | View::Cost) { "usage" } else { self.view.name() }
     }
 
     /// Memuat ulang setelah saringannya berganti.
@@ -426,6 +521,9 @@ impl State {
         self.turn += 1;
         let filter = self.filter();
         self.send(Command::LoadSummary(filter));
+        if self.view == View::Cost {
+            self.load_comparison();
+        }
         let (view, days) = (self.view, self.days);
         self.send(Command::Remember(view, days));
     }
@@ -435,6 +533,7 @@ impl State {
             self.open(None);
         }
         self.view = view;
+        self.load_view();
         let days = self.days;
         self.send(Command::Remember(view, days));
     }
@@ -459,8 +558,36 @@ impl State {
     }
 
     pub fn show_tool(&mut self, tool: Option<String>) {
-        self.tool = tool;
+        // Model milik alat lain hanya akan menghasilkan halaman kosong.
+        (self.tool, self.model) = (tool, None);
         self.reload();
+    }
+
+    pub fn show_model(&mut self, model: Option<String>) {
+        self.model = model;
+        self.reload();
+    }
+
+    pub fn compare_filter(&self) -> Filter {
+        Filter { model: self.model.clone().or(self.compare_model.clone()), ..self.filter() }
+    }
+
+    pub fn load_comparison(&mut self) {
+        self.comparison = None;
+        self.send(Command::Compare(self.compare_filter()));
+    }
+
+    pub fn show_session(&mut self, session: String, tool: String) {
+        (self.session, self.session_error, self.session_point) = (None, None, None);
+        self.open(Some(Dialog::Session(session.clone(), tool.clone())));
+        self.send(Command::LoadSession(session, tool));
+    }
+
+    pub fn session_key(&self) -> Option<(String, String)> {
+        match &self.dialog {
+            Some(Dialog::Session(session, tool)) => Some((session.clone(), tool.clone())),
+            _ => None,
+        }
     }
 
     pub fn show_project(&mut self, project: Option<String>) {
@@ -473,6 +600,10 @@ impl State {
         if to.view == "settings" {
             return self.open(Some(Dialog::Settings));
         }
+        if to.view == "mascot" {
+            self.tab = Tab::Mascot;
+            return self.open(Some(Dialog::Settings));
+        }
         if to.view == "updates" {
             return self.seek_update();
         }
@@ -481,7 +612,7 @@ impl State {
         }
         self.view = View::named(&to.view).unwrap_or(self.view);
         self.open(None);
-        (self.tool, self.project) = (to.tool, None);
+        (self.tool, self.project, self.model) = (to.tool, None, None);
         self.day = to.day.and_then(|day| day.parse().ok());
         self.reload();
     }
@@ -584,6 +715,10 @@ impl State {
         self.send(Command::SaveSettings(Box::new(settings)));
     }
 
+    pub fn toggle_theme(&mut self, is_dark: bool) {
+        self.change(|settings| settings.theme = if is_dark { "light" } else { "dark" }.into());
+    }
+
     pub fn is_off(&self, key: &str) -> bool {
         self.settings().disabled_sources.iter().any(|one| one == key)
     }
@@ -605,6 +740,33 @@ impl State {
         } else {
             self.send(Command::OpenRelease);
         }
+    }
+
+    /// Data yang hanya dipakai satu tampilan, jadi baru dimuat saat tampilannya dibuka.
+    pub fn load_view(&mut self) {
+        match self.view {
+            View::Context => self.send(Command::LoadContext),
+            View::Overview => {
+                self.send(Command::LoadReport(self.report_week));
+                self.send(Command::LoadCalendar);
+            }
+            View::Cost => self.load_comparison(),
+            _ => {}
+        }
+    }
+
+    pub fn show_week(&mut self, ago: u64) {
+        (self.report_week, self.report, self.report_error) = (ago, None, None);
+        self.send(Command::LoadReport(ago));
+    }
+
+    /// Hanya satu berkas yang terbuka, dan isinya dilupakan begitu ditutup.
+    pub fn toggle_memory(&mut self, path: &str) {
+        if self.memory_open.take().is_some_and(|(open, _)| open == path) {
+            return;
+        }
+        self.memory_open = Some((path.to_owned(), None));
+        self.send(Command::ReadMemory(path.to_owned()));
     }
 
     pub fn toggle_row(&mut self, key: &str) {

@@ -15,7 +15,7 @@ SamplerState smooth : register(s0);
 
 static const float PLAIN = 0, TOON = 1, STANDARD = 2, OUTLINE = 3, FUR = 4, SCARF = 5;
 static const float SHELLS = 11.0;
-static const float3 EYE = float3(0, 1.25, 5.6);
+static const float3 EYE = float3(0, 1.38, 5.6);
 
 struct In {
     float4 pos : P;

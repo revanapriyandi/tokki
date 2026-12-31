@@ -25,7 +25,10 @@ export function Preview() {
   const { t, f } = useText();
   const now = useNow();
   const day = isoDay(now);
-  const load = useCallback(() => api.summary({ days: 1, day, tool: null, project: null }), [day]);
+  const load = useCallback(
+    () => api.summary({ days: 1, day, tool: null, project: null, model: null }),
+    [day],
+  );
   const { data: today, error } = useLive(load, 'usage-changed');
   const panel = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);

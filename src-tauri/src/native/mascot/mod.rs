@@ -1,13 +1,20 @@
 //! Maskot 3D di Windows, digambar Direct3D 11 tanpa WebView2. Modelnya diekspor dari `src/mascot/scene`
 //! dengan `scripts/export-mascots.mjs`, sedangkan gerak dan wajahnya mengikuti berkas yang sama di sana.
 
+mod body;
 mod bubble;
 mod face;
 mod gpu;
+mod ledges;
 mod model;
 mod motion;
+pub mod nature;
+mod orders;
 mod pen;
+mod rig;
 mod signs;
+mod speech;
+mod talk;
 mod temper;
 #[cfg(test)]
 mod tests;
@@ -73,8 +80,20 @@ pub struct Frame {
     pub emotion: Emotion,
     /// -1 berjalan ke kiri, 1 ke kanan, 0 diam. Berubah berangsur supaya langkahnya tidak menyentak.
     pub walk: f32,
+    /// 0 duduk, 1 berdiri.
+    pub stand: f32,
+    /// Langkah yang sudah ditempuh. Pecahannya adalah letak di dalam satu langkah.
+    pub step: f32,
     /// Pemakaian tertinggi dua akun, 0 sampai 1.
     pub levels: [f32; 2],
     /// 1 tepat setelah diklik, lalu turun ke 0.
     pub poke: f32,
+    /// 0 berpijak, 1 menggantung atau jatuh.
+    pub air: f32,
+    /// 1 tepat setelah mendarat, lalu turun ke 0.
+    pub land: f32,
+    /// Ayunan seluruh badan dari tengkuknya, dalam radian.
+    pub swing: f32,
+    /// 0 santai, 1 mengetik di laptop. Hanya saat duduk.
+    pub work: f32,
 }

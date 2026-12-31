@@ -153,6 +153,12 @@ fn write(image: &Image) -> windows::core::Result<Vec<u8>> {
     }
 }
 
+/// Piksel BGRA yang pekat sebagai PNG.
+pub fn png(pixels: Vec<u8>, width: usize, height: usize) -> windows::core::Result<Vec<u8>> {
+    let _com = Com::open();
+    write(&Image { pixels, width, height })
+}
+
 /// Mengecilkan gambar, membuang latar polos bila diminta, lalu memotong ruang kosongnya. Hasilnya PNG.
 pub fn cutout(path: &Path, clean: bool) -> Result<Vec<u8>, &'static str> {
     let _com = Com::open();

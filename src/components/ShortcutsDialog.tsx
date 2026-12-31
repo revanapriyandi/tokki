@@ -4,7 +4,7 @@ import { useText } from '@/i18n';
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useText();
   const rows = [
-    [['1', '2', '3', '4'], t('shortcuts.views')],
+    [['1', '2', '3', '4', '5', '6'], t('shortcuts.views')],
     [['[', ']'], t('shortcuts.range')],
     [['Ctrl', 'K'], t('palette.title')],
     [['/'], t('shortcuts.search')],

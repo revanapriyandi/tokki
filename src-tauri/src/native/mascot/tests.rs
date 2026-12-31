@@ -7,7 +7,7 @@ use super::motion::Motion;
 use super::signs::{self, Signs};
 use super::{Emotion, Frame, Kind, Mood};
 
-const SIZE: (usize, usize) = (240, 276);
+const SIZE: (usize, usize) = (240, 304);
 const EMOTIONS: [Emotion; 12] = [
     Emotion::Calm,
     Emotion::Happy,
@@ -31,7 +31,21 @@ const KINDS: [(&str, Kind); 5] = [
 ];
 
 fn frame(emotion: Emotion, mood: Mood) -> Frame {
-    Frame { time: 3.0, look: (0.0, 0.0), mood, emotion, walk: 0.0, levels: [0.3, 0.8], poke: 0.0 }
+    Frame {
+        time: 3.0,
+        look: (0.0, 0.0),
+        mood,
+        emotion,
+        walk: 0.0,
+        stand: 0.0,
+        step: 0.0,
+        levels: [0.3, 0.8],
+        poke: 0.0,
+        air: 0.0,
+        land: 0.0,
+        swing: 0.0,
+        work: 0.0,
+    }
 }
 
 struct Studio {
@@ -101,7 +115,15 @@ fn coats_walking_and_gaze_change_the_picture() {
         }
         let mut studio = Studio::new(kind, "black", None);
         let still = studio.shoot(&calm, 0.0, &[]);
-        let walking = studio.shoot(&Frame { walk: 1.0, ..calm }, 0.95, &[]);
+        let standing = studio.shoot(&Frame { stand: 1.0, ..calm }, 0.0, &[]);
+        let stride = |step| Frame { walk: 1.0, stand: 1.0, step, ..calm };
+        let walking = studio.shoot(&stride(0.0), 1.25, &[]);
+        let passing = studio.shoot(&stride(0.25), 1.25, &[]);
+        assert!(standing != still && walking != passing);
+        keep(&format!("{name}-berdiri"), &standing);
+        keep(&format!("{name}-lewat"), &passing);
+        // Telinganya tidak terpotong tepi atas jendela saat berdiri tegak.
+        assert!(standing[..SIZE.0 * 2].iter().all(|pixel| *pixel == 0), "{name} terpotong");
         let looking = studio.shoot(&Frame { look: (0.9, -0.4), ..calm }, 0.0, &[]);
         assert!(still != walking && still != looking);
         keep(&format!("{name}-jalan"), &walking);
@@ -151,6 +173,135 @@ fn moving_between_feelings_never_jumps() {
     }
 }
 
+/// Berdiri, berjalan beberapa langkah, lalu duduk lagi, tanpa satu tulang pun yang melompat.
+#[test]
+fn standing_up_and_walking_never_jumps() {
+    for (_, kind) in KINDS {
+        let model = load(kind, "black").unwrap();
+        let mut motion = Motion::new(kind, &model);
+        let mut before: Option<Vec<[f32; 3]>> = None;
+        for index in 0..600 {
+            let time = index as f32 / 60.0;
+            let stand = (time / 0.55).min((9.0 - time) / 0.55).clamp(0.0, 1.0);
+            let walk = ((time - 0.6) * 4.0).min((8.0 - time) * 4.0).clamp(0.0, 1.0);
+            let frame =
+                Frame { time, stand, walk, step: (time * 1.15).fract(), ..frame(Emotion::Calm, Mood::Calm) };
+            let places = motion.pose(&frame, walk * 1.25).to_vec();
+            let now: Vec<_> =
+                model.world(&places).iter().map(|place| [place[12], place[13], place[14]]).collect();
+            if let Some(before) = &before {
+                let far =
+                    now.iter().zip(before).flat_map(|(a, b)| (0..3).map(move |at| (a[at] - b[at]).abs()));
+                let most = far.fold(0.0, f32::max);
+                assert!(most < 0.09, "{kind:?} melompat {most} pada detik {time}");
+            }
+            before = Some(now);
+        }
+    }
+}
+
+/// Film duduk, berjalan, melambai, dan duduk lagi, 30 gambar per detik:
+/// `TOKKI_PICTURES=<folder> cargo test films_a_walk -- --ignored`
+#[test]
+#[ignore = "menulis gambar"]
+fn films_a_walk() {
+    for (name, kind) in KINDS {
+        let mut studio = Studio::new(kind, "black", None);
+        let mut motion = Motion::new(kind, &studio.model);
+        let mut step = 0.0;
+        for index in 0..210 {
+            // Lambaian yang tenang dimulai pada detik ke-14.
+            let clock = index as f32 / 30.0;
+            let time = 9.6 + clock;
+            let ramp = |from: f32, to: f32, pace: f32| {
+                ((clock - from) * pace).min((to - clock) * pace).clamp(0.0, 1.0)
+            };
+            let (stand, walk) = (ramp(0.3, 6.6, 1.8), ramp(0.9, 3.6, 4.0));
+            step = (step + walk * 1.15 / 30.0_f32).fract();
+            let frame = Frame { time, stand, walk, step, ..frame(Emotion::Calm, Mood::Calm) };
+            studio.face.update(frame.emotion, frame.mood, frame.look, 1.0, time);
+            studio.gpu.set_face(&studio.face.pen.pixels);
+            let places = motion.pose(&frame, walk * 1.25).to_vec();
+            let mut out = vec![0; SIZE.0 * SIZE.1];
+            studio.gpu.draw(&studio.model, &places, &frame, motion.flutter, &[], &mut out).unwrap();
+            keep(&format!("film-{name}-{index:03}"), &out);
+        }
+    }
+}
+
+/// Setiap maskot punya watak sendiri, jadi tidak ada dua yang duduk, berdiri, atau berjalan dengan cara sama.
+#[test]
+fn no_two_mascots_carry_themselves_alike() {
+    let poses = KINDS.map(|(_, kind)| {
+        let one = super::nature::of(kind);
+        (one.sit, one.stand, one.idle.hand, one.cadence)
+    });
+    for (at, one) in poses.iter().enumerate() {
+        for other in &poses[..at] {
+            assert!(one.0 != other.0 && one.1 != other.1 && one.2 != other.2 && one.3 != other.3);
+        }
+    }
+}
+
+/// Pose di luar duduk dan berjalan: mengetik, diangkat, jatuh, dan mendarat.
+#[test]
+fn working_falling_and_landing_look_different_and_never_jump() {
+    let calm = frame(Emotion::Calm, Mood::Calm);
+    for (name, kind) in KINDS {
+        let mut studio = Studio::new(kind, "black", None);
+        let up = Frame { stand: 1.0, ..calm };
+        let poses = [
+            ("duduk", calm),
+            ("berdiri", up),
+            ("kebiasaan", Frame { time: 15.4, ..up }),
+            ("senang", Frame { emotion: Emotion::Happy, ..up }),
+            ("ketik", Frame { work: 1.0, look: (0.0, 0.55), ..calm }),
+            ("minum", Frame { time: 12.3, ..calm }),
+            ("menaruh", Frame { work: 0.4, look: (0.0, 0.3), ..calm }),
+            ("gantung", Frame { air: 1.0, swing: 0.25, emotion: Emotion::Surprised, ..up }),
+            ("jatuh", Frame { air: 1.0, time: 3.3, ..up }),
+            ("mendarat", Frame { land: 0.72, ..up }),
+        ];
+        let mut seen = std::collections::HashSet::new();
+        for (pose, frame) in poses {
+            let picture = studio.shoot(&frame, 0.0, &[]);
+            keep(&format!("{name}-{pose}"), &picture);
+            assert!(seen.insert(picture), "{name} {pose} sama dengan pose lain");
+        }
+        let stride = |step| Frame { walk: 1.0, step, ..up };
+        keep(&format!("{name}-langkah1"), &studio.shoot(&stride(0.12), 1.25, &[]));
+        keep(&format!("{name}-langkah2"), &studio.shoot(&stride(0.8), 1.25, &[]));
+        // Diangkat, dilepas, mendarat, lalu duduk mengetik.
+        let mut motion = Motion::new(kind, &studio.model);
+        let mut before: Option<Vec<[f32; 3]>> = None;
+        for index in 0..480 {
+            let time = index as f32 / 60.0;
+            let ramp = |from: f32, to: f32, pace: f32| {
+                ((time - from) / pace).min((to - time) / pace).clamp(0.0, 1.0)
+            };
+            let frame = Frame {
+                time,
+                stand: ramp(0.0, 5.0, 0.55),
+                air: ramp(0.0, 3.0, 0.18),
+                land: if time < 2.8 { 0.0 } else { (1.0 - (time - 2.8) / 0.45).max(0.0) },
+                swing: (time * 3.0).sin() * 0.3 * ramp(0.0, 3.0, 0.5),
+                work: ramp(4.0, 7.9, 0.5),
+                ..calm
+            };
+            let places = motion.pose(&frame, 0.0).to_vec();
+            let now: Vec<_> =
+                studio.model.world(&places).iter().map(|place| [place[12], place[13], place[14]]).collect();
+            if let Some(before) = &before {
+                let far =
+                    now.iter().zip(before).flat_map(|(a, b)| (0..3).map(move |at| (a[at] - b[at]).abs()));
+                let most = far.fold(0.0, f32::max);
+                assert!(most < 0.12, "{kind:?} melompat {most} pada detik {time}");
+            }
+            before = Some(now);
+        }
+    }
+}
+
 #[test]
 fn the_bubble_lists_two_accounts() {
     use crate::accounts::Origin;
@@ -186,14 +337,28 @@ fn the_bubble_lists_two_accounts() {
         let settings = Settings { theme: theme.into(), language: "id".into(), ..Default::default() };
         let accounts = vec![account("claude", 42.0), account("codex", 91.0), account("copilot", 1.0)];
         let data = super::window::Data::sample(settings.clone(), accounts);
-        let (pixels, size, nodes) = super::bubble::picture(&data, 1.5);
+        let (pixels, size, nodes) = super::bubble::picture(&data, 1.5, None);
         let labels: Vec<_> = nodes.iter().map(|node| node.label.as_str()).collect();
         assert!(labels.iter().any(|label| label.starts_with("Codex")), "{labels:?}");
         assert!(!labels.iter().any(|label| label.starts_with("GitHub")), "{labels:?}");
         assert!(labels.contains(&"Buka Tokki") && labels.contains(&"Sembunyikan"));
         keep(&format!("gelembung-{theme}-{}x{}", size.0, size.1), &pixels);
+        for (query, expected) in [("", 5), ("lapor", 2), ("tidak ada", 1)] {
+            let (pixels, size, nodes) = super::bubble::picture(&data, 1.5, Some(query));
+            let rows = nodes.iter().filter(|node| node.role == accesskit::Role::Button).count();
+            assert_eq!(rows - 1, expected, "{query}");
+            keep(&format!("perintah-{theme}-{expected}-{}x{}", size.0, size.1), &pixels);
+        }
+        let theme_now = super::window::theme_of(&settings);
+        for (at, text) in
+            ["Ngapain sih lo?", "Buset, dari tadi nggak berdiri. Pantat lo aman?"].iter().enumerate()
+        {
+            let (pixels, size) = super::speech::picture(text, theme_now, 1.5);
+            assert!(size.0 > 100 && size.1 > 60);
+            keep(&format!("ucapan-{theme}-{at}-{}x{}", size.0, size.1), &pixels);
+        }
         let empty = super::window::Data::sample(settings, Vec::new());
-        let (pixels, size, _) = super::bubble::picture(&empty, 1.5);
+        let (pixels, size, _) = super::bubble::picture(&empty, 1.5, None);
         keep(&format!("gelembung-kosong-{theme}-{}x{}", size.0, size.1), &pixels);
     }
 }

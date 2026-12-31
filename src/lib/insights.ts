@@ -1,3 +1,4 @@
+import { cacheRatio } from './overview';
 import type { Summary } from './types';
 
 export type Insight =
@@ -10,16 +11,6 @@ const CACHE_GAP = 0.1;
 const SESSION_SHARE = 0.15;
 /** Proyek yang lebih kecil dari ini tidak cukup berpengaruh untuk disebut. */
 const PROJECT_SHARE = 0.03;
-
-const cacheRatio = ({
-  input,
-  cacheRead,
-  cacheWrite,
-}: {
-  input: number;
-  cacheRead: number;
-  cacheWrite: number;
-}) => cacheRead / Math.max(1, input + cacheRead + cacheWrite);
 
 /** Hal yang menonjol di rentang ini. Daftarnya kosong bila tidak ada yang layak disebut. */
 export function insights(summary: Summary): Insight[] {

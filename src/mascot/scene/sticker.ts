@@ -47,14 +47,15 @@ export async function createSticker(source: string): Promise<Character> {
   return {
     group,
     fit: 1,
-    update({ time, look, emotion, walk, poke }) {
+    update(frame) {
+      const { time, look, emotion, poke } = frame;
       const pace = emotion === 'panic' ? 9 : emotion === 'sleep' ? 0.8 : 1.6;
       figure.rotation.set(
         look.y * 0.22,
         look.x * 0.6 + poke * Math.PI * 2,
         Math.sin(time * pace) * 0.04 + tilt(emotion, time),
       );
-      hop(group, time, walk, poke);
+      hop(group, frame);
     },
   };
 }

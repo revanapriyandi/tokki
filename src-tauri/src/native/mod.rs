@@ -3,6 +3,7 @@
 pub mod app;
 pub mod canvas;
 mod content;
+pub mod desktop;
 mod icons;
 mod logos;
 pub mod mascot;

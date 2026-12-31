@@ -44,11 +44,20 @@ approve none of them.
 
 ## Features
 
+### Overview
+
+Start with the numbers that matter: tokens, value at API prices, cache share, and requests, each compared with the
+period before. Point at a tool to turn the globe to its cluster and dim the rest, or click it for its details. What needs
+you is listed beside the chart: a limit about to run out, a new account to approve, or a budget you are about to pass.
+
+Click a session to follow its context from start to finish, with each compaction marked. Below that, every model you used is listed with its tokens, cost, requests, and cache share. A timeline shows when each session worked in the last 24 hours and how many ran at once, next to what is left
+of this month's budget. A year calendar shows your busiest days and streaks. A weekly report compares each finished week with the one before, and saves as an image. Drag the globe to turn it, and point at a dot to see its project.
+
 ### Usage and cost
 
 See tokens and their value at API prices by tool, model, project, session, day, or hour. Open any row for its cache
 share, tokens per request, and savings. Tokki also points out unusual days, shows your busiest hours, compares the
-month with a budget you set, and exports any view to CSV.
+month with a budget you set, for everything or per project, and exports any view to CSV.
 
 ### A forecast that learns your habits
 
@@ -62,6 +71,13 @@ weeks of use, and nothing leaves your computer.
 
 Each limit shows how much is used, when it resets, and whether your recent pace will last until then. Tokki
 notifies you before a limit runs out and again when it resets.
+
+### Context and memory
+
+See how full each recent session's context is, before the tool compacts it. The same tab lists the instructions and
+memory your AI tools read, such as `CLAUDE.md`, `AGENTS.md`, and their memory folders. Open a row to read it, search
+inside every file, or list the ones that are large, copied, or long unchanged. Tokki notifies you when a running session is
+almost full. The files are only read, only on your computer.
 
 ### At a glance
 
@@ -103,12 +119,20 @@ a similar model, and Tokki moves on to the next model without a price.
 Minimize Tokki and a 3D mascot takes its place. It relaxes when you have room, worries when you go too fast, panics
 near the cap, and celebrates a reset. Pick a character, make one from your own image, or turn it off.
 
+Each has its own name, temper, and way of moving: proud Don, quiet Kage, clingy Mochi, mischievous Oyen, and shy Kiko.
+They type while your AI tools work, fall and land when you let go, and talk to you now and then. On Windows they also
+climb onto other app windows, and you can ask them to tidy your desktop icons, open a desktop file, or minimize every
+window. Tidying only moves icons around, and can be undone.
+
+If you turn on AI in Settings, you can also chat with the mascot through Claude Code or Codex on your computer. Your
+message goes to that provider and uses that account's allowance. It is off by default.
+
 ### Made for the keyboard
 
 | Key | Action |
 |---|---|
 | `Ctrl+K` | Search commands and projects |
-| `1` to `4` | Tokens, Cost, Limits, Connections |
+| `1` to `6` | Overview, Tokens, Cost, Limits, Connections, Context |
 | `[` and `]` | Shorter or longer range |
 | `R` | Read the logs again |
 | `C` | Check all accounts |
@@ -127,7 +151,12 @@ The interface is available in English and Indonesian, with light and dark themes
 - **Conversations are never stored.** The local database holds numbers, model names, project folders, session IDs,
   and account names.
 - **Logs are opened read-only.** Tokki changes another tool's login only when you choose a different account for it.
+- **Memory files stay where they are.** Tokki lists them and shows one when you open it, without saving or sending it.
 - **No account is checked online without your approval.** Each login is sent only to its own provider.
+- **The mascot only reads where other windows are,** never their titles or contents. Desktop icon names are read when you
+  open its list of commands, and are not sent anywhere.
+- **AI chat is off by default.** If you turn it on, your message, the hour, which tools are working, and your highest
+  limit go to the provider you chose through its official CLI. The conversation is not saved.
 - **API keys stay in your system's vault:** Windows Credential Manager, macOS Keychain, or Secret Service.
 - **Two other requests:** Tokki asks GitHub for its latest version every 4 hours and for the price list once a day.
   You can turn each off.

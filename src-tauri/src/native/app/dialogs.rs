@@ -11,6 +11,7 @@ use super::connect;
 use super::header::show_usage;
 use super::model::{Command, Dialog, RANGES, State, View};
 use super::parts::{Cat, account_name, email, empty_state, tool_name};
+use super::session;
 use crate::accounts::Origin;
 use crate::db::settings::Settings;
 
@@ -39,6 +40,10 @@ pub fn draw(ui: &mut Ui, state: &mut State) {
         Dialog::Disconnect(account) => disconnect(ui, state, account),
         Dialog::Remove(account) => remove(ui, state, account),
         Dialog::Update => update(ui, state),
+        Dialog::Session(..) => {
+            let title = session::name(words, state);
+            sheet(ui, "sesi", &title, 820.0, |ui, x, y, w| session::draw(ui, state, x, y, w))
+        }
     };
     // Dialog tanpa akunnya lagi, misalnya setelah akunnya dihapus.
     if let Dialog::Switch(account) | Dialog::Disconnect(account) | Dialog::Remove(account) = &dialog {
@@ -94,7 +99,7 @@ fn title_row(ui: &mut Ui, title: &str, note: &str, panel: Rect) -> bool {
 
 pub fn shortcuts(ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
     let rows: [(&[&str], &str); 16] = [
-        (&["1", "2", "3", "4"], "shortcuts.views"),
+        (&["1", "2", "3", "4", "5", "6"], "shortcuts.views"),
         (&["[", "]"], "shortcuts.range"),
         (&["Ctrl", "K"], "palette.title"),
         (&["/"], "shortcuts.search"),
@@ -354,6 +359,7 @@ enum Act {
     Export,
     Mascot,
     Taskbar,
+    Theme(bool),
     Update,
     Settings,
     Shortcuts,
@@ -374,7 +380,7 @@ fn entries(ui: &Ui, state: &State) -> Vec<(&'static str, Vec<Entry>)> {
         |key: &str, keys, act| Entry { label: words.t(key).to_owned(), hint: String::new(), keys, act };
     let views = View::ALL
         .into_iter()
-        .zip(["1", "2", "3", "4"])
+        .zip(["1", "2", "3", "4", "5", "6"])
         .map(|(view, key)| plain(&format!("view.{}", view.name()), key, Act::View(view)));
     let actions = vec![
         plain("connections.add", "N", Act::Connect),
@@ -384,6 +390,11 @@ fn entries(ui: &Ui, state: &State) -> Vec<(&'static str, Vec<Entry>)> {
         plain("mascot.toggle", "M", Act::Mascot),
         plain("taskbar.toggle", "T", Act::Taskbar),
         plain("updates.look", "U", Act::Update),
+        plain(
+            if ui.theme.is_dark { "theme.toLight" } else { "theme.toDark" },
+            "",
+            Act::Theme(ui.theme.is_dark),
+        ),
         plain("app.settings", ",", Act::Settings),
         plain("app.shortcuts", "?", Act::Shortcuts),
     ];
@@ -498,6 +509,7 @@ fn run(state: &mut State, act: Act) {
         Act::Mascot => state.send(Command::ToggleMascot),
         Act::Taskbar => state.change(|settings| settings.taskbar = !settings.taskbar),
         Act::Update => state.seek_update(),
+        Act::Theme(is_dark) => state.toggle_theme(is_dark),
         Act::Settings => state.open(Some(Dialog::Settings)),
         Act::Shortcuts => state.open(Some(Dialog::Shortcuts)),
         Act::Range(days) => {

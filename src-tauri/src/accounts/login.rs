@@ -180,7 +180,7 @@ pub fn renew(connection: &Connection) -> bool {
 }
 
 /// Pengaturan login dari program lain, misalnya terminal tempat Tokki dibuka, tidak ikut terbawa.
-fn alone(command: &mut Command) {
+pub fn alone(command: &mut Command) {
     for (name, _) in std::env::vars_os() {
         let plain = name.to_string_lossy().to_ascii_uppercase();
         if plain.starts_with("CLAUDE") || plain.starts_with("ANTHROPIC") {
@@ -233,7 +233,7 @@ fn login_page(line: &str) -> Option<String> {
 }
 
 /// Di Windows, CLI dari npm berjalan di bawah `cmd`, jadi anak prosesnya ikut dihentikan.
-fn stop(child: &mut Child) {
+pub fn stop(child: &mut Child) {
     #[cfg(windows)]
     {
         let mut command = Command::new("taskkill");
@@ -247,14 +247,14 @@ fn stop(child: &mut Child) {
 }
 
 #[cfg(windows)]
-fn hide_console(command: &mut Command) {
+pub fn hide_console(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     command.creation_flags(CREATE_NO_WINDOW);
 }
 
 #[cfg(not(windows))]
-fn hide_console(_: &mut Command) {}
+pub fn hide_console(_: &mut Command) {}
 
 #[cfg(test)]
 mod tests {

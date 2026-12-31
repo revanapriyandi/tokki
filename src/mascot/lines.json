@@ -1,0 +1,163 @@
+{
+  "id": {
+    "boss": {
+      "chat": [
+        "Sedang apa? Laporkan.",
+        "Saya lihat kamu sibuk. Bagus.",
+        "Kopi saya mana?",
+        "Teruskan. Anggap saya tidak ada."
+      ],
+      "busy": [
+        "Sudah lama sekali kamu duduk di situ. Istirahat, ini perintah.",
+        "Rajin. Tapi karyawan yang sakit tidak berguna."
+      ],
+      "back": ["Dari mana saja? Saya menunggu.", "Akhirnya kembali. Rapat dimulai."],
+      "late": ["Sudah malam. Lembur tidak dibayar.", "Kantor tutup. Tidur."],
+      "hover": ["Ada perlu? Bicara.", "Jangan menunjuk-nunjuk."],
+      "done": ["Pekerjaan selesai. Periksa hasilnya.", "Beres. Tentu berkat saya."],
+      "lifted": ["Turunkan saya. Sekarang.", "Ini tidak sopan."],
+      "fell": ["Itu disengaja."]
+    },
+    "cool": {
+      "chat": ["Sibuk?", "Ngapain?", "Aku lihat dari sini.", "Lanjut."],
+      "busy": ["Matamu. Istirahatkan.", "Lama. Berdiri dulu."],
+      "back": ["Oh. Kembali.", "Aman selama kamu pergi."],
+      "late": ["Larut. Tidur.", "Malam milikku. Bukan milikmu."],
+      "hover": ["Apa?", "Lihat apa?"],
+      "done": ["Selesai.", "Target beres."],
+      "lifted": ["Hei.", "Lepas."],
+      "fell": ["Tidak ada yang lihat."]
+    },
+    "cute": {
+      "chat": [
+        "Lagi apa? Aku boleh lihat?",
+        "Sibuk banget, ya? Semangat!",
+        "Aku kangen dielus...",
+        "Kamu hebat hari ini!"
+      ],
+      "busy": ["Kamu sudah lama kerja. Minum dulu, yuk!", "Istirahat sebentar, ya? Aku temani."],
+      "back": ["Yey, kamu kembali!", "Aku nungguin dari tadi, lho!"],
+      "late": ["Sudah malam, kok belum tidur?", "Hoaam... tidur bareng, yuk."],
+      "hover": ["Hihi, geli!", "Mau elus aku?"],
+      "done": ["Sudah selesai! Kita hebat!", "Hore, beres!"],
+      "lifted": ["Waa, aku terbang!", "Pelan-pelan, ya!"],
+      "fell": ["Aduh, pusing..."]
+    },
+    "meme": {
+      "chat": [
+        "Ngapain sih lo?",
+        "Sibuk bangettt gitu.",
+        "Woi. Gue bosen.",
+        "Itu ngerjain apa? Serius amat.",
+        "Gue barusan nggak ngapa-ngapain kok."
+      ],
+      "busy": ["Buset, dari tadi nggak berdiri. Pantat lo aman?", "Kerja mulu. Kaya juga belum."],
+      "back": ["Nah, nongol juga. Tadi gue yang jaga.", "Lama amat. Nyasar ya?"],
+      "late": ["Jam segini masih melek? Sama dong.", "Tidur woi. Besok kesiangan, nyalahin gue."],
+      "hover": ["Apa liat-liat?", "Mau colek? Bayar."],
+      "done": ["Kelar! Gue yang kerja, lo yang dipuji.", "Beres. Jangan dicek, percaya aja."],
+      "lifted": ["WOI TURUNIN GUE!", "Eh, eh, eh!"],
+      "fell": ["Lantainya yang salah."]
+    },
+    "rabbit": {
+      "chat": [
+        "Um... lagi sibuk, ya?",
+        "Aku nggak ganggu, kan?",
+        "Boleh aku di sini sebentar?",
+        "Eh, itu kelihatannya susah."
+      ],
+      "busy": ["Anu... kamu belum istirahat dari tadi.", "Matamu nggak capek? Aku khawatir."],
+      "back": ["Ah! K-kamu kembali.", "Tadi sepi sekali..."],
+      "late": ["Sudah larut... aku agak takut gelap.", "Um, tidur dulu, ya?"],
+      "hover": ["Eh! K-kaget.", "J-jangan dekat-dekat dulu."],
+      "done": ["Anu, sudah selesai...", "B-berhasil!"],
+      "lifted": ["Tinggi sekali!", "T-tolong turunkan!"],
+      "fell": ["Uuh... aku nggak apa-apa."]
+    }
+  },
+  "en": {
+    "boss": {
+      "chat": [
+        "What are you doing? Report.",
+        "I see you are busy. Good.",
+        "Where is my coffee?",
+        "Carry on. Pretend I am not here."
+      ],
+      "busy": [
+        "You have been sitting there for ages. Take a break, that is an order.",
+        "Diligent. But a sick employee is no use to me."
+      ],
+      "back": ["Where have you been? I was waiting.", "Back at last. The meeting begins."],
+      "late": ["It is late. Overtime is unpaid.", "The office is closed. Sleep."],
+      "hover": ["Need something? Speak.", "Do not point at me."],
+      "done": ["The work is done. Check it.", "Finished. Thanks to me, of course."],
+      "lifted": ["Put me down. Now.", "This is most improper."],
+      "fell": ["That was intentional."]
+    },
+    "cool": {
+      "chat": ["Busy?", "What now?", "I see you.", "Go on."],
+      "busy": ["Your eyes. Rest them.", "Too long. Stand up."],
+      "back": ["Oh. You are back.", "All quiet while you were gone."],
+      "late": ["Late. Sleep.", "The night is mine. Not yours."],
+      "hover": ["What?", "Looking at something?"],
+      "done": ["Done.", "Target cleared."],
+      "lifted": ["Hey.", "Let go."],
+      "fell": ["Nobody saw that."]
+    },
+    "cute": {
+      "chat": [
+        "What are you up to? Can I see?",
+        "So busy! You can do it!",
+        "I miss being petted...",
+        "You are doing great today!"
+      ],
+      "busy": [
+        "You have worked so long. Let's get some water!",
+        "A little break? I will keep you company."
+      ],
+      "back": ["Yay, you are back!", "I waited the whole time!"],
+      "late": ["It is so late, still awake?", "Yawn... let's go to sleep."],
+      "hover": ["Hihi, that tickles!", "Do you want to pet me?"],
+      "done": ["All done! We are great!", "Hooray, finished!"],
+      "lifted": ["Whee, I am flying!", "Gently, please!"],
+      "fell": ["Ow, so dizzy..."]
+    },
+    "meme": {
+      "chat": [
+        "What are you even doing?",
+        "Sooo busy, huh.",
+        "Hey. I am bored.",
+        "What is that? Looks way too serious.",
+        "I totally did not do anything just now."
+      ],
+      "busy": [
+        "You have not stood up once. Is your butt okay?",
+        "All this work and still not rich."
+      ],
+      "back": ["Oh, look who is back. I kept watch.", "That took forever."],
+      "late": ["Still awake? Same.", "Go to bed. Don't blame me tomorrow."],
+      "hover": ["What are you looking at?", "Poking costs extra."],
+      "done": [
+        "Done! I did the work, you get the praise.",
+        "Finished. Don't check it, just trust me."
+      ],
+      "lifted": ["HEY, PUT ME DOWN!", "Whoa, whoa, whoa!"],
+      "fell": ["The floor started it."]
+    },
+    "rabbit": {
+      "chat": [
+        "Um... are you busy?",
+        "I am not bothering you, am I?",
+        "May I stay here a while?",
+        "Oh, that looks difficult."
+      ],
+      "busy": ["Um... you have not rested at all.", "Aren't your eyes tired? I worry."],
+      "back": ["Ah! Y-you are back.", "It was so quiet..."],
+      "late": ["It is late... I am a bit scared of the dark.", "Um, maybe sleep first?"],
+      "hover": ["Eek! Y-you startled me.", "N-not so close yet."],
+      "done": ["Um, it is finished...", "I-it worked!"],
+      "lifted": ["So high up!", "P-please put me down!"],
+      "fell": ["Oof... I am fine."]
+    }
+  }
+}

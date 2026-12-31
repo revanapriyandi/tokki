@@ -19,6 +19,27 @@ export type Bucket = { start: number; tools: Record<string, Totals> };
 
 export type Session = Totals & { id: string; tool: string; project: string; startedAt: number };
 
+/** Satu sesi di garis waktu. `spans` berisi awal dan akhir setiap potongan kerjanya. */
+export type Track = {
+  id: string;
+  tool: string;
+  project: string;
+  tokens: number;
+  /** Model yang dipakai beserta tokennya, terbanyak dulu. */
+  models: [string, number][];
+  spans: [number, number][];
+};
+
+export type Timeline = {
+  start: number;
+  end: number;
+  /** Semua sesi, termasuk yang tidak ada di `tracks`. */
+  sessions: number;
+  /** Sesi terbanyak yang bekerja pada saat yang sama. */
+  peak: number;
+  tracks: Track[];
+};
+
 export type Summary = {
   hourly: boolean;
   sessions: number;
@@ -32,6 +53,8 @@ export type Summary = {
   /** Tujuh hari mulai Senin, masing-masing 24 jam. */
   activity: { tokens: number; cost: number }[][];
   projectOptions: string[];
+  modelOptions: string[];
+  timeline: Timeline;
 };
 
 export type Filter = {
@@ -39,6 +62,7 @@ export type Filter = {
   day: string | null;
   tool: string | null;
   project: string | null;
+  model: string | null;
 };
 
 export type Limit = {
@@ -139,9 +163,14 @@ export type Settings = {
   notify: boolean;
   notifyResets: boolean;
   notifyBudget: boolean;
+  notifyContext: boolean;
+  notifyWeekly: boolean;
+  notifyFinished: boolean;
   warnPercent: number;
   criticalPercent: number;
   monthlyBudget: number | null;
+  /** Batas biaya bulanan menurut folder proyeknya. */
+  projectBudgets: Record<string, number>;
   closeToTray: boolean;
   checkUpdates: boolean;
   notifyUpdates: boolean;
@@ -160,9 +189,23 @@ export type Settings = {
   mascotCoat: 'black' | 'white' | 'gray' | 'orange';
   mascotSize: 'small' | 'medium' | 'large';
   mascotWalk: boolean;
+  mascotDesk: boolean;
+  mascotTalks: boolean;
+  /** Yang menjawab obrolan, lewat CLI resminya. */
+  mascotAi: 'off' | 'claude' | 'codex';
   /** Kosong berarti semua akun yang sedang dipakai. */
   mascotAccount: string;
   prices: Record<string, Price>;
+};
+
+export type Calendar = {
+  /** Mulai hari Senin dan berakhir hari ini. */
+  days: { start: number; tokens: number; cost: number }[];
+  active: number;
+  streak: number;
+  longest: number;
+  /** Letak hari tersibuk di `days`. */
+  busiest: number | null;
 };
 
 export type Measure = 'tokens' | 'cost';
@@ -170,10 +213,64 @@ export type Measure = 'tokens' | 'cost';
 export type LiveTool = { tool: string; lastUsed: number; model: string; project: string };
 
 export type Destination = {
-  view: 'tokens' | 'cost' | 'limits' | 'connections' | 'settings';
+  view: 'overview' | 'tokens' | 'cost' | 'limits' | 'connections' | 'context' | 'settings';
   tool: string | null;
   day: string | null;
 };
+
+export type SessionContext = {
+  id: string;
+  tool: string;
+  model: string;
+  project: string;
+  lastUsed: number;
+  tokens: number;
+  /** `null` bila batas modelnya tidak dikenal. */
+  window: number | null;
+};
+
+/** Biaya pemakaian yang sama dengan harga model lain, termurah dulu. */
+export type Comparison = {
+  actual: number;
+  candidates: { model: string; used: boolean; cost: number }[];
+};
+
+export type SessionPoint = { at: number; tokens: number; compacted: boolean };
+
+export type SessionDetail = {
+  id: string;
+  tool: string;
+  project: string;
+  startedAt: number;
+  endedAt: number;
+  /** Lama bekerja tanpa jeda panjang. */
+  activeMs: number;
+  totals: Totals;
+  models: Group[];
+  points: SessionPoint[];
+  compactions: number;
+  window: number | null;
+};
+
+export type MemoryFile = {
+  path: string;
+  name: string;
+  /** Kosong bila dipakai beberapa alat. */
+  tool: string;
+  /** Kosong bila berlaku untuk semua proyek. */
+  project: string;
+  /** Ditulis alatnya sendiri, bukan instruksi yang dibaca di awal sesi. */
+  isMemory: boolean;
+  tokens: number;
+  modified: number;
+  /** Hal yang membuatnya perlu dirapikan. */
+  issues: ('large' | 'copy' | 'stale')[];
+};
+
+/** Berkas yang isinya memuat kata yang dicari, beserta cuplikannya. */
+export type MemoryHit = { path: string; text: string };
+
+export type ContextReport = { sessions: SessionContext[]; files: MemoryFile[] };
 
 export type SyncStatus = {
   sources: {

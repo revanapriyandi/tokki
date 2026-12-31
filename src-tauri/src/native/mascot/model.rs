@@ -224,6 +224,12 @@ impl Model {
         self.nodes.iter().position(|node| node.name == name)
     }
 
+    /// Pengecilan seluruh tubuhnya di atas panggung.
+    pub fn fit(&self) -> f32 {
+        let stage = self.find("group").and_then(|group| self.nodes[group].parent);
+        stage.map_or(1.0, |stage| self.nodes[stage].rest.scale[0])
+    }
+
     /// Letak akhir setiap benda. Induk selalu tersimpan sebelum anaknya.
     pub fn world(&self, places: &[Place]) -> Vec<Mat> {
         let mut world: Vec<Mat> = Vec::with_capacity(places.len());
@@ -293,9 +299,9 @@ pub fn flipped(m: &Mat) -> bool {
     first - second + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0.0
 }
 
-/// Kamera yang sama dengan `stage.ts`: sudut pandang 26 derajat dari depan, sedikit di atas.
+/// Kamera yang sama dengan `stage.ts`: sudut pandang 28,5 derajat dari depan, sedikit di atas.
 pub fn camera(aspect: f32) -> Mat {
-    let (eye, to) = ([0.0_f32, 1.25, 5.6], [0.0_f32, 0.96, 0.0]);
+    let (eye, to) = ([0.0_f32, 1.38, 5.6], [0.0_f32, 1.09, 0.0]);
     let unit = |v: [f32; 3]| {
         let length = v.iter().map(|part| part * part).sum::<f32>().sqrt();
         v.map(|part| part / length)
@@ -307,7 +313,7 @@ pub fn camera(aspect: f32) -> Mat {
     let view =
         [x[0], y[0], z[0], 0.0, x[1], y[1], z[1], 0.0, x[2], y[2], z[2], 0.0, away(x), away(y), away(z), 1.0];
     let near_far = (0.1_f32, 30.0_f32);
-    let focal = 1.0 / 13.0_f32.to_radians().tan();
+    let focal = 1.0 / 14.25_f32.to_radians().tan();
     let depth = near_far.1 / (near_far.0 - near_far.1);
     let mut project = [0.0; 16];
     project[0] = focal / aspect;
@@ -319,7 +325,7 @@ pub fn camera(aspect: f32) -> Mat {
 }
 
 /// Satu satuan adegan dalam bagian dari tinggi gambarnya, di jarak maskot berdiri.
-pub const UNIT: f32 = 0.387;
+pub const UNIT: f32 = 0.352;
 
 pub const fn rgb(color: u32) -> [f32; 3] {
     [(color >> 16 & 255) as f32 / 255.0, (color >> 8 & 255) as f32 / 255.0, (color & 255) as f32 / 255.0]

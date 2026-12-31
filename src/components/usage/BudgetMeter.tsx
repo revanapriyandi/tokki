@@ -5,11 +5,12 @@ import { useNow } from '@/hooks/useNow';
 import { useSettings } from '@/hooks/useSettings';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
+import { budgetColor, monthForecast } from '@/lib/budget';
 
 export function BudgetMeter() {
   const { t, f } = useText();
   const { settings } = useSettings();
-  const now = new Date(useNow());
+  const now = useNow();
   const load = useCallback(() => api.monthCost(), []);
   const { data: spent } = useLive(load, 'usage-changed');
   const { data: learned } = useLive(api.forecasts, 'usage-changed');
@@ -17,12 +18,8 @@ export function BudgetMeter() {
   if (!budget) return null;
   if (spent === null) return <ListSkeleton rows={1} title={false} />;
 
-  const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime();
-  // Garis lurus hanya dipakai selama riwayatnya belum cukup untuk dipelajari.
-  const straight = spent / Math.max((now.getTime() - start) / (end - start), 1 / 31);
-  const forecast = Math.max(spent, learned?.costMonth ?? straight);
-  const color = spent >= budget ? 'bad' : forecast > budget ? 'warn' : 'good';
+  const forecast = monthForecast(spent, learned?.costMonth ?? null, now);
+  const color = budgetColor(spent, forecast, budget);
   const text = t('budget.spent', { spent: f.money(spent), budget: f.money(budget) });
 
   return (

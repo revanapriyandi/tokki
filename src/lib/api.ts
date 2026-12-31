@@ -1,7 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   Account,
+  Calendar,
   Connections,
+  Comparison,
+  ContextReport,
   Filter,
   Progress,
   Settings,
@@ -9,17 +12,38 @@ import type {
   Destination,
   Forecasts,
   LiveTool,
+  MemoryHit,
   ModelPrice,
+  SessionContext,
+  SessionDetail,
   SyncStatus,
 } from './types';
 
 export const api = {
   summary: (filter: Filter) => invoke<Summary>('usage_summary', { filter }),
+  /** Biaya bulan ini tiap proyek, termahal dulu. */
+  projectCosts: () => invoke<[string, number][]>('project_costs'),
+  compareModels: (filter: Filter) => invoke<Comparison>('compare_models', { filter }),
+  sessionDetail: (id: string, tool: string) =>
+    invoke<SessionDetail>('session_detail', { id, tool }),
   monthCost: () => invoke<number>('month_cost'),
   /** Perkiraan hari ini dan bulan ini, dipelajari dari pemakaian sebelumnya. */
   forecasts: () => invoke<Forecasts>('forecasts'),
   /** Alat yang sedang bekerja menurut lognya. */
   liveTools: () => invoke<LiveTool[]>('live_tools'),
+  contextReport: () => invoke<ContextReport>('context_report'),
+  sessionContexts: () => invoke<SessionContext[]>('session_contexts'),
+  searchMemory: (query: string) => invoke<MemoryHit[]>('search_memory', { query }),
+  /** Minggu penuh `ago` minggu yang lalu, dibanding minggu sebelumnya. */
+  weeklyReport: (ago: number) => invoke<Summary>('weekly_report', { ago }),
+  /** Pemakaian per hari selama satu tahun. */
+  usageCalendar: () => invoke<Calendar>('usage_calendar'),
+  /** PNG dalam base64 tanpa awalan `data:`. Disimpan di folder Downloads. */
+  saveReport: (data: string) => invoke<void>('save_report', { data }),
+  /** Hanya bagian awalnya bila berkasnya panjang. */
+  readMemory: (path: string) =>
+    invoke<{ text: string; truncated: boolean }>('read_memory', { path }),
+  revealMemory: (path: string) => invoke<void>('reveal_memory', { path }),
   /** Membuka jendela utama di tampilan tertentu. */
   openView: (destination: Destination) => invoke<void>('open_view', { destination }),
   takeDestination: () => invoke<Destination | null>('take_destination'),
@@ -44,7 +68,12 @@ export const api = {
   mascotDrag: () => invoke<void>('mascot_drag'),
   mascotMoved: () => invoke<void>('mascot_moved'),
   /** `false` bila tepi layar terlalu dekat. */
-  mascotWalk: (distance: number) => invoke<boolean>('mascot_walk', { distance }),
+  mascotWalk: (distance: number, speed: number) =>
+    invoke<boolean>('mascot_walk', { distance, speed }),
+  /** Jatuh ke tepi bawah layar. Selesai saat mendarat. */
+  mascotFall: () => invoke<void>('mascot_fall'),
+  /** Jawaban AI, atau kode kesalahan seperti `aiRefused`. */
+  mascotAsk: (message: string) => invoke<string>('mascot_ask', { message }),
   mascotStop: () => invoke<void>('mascot_stop'),
   mascotDismiss: () => invoke<void>('mascot_dismiss'),
   mascotLook: () => invoke<[number, number] | null>('mascot_look'),

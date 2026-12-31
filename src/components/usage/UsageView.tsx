@@ -8,6 +8,8 @@ import { isoDay } from '@/lib/format';
 import type { Filter, Measure, Summary } from '@/lib/types';
 import { ActivityGrid } from './ActivityGrid';
 import { Breakdown, type Grouping } from './Breakdown';
+import { ProjectBudgets } from './ProjectBudgets';
+import { CompareModels } from './CompareModels';
 import { BudgetMeter } from './BudgetMeter';
 import { Headline } from './Headline';
 import { Insights } from './Insights';
@@ -35,8 +37,8 @@ export function UsageView({ summary, measure, filter, loading, onFilter, onSetPr
   if (summary.totals.tokens === 0) {
     return (
       <EmptyState cat="sleep" title={t('usage.empty')} hint={t('usage.emptyHint')}>
-        {(filter.tool || filter.project || filter.day) && (
-          <Button onClick={() => onFilter({ tool: null, project: null, day: null })}>
+        {(filter.tool || filter.project || filter.model || filter.day) && (
+          <Button onClick={() => onFilter({ tool: null, project: null, model: null, day: null })}>
             {t('usage.clearFilters')}
           </Button>
         )}
@@ -55,7 +57,9 @@ export function UsageView({ summary, measure, filter, loading, onFilter, onSetPr
       <section className="grid gap-x-10 gap-y-8 grid-cols-[minmax(270px,1fr)_minmax(0,2.3fr)]">
         <div className="grid content-start gap-7">
           <Headline summary={summary} measure={measure} filter={filter} />
-          {!filter.day && !filter.tool && !filter.project && <TodayForecast measure={measure} />}
+          {!filter.day && !filter.tool && !filter.project && !filter.model && (
+            <TodayForecast measure={measure} />
+          )}
           <ToolList
             summary={summary}
             measure={measure}
@@ -72,7 +76,9 @@ export function UsageView({ summary, measure, filter, loading, onFilter, onSetPr
       )}
       <Insights summary={summary} filter={filter} onFilter={onFilter} />
       {measure === 'cost' && <BudgetMeter />}
+      {measure === 'cost' && <ProjectBudgets />}
       <TotalsRow summary={summary} measure={measure} />
+      {measure === 'cost' && <CompareModels summary={summary} filter={filter} />}
       {measure === 'tokens' && <TypeBar totals={summary.totals} />}
       {!summary.hourly && <ActivityGrid summary={summary} measure={measure} />}
       <Breakdown

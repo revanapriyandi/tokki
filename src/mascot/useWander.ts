@@ -1,32 +1,54 @@
 import { useEffect } from 'react';
 import { api } from '@/lib/api';
-import type { Stage } from './scene/stage';
+import type { Nature } from './natures';
+import { RISE_SECONDS, type Stage } from './scene/stage';
 
-const PAUSE = { min: 14_000, max: 45_000 };
-const DISTANCE = { min: 90, max: 340 };
+/** Lama berdiri setelah sampai. */
+const STANDING_MS = 5000;
+/** Laju maskot tanpa kaki, dalam piksel logis per detik. */
+const HOPPING = 62;
+/** Satu satuan adegan dalam bagian dari tinggi gambarnya. Sepadan dengan `UNIT` di `model.rs`. */
+const UNIT = 0.352;
 
-const between = ({ min, max }: { min: number; max: number }) => min + Math.random() * (max - min);
+const sleep = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
+const between = ([least, most]: [number, number]) => least + Math.random() * (most - least);
 
 /** Sesekali berjalan ke kiri atau kanan. Berbalik arah bila sudah di tepi layar. */
-export function useWander(stage: Stage | null, enabled: boolean) {
+export function useWander(stage: Stage | null, enabled: boolean, habit: Nature['habit']) {
   useEffect(() => {
     if (!stage || !enabled) return;
     let timer = 0;
+    let sitting = 0;
     let stopped = false;
     let direction = Math.random() < 0.5 ? -1 : 1;
     const go = async () => {
+      // Yang berkaki berdiri dulu sebelum melangkah, lalu tetap berdiri sebentar setelah sampai.
+      if (stage.speed) {
+        clearTimeout(sitting);
+        stage.state.upright = true;
+        await sleep(RISE_SECONDS * 1000);
+        if (stopped) return;
+      }
       stage.state.walk = direction;
-      const walked = await api.mascotWalk(direction * between(DISTANCE)).catch(() => false);
+      const pixels = stage.speed && stage.speed * UNIT * innerHeight;
+      const walked = await api
+        .mascotWalk(direction * between(habit.distance), pixels ?? HOPPING)
+        .catch(() => false);
       stage.state.walk = 0;
+      sitting = window.setTimeout(() => {
+        stage.state.upright = false;
+      }, STANDING_MS);
       if (!walked || Math.random() < 0.5) direction = -direction;
-      if (!stopped) timer = window.setTimeout(() => void go(), between(PAUSE));
+      if (!stopped) timer = window.setTimeout(() => void go(), between(habit.pause) * 1000);
     };
-    timer = window.setTimeout(() => void go(), between(PAUSE) / 3);
+    timer = window.setTimeout(() => void go(), (between(habit.pause) * 1000) / 3);
     return () => {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(sitting);
       stage.state.walk = 0;
+      stage.state.upright = false;
       void api.mascotStop();
     };
-  }, [stage, enabled]);
+  }, [stage, enabled, habit]);
 }

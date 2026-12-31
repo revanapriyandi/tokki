@@ -5,7 +5,9 @@ pub mod access;
 mod accounts;
 mod breakdown;
 mod chart;
+mod compare;
 mod connect;
+mod context;
 mod dialogs;
 mod header;
 mod insights;
@@ -13,8 +15,11 @@ pub mod limit_math;
 mod limits;
 pub mod mascot_image;
 pub mod model;
+mod overview;
 pub mod parts;
 mod prices;
+mod project_budget;
+mod session;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -48,9 +53,10 @@ pub fn draw(ui: &mut Ui, state: &mut State) {
         let wide = area.w.min(WIDEST);
         let inner = Rect::new(area.x + (area.w - wide) / 2.0 + 32.0, area.y + 20.0, wide - 64.0, area.h);
         let bottom = match state.view {
-            View::Tokens | View::Cost => usage::draw(ui, state, inner),
+            View::Overview | View::Tokens | View::Cost => usage::draw(ui, state, inner),
             View::Limits => limits::draw(ui, state, inner),
             View::Connections => accounts::draw(ui, state, inner),
+            View::Context => context::draw(ui, state, inner),
         };
         bottom - area.y + 28.0
     });
@@ -91,7 +97,7 @@ fn shortcuts(ui: &mut Ui, state: &mut State) {
     }
     for letter in std::mem::take(&mut ui.input.text).chars() {
         match letter {
-            '1'..='4' => state.show_view(View::ALL[letter as usize - '1' as usize]),
+            '1'..='6' => state.show_view(View::ALL[letter as usize - '1' as usize]),
             'r' | 'R' => state.refresh(),
             'n' | 'N' => state.open(Some(Dialog::Connect)),
             'c' | 'C' => state.send(Command::Check(None)),

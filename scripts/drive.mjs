@@ -14,7 +14,7 @@ const out = process.argv[2] ?? 'shots';
 mkdirSync(out, { recursive: true });
 const pages = await (await fetch('http://127.0.0.1:9333/json')).json();
 const socket = new WebSocket(
-  pages.find((page) => page.type === 'page' && !page.url.endsWith('preview.html'))
+  pages.find((page) => page.type === 'page' && !/(preview|mascot)\.html$/.test(page.url))
     .webSocketDebuggerUrl,
 );
 await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
@@ -92,10 +92,12 @@ await run(readFileSync('node_modules/axe-core/axe.min.js', 'utf8') + ';0');
 for (const mode of ['dark', 'light']) {
   await theme(mode);
   for (const [digit, view] of [
-    ['1', 'token'],
-    ['2', 'biaya'],
-    ['3', 'limit'],
-    ['4', 'koneksi'],
+    ['1', 'ringkasan'],
+    ['2', 'token'],
+    ['3', 'biaya'],
+    ['4', 'limit'],
+    ['5', 'koneksi'],
+    ['6', 'konteks'],
   ]) {
     await run('document.activeElement.blur()');
     await key(digit);
@@ -106,7 +108,7 @@ for (const mode of ['dark', 'light']) {
 
 await theme('dark');
 await run('document.activeElement.blur()');
-await key('1');
+await key('2');
 await sleep(700);
 await run(`document.querySelector('[role=slider]').focus()`);
 await key('End');
@@ -141,7 +143,7 @@ for (const [name, digit] of [
 }
 
 await run('document.activeElement.blur()');
-await key('4');
+await key('5');
 await run(
   `[...document.querySelectorAll('main button')].find((e) => e.textContent.includes('Hubungkan akun')).click()`,
 );
@@ -153,9 +155,11 @@ await sleep(300);
 // Ukuran jendela terkecil yang diizinkan.
 await size(1100, 640);
 for (const [digit, view] of [
-  ['1', 'token'],
-  ['3', 'limit'],
-  ['4', 'koneksi'],
+  ['1', 'ringkasan'],
+  ['2', 'token'],
+  ['4', 'limit'],
+  ['5', 'koneksi'],
+  ['6', 'konteks'],
 ]) {
   await run('document.activeElement.blur()');
   await key(digit);

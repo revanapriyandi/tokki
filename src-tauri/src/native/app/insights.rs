@@ -15,7 +15,7 @@ const SESSION_SHARE: f64 = 0.15;
 /// Proyek yang lebih kecil dari ini tidak cukup berpengaruh untuk disebut.
 const PROJECT_SHARE: f64 = 0.03;
 
-fn cache_ratio(totals: &Totals) -> f64 {
+pub fn cache_ratio(totals: &Totals) -> f64 {
     totals.cache_read as f64 / (totals.input + totals.cache_read + totals.cache_write).max(1) as f64
 }
 

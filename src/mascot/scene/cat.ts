@@ -3,10 +3,31 @@ import { coatOf, COOL_IRIS, IRIS, MOOD_COLOR } from './colors';
 import { createFace } from './face';
 import { fluffy, roundGeometry } from './fluff';
 import { headphones, scarf } from './gear';
-import { hop, tilt } from './motion';
+import { HEAD_BACK, tilt } from './motion';
 import { at, ball, blink, earShape, named, plain } from './parts';
+import { natureOf } from '../natures';
+import { bone, createRig, type Build } from './rig';
 import type { Character, Emotion } from './types';
 
+const BUILD: Build = {
+  hip: [0.2, 0.2, 0.12],
+  stance: 0.15,
+  leg: 0.215,
+  foot: [0.15, 0.09, 0.35],
+  splay: -0.2,
+  lift: 0.3,
+  shoulder: [0.32, 0.6, 0.08],
+  arm: 0.22,
+  waist: 0.28,
+  neck: 0.68,
+};
+/** Si keren duduk bersila lebih lebar. */
+const COOL: Build = {
+  ...BUILD,
+  stance: 0.23,
+  foot: [0.27, 0.09, 0.27],
+  splay: 0.75,
+};
 const TAIL_JOINTS = 9;
 const HEAD = 1.06;
 const HEAD_SCALE: [number, number, number] = [0.72, 0.595, 0.6];
@@ -58,16 +79,6 @@ export function createCat(coatName: string, style: 'cute' | 'cool'): Character {
   body.add(at(fluffy(roundGeometry(0.42, [1, 0.98, 0.9]), { ...pelt, length: fur }), 0, 0.4, 0));
   const belly = { color: coat.belly, tip: coat.belly, length: fur * 0.8 };
   body.add(at(fluffy(roundGeometry(0.24, [0.95, 1, 0.5]), belly), 0, 0.4, 0.27));
-  for (const side of [-1, 1]) {
-    body.add(
-      at(
-        fluffy(roundGeometry(0.115, [1, 0.8, 1.15]), { ...pelt, length: fur * 0.7 }),
-        side * 0.15,
-        0.09,
-        0.32,
-      ),
-    );
-  }
   const light = named(
     new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.35 }),
     cool ? 'lamp' : 'mood',
@@ -123,16 +134,38 @@ export function createCat(coatName: string, style: 'cute' | 'cool'): Character {
   if (cool) {
     light.emissiveIntensity = 1.4;
     head.add(at(headphones(0.79, 0.68, light), 0, -0.02, -0.02));
-    group.add(at(wrap.group, 0, 0.6, 0.02));
-  } else {
-    group.add(chime);
   }
-  group.add(body, head, ...tail);
+  const extras = [cool ? at(wrap.group, 0, 0.6, 0.02) : chime];
+  const limb = (length: number, radius: number) =>
+    fluffy(bone(length, radius), { ...pelt, length: fur * 0.7 });
+  const rig = createRig({
+    group,
+    body,
+    head,
+    tail,
+    ears: ears.map(({ ear }) => ear),
+    extras,
+    pelvis: fluffy(roundGeometry(0.39, [1, 0.72, 0.9]).translate(0, 0.29, 0), {
+      ...pelt,
+      length: fur,
+    }),
+    build: cool ? COOL : BUILD,
+    nature: natureOf(style),
+    thigh: () => limb(BUILD.leg, 0.1),
+    shin: () => limb(BUILD.leg, 0.085),
+    foot: () => fluffy(roundGeometry(0.115, [1, 0.8, 1.25]), { ...pelt, length: fur * 0.7 }),
+    upper: () => limb(BUILD.arm, 0.08),
+    lower: () => limb(BUILD.arm, 0.082),
+    arms: [-1, 1],
+  });
 
   return {
     group,
     fit: 1.08,
-    update({ time, look, mood, emotion, walk, poke }) {
+    speed: rig.speed,
+    cadence: rig.cadence,
+    update(frame) {
+      const { time, look, mood, emotion, walk, poke } = frame;
       light.color.set(MOOD_COLOR[mood]);
       if (cool) {
         light.emissive.set(MOOD_COLOR[mood]);
@@ -144,7 +177,7 @@ export function createCat(coatName: string, style: 'cute' | 'cool'): Character {
       head.position.y = HEAD - breath * 0.5 - (asleep ? 0.05 : 0);
       head.rotation.set(
         asleep ? 0.2 : look.y * 0.22,
-        asleep ? 0 : look.x * 0.42,
+        (asleep ? 0 : look.x * 0.42) - walk * HEAD_BACK,
         tilt(emotion, time) + poke * Math.sin(time * 22) * 0.06,
       );
       face.update(emotion, (cool ? COOL_IRIS : IRIS)[mood], look, blink(time), time);
@@ -163,7 +196,7 @@ export function createCat(coatName: string, style: 'cute' | 'cool'): Character {
           -0.2 + along * 0.12,
         );
       });
-      hop(group, time, walk, poke);
+      rig.pose(frame);
     },
   };
 }

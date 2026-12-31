@@ -20,7 +20,7 @@ const BOTTOM: f32 = 28.0;
 const LEFT: f32 = 64.0;
 
 /// Skala sumbu dengan angka bulat, misalnya 0, 2, 4, 6.
-fn ticks(most: f64) -> Vec<f64> {
+pub fn ticks(most: f64) -> Vec<f64> {
     if most <= 0.0 {
         return vec![0.0, 1.0];
     }
@@ -32,7 +32,7 @@ fn ticks(most: f64) -> Vec<f64> {
 }
 
 /// Kurva halus yang tidak pernah melewati nilai aslinya, sama dengan `curveMonotoneX` milik D3.
-fn curve(points: &[(f32, f32)]) -> Vec<(f32, f32)> {
+pub fn curve(points: &[(f32, f32)]) -> Vec<(f32, f32)> {
     if points.len() < 3 {
         return points.to_vec();
     }
@@ -151,21 +151,7 @@ fn plot(
         None
     };
     if press.focused {
-        let from = index;
-        let moves = [
-            (keys::LEFT, from.saturating_sub(1)),
-            (keys::DOWN, from.saturating_sub(1)),
-            (keys::RIGHT, (from + 1).min(last)),
-            (keys::UP, (from + 1).min(last)),
-            (keys::HOME, 0),
-            (keys::END, last),
-        ];
-        for (code, target) in moves {
-            if ui.key(code) {
-                hour = Some(target);
-                (ui.focus_visible, ui.dirty) = (true, true);
-            }
-        }
+        hour = steer(ui, index, last).or(hour);
     }
     state.hour = hour;
 
@@ -218,7 +204,22 @@ fn plot(
     press.clicked.then(|| buckets[hour.unwrap_or(index)].start)
 }
 
-fn bubble(ui: &mut Ui, title: &str, rows: &[(&str, String)], hint: Option<&str>, x: f32, area: Rect) {
+/// Berpindah di antara titik grafik dengan papan ketik.
+pub fn steer(ui: &mut Ui, from: usize, last: usize) -> Option<usize> {
+    let moves = [
+        (keys::LEFT, from.saturating_sub(1)),
+        (keys::DOWN, from.saturating_sub(1)),
+        (keys::RIGHT, (from + 1).min(last)),
+        (keys::UP, (from + 1).min(last)),
+        (keys::HOME, 0),
+        (keys::END, last),
+    ];
+    let target = moves.into_iter().find_map(|(code, target)| ui.key(code).then_some(target))?;
+    (ui.focus_visible, ui.dirty) = (true, true);
+    Some(target)
+}
+
+pub fn bubble(ui: &mut Ui, title: &str, rows: &[(&str, String)], hint: Option<&str>, x: f32, area: Rect) {
     let mut wide = ui.width(title, SMALL).max(hint.map_or(0.0, |hint| ui.width(hint, SMALL)));
     for (tool, text) in rows {
         wide = wide.max(ui.width(text, STRONG) + ui.width(tool_name(tool), BODY) + 30.0);

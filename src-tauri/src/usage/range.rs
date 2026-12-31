@@ -14,6 +14,7 @@ pub struct Filter {
     pub day: Option<NaiveDate>,
     pub tool: Option<String>,
     pub project: Option<String>,
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -63,6 +64,23 @@ pub fn resolve(filter: &Filter, now: DateTime<Local>) -> Range {
     }
 }
 
+/// Minggu terlama yang bisa dibuka di laporan.
+pub const OLDEST_WEEK: u64 = 12;
+
+/// Minggu penuh mulai Senin. `ago` 1 berarti minggu lalu.
+pub fn week(ago: u64, now: DateTime<Local>) -> Range {
+    let today = now.date_naive();
+    let monday = today - Days::new(u64::from(today.weekday().num_days_from_monday()));
+    let first = monday - Days::new(7 * ago.clamp(1, OLDEST_WEEK));
+    Range {
+        start: midnight(first),
+        end: midnight(first + Days::new(7)),
+        previous_start: midnight(first - Days::new(7)),
+        buckets: (0..7).map(|index| midnight(first + Days::new(index))).collect(),
+        hourly: false,
+    }
+}
+
 impl Range {
     pub fn previous_end(&self) -> i64 {
         self.previous_start + (self.end - self.start)
@@ -98,6 +116,18 @@ mod tests {
         assert_eq!(range.bucket_of(now.timestamp_millis()), 6);
         assert_eq!(range.bucket_of(range.start), 0);
         assert!(range.previous_end() <= range.start);
+    }
+
+    #[test]
+    fn a_week_runs_from_monday_to_sunday() {
+        // 28 Desember 2026 adalah hari Senin, jadi minggu lalu baru saja selesai.
+        for day in [28, 31] {
+            let now = Local.with_ymd_and_hms(2026, 12, day, 0, 5, 0).unwrap();
+            let range = week(1, now);
+            assert_eq!(range.start, midnight(NaiveDate::from_ymd_opt(2026, 12, 21).unwrap()));
+            assert_eq!(range.end, midnight(NaiveDate::from_ymd_opt(2026, 12, 28).unwrap()));
+            assert_eq!((range.buckets.len(), range.previous_end()), (7, range.start));
+        }
     }
 
     #[test]

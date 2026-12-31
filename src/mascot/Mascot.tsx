@@ -9,7 +9,9 @@ import { api } from '@/lib/api';
 import { highest } from '@/lib/limits';
 import { Bubble } from './Bubble';
 import { feeling, followed } from './emotion';
+import { natureOf } from './natures';
 import { useStage } from './useStage';
+import { useTalk } from './useTalk';
 import { useTemper } from './useTemper';
 import { useWander } from './useWander';
 
@@ -18,9 +20,11 @@ const DRAG_PIXELS = 4;
 const LOOK_MS = 120;
 /** Windows tidak melaporkan akhir geseran, jadi dianggap selesai setelah jendela diam selama ini. */
 const SETTLE_MS = 400;
-const TODAY = { days: 1, day: null, tool: null, project: null };
+const TODAY = { days: 1, day: null, tool: null, project: null, model: null };
 /** Tinggi maskot dalam piksel, sepadan dengan `mascot.rs`. */
-const HEIGHT = { small: 126, medium: 184, large: 253 };
+const HEIGHT = { small: 139, medium: 202, large: 278 };
+/** Alat yang mencatat pemakaian selama ini terakhir dianggap sedang bekerja. */
+const WORKING_MS = 2 * 60_000;
 
 export function Mascot() {
   const { t } = useText();
@@ -34,10 +38,13 @@ export function Mascot() {
   const loadToday = useCallback(() => api.summary(TODAY), []);
   const accounts = useLive(api.accounts, 'accounts-changed');
   const today = useLive(loadToday, 'usage-changed');
+  const nature = natureOf(settings.mascotKind);
   const { canvas, stage, still } = useStage({ ...settings, onReady: api.mascotReady });
-  const { reaction, react, poke, pet, lift, carried, drop } = useTemper();
+  const { reaction, react, poke, pet, lift, carried, drop } = useTemper(nature.habit);
 
-  const live = useLiveTools().map((one) => one.tool);
+  const tools = useLiveTools();
+  const live = tools.map((one) => one.tool);
+  const working = tools.some((one) => now - one.lastUsed < WORKING_MS);
   const watched = followed(accounts.data ?? [], settings.mascotAccount, live);
   const unknown = live.filter((tool) => !watched.some((account) => account.tool === tool));
   const [first = 0, second = 0] = watched.map((account) => highest(account, now)?.used ?? 0);
@@ -47,16 +54,19 @@ export function Mascot() {
   const { emotion: felt, mood } = feeling(watched, settings, quiet ?? false, now);
   const emotion = reaction ?? (hovered && (felt === 'calm' || felt === 'sleep') ? 'curious' : felt);
 
+  const [speech, speak] = useTalk(settings, nature.habit, !open && felt !== 'sleep', hovered);
+
   useWander(
     stage,
     settings.mascotWalk && !still && !open && !hovered && !reaction && felt !== 'sleep',
+    nature.habit,
   );
 
   useEffect(() => {
     if (!stage) return;
-    Object.assign(stage.state, { mood, emotion, levels: [first / 100, second / 100] });
+    Object.assign(stage.state, { mood, emotion, working, levels: [first / 100, second / 100] });
     if (still) stage.start(false);
-  }, [stage, still, mood, emotion, first, second]);
+  }, [stage, still, mood, emotion, working, first, second]);
 
   useEffect(() => {
     if (!stage || still) return;
@@ -71,9 +81,9 @@ export function Mascot() {
   // Sesekali menguap bosan bila lama tidak diajak bermain.
   useEffect(() => {
     if (felt !== 'calm' || open) return;
-    const timer = setInterval(() => react('bored', 4000), 95_000);
+    const timer = setInterval(() => react('bored', 4000), nature.habit.bored * 1000);
     return () => clearInterval(timer);
-  }, [felt, open, react]);
+  }, [felt, open, react, nature]);
 
   useEffect(() => {
     let timer = 0;
@@ -82,16 +92,23 @@ export function Mascot() {
       if (dragging.current) carried();
       clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (dragging.current) drop();
+        const wasDragged = dragging.current;
         dragging.current = false;
-        void api.mascotMoved();
+        void (async () => {
+          if (wasDragged && settings.mascotDesk && !still) await api.mascotFall();
+          if (wasDragged) {
+            stage?.land();
+            drop();
+          }
+          await api.mascotMoved();
+        })();
       }, SETTLE_MS);
     });
     return () => {
       clearTimeout(timer);
       void subscription.then((stop) => stop());
     };
-  }, [open, carried, drop]);
+  }, [open, carried, drop, stage, still, settings.mascotDesk]);
 
   const toggle = useCallback((next: boolean) => {
     setOpen(next);
@@ -118,6 +135,8 @@ export function Mascot() {
       dragging.current = true;
       if (open) toggle(false);
       lift();
+      stage?.lift();
+      speak('lifted');
       void api.mascotDrag();
     } else if (!from && last.current) {
       pet(Math.hypot(point.x - last.current.x, point.y - last.current.y));
@@ -129,12 +148,23 @@ export function Mascot() {
     <main className="flex h-full flex-col justify-end overflow-hidden select-none">
       {open && (
         <Bubble
+          kind={settings.mascotKind}
+          chats={settings.mascotAi !== 'off'}
+          state={mood === 'calm' && working ? 'working' : mood}
           accounts={watched}
           unknown={unknown}
           today={today.data}
           now={now}
           onClose={() => toggle(false)}
         />
+      )}
+      {speech && !open && (
+        <p
+          role="status"
+          className="mx-auto mb-1 max-w-60 rounded-2xl border bg-raised px-3.5 py-2.5 text-pretty shadow-lg transition duration-200 starting:opacity-0"
+        >
+          {speech}
+        </p>
       )}
       <button
         type="button"

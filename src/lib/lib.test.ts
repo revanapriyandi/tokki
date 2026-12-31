@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { daysLeft, projectBudgets } from './budget';
+import { normalizeModel } from './compare';
+import { livePercent } from './context';
 import { createFormatter, folderName, isoDay, maskEmail } from './format';
+import { apart, dots, nearestTurn, project, LATITUDE } from './globe';
 import { insights } from './insights';
 import { isCurrent, runsOutAt } from './limits';
+import { bars, slices } from './overview';
 import { readPrice, splitNumbers } from './prices';
+import { largest } from './report';
 import { ticks } from './scale';
-import type { Limit, Summary, Totals } from './types';
+import type { Group, Limit, SessionContext, Summary, Totals } from './types';
 
 const HOUR = 3_600_000;
 const limit = (used: number, resetsAt: number | null): Limit => ({
@@ -106,5 +112,76 @@ describe('harga', () => {
   it('menghitung cache yang kosong sama dengan input', () => {
     expect(readPrice(['2,5', '10', '', '3'])).toMatchObject({ cacheRead: 2.5, cacheWrite1h: 3 });
     expect(readPrice(['2', '', '', ''])).toBeNull();
+  });
+});
+
+describe('ringkasan', () => {
+  const totals = (tokens: number) => ({ tokens }) as Totals;
+  const tools = ['claude', 'codex', 'gemini', 'qwen', 'pi'];
+  const summary = {
+    tools: tools.map((tool, index) => ({ tool, ...totals(50 - index * 10) })),
+    projects: [{ name: 'a', tool: 'qwen', ...totals(20) }],
+    buckets: Array.from({ length: 90 }, (_, start) => ({ start, tools: { claude: totals(1) } })),
+  } as unknown as Summary;
+
+  it('menggabung alat kecil tanpa kehilangan token', () => {
+    const found = slices(summary);
+    expect(found.map((slice) => slice.tool)).toEqual(['claude', 'codex', 'gemini', null]);
+    expect(found.at(-1)).toMatchObject({ tokens: 30, projects: [{ name: 'a', tokens: 20 }] });
+  });
+
+  it('menggabung rentang panjang per minggu yang berakhir hari ini', () => {
+    const found = bars(summary);
+    expect([found.weekly, found.bars.length, found.bars.at(-1)!.start]).toEqual([true, 13, 83]);
+    expect(found.bars.reduce((sum, bar) => sum + bar.tokens[0]!, 0)).toBe(90);
+  });
+
+  it('memberi titik sebanding dengan token dan memutar bola lewat jalan terdekat', () => {
+    const all = dots([[700, 200], [99], [1]]);
+    const count = (slice: number) => all.filter((dot) => dot.slice === slice).length;
+    expect([count(0), count(1), count(2)]).toEqual([270, 30, 1]);
+    expect(nearestTurn(0.1, 6)).toBeCloseTo(6 - 2 * Math.PI);
+    expect(project(LATITUDE, 0).z).toBeGreaterThan(0.9);
+    expect(apart(4)).toBe(1.4);
+  });
+
+  it('menghitung hari tersisa termasuk hari ini', () => {
+    expect(daysLeft(new Date(2026, 1, 28, 23).getTime())).toBe(1);
+    expect(daysLeft(new Date(2026, 11, 1).getTime())).toBe(31);
+  });
+
+  it('menghitung isi konteks hanya untuk sesi yang masih berjalan', () => {
+    const session = { window: 200, tokens: 150, lastUsed: 0 } as SessionContext;
+    expect(livePercent(session, 60_000)).toBe(75);
+    expect(livePercent(session, HOUR)).toBeNull();
+    expect(livePercent({ ...session, window: null }, 0)).toBeNull();
+  });
+
+  it('menjumlahkan proyek yang dikerjakan beberapa alat', () => {
+    const project = (name: string, tokens: number) => ({ name, ...totals(tokens) }) as Group;
+    const projects = [project('a', 5), project('b', 4), project('b', 3)];
+    expect(largest(projects)).toEqual([
+      { name: 'b', tokens: 7 },
+      { name: 'a', tokens: 5 },
+    ]);
+  });
+
+  it('mengurutkan anggaran proyek dari yang paling dekat ke batasnya', () => {
+    const noon = new Date(2026, 11, 16, 12).getTime();
+    const found = projectBudgets(
+      { a: 100, b: 10 },
+      [
+        ['a', 20],
+        ['b', 9],
+      ],
+      noon,
+    );
+    expect(found.map((one) => one.path)).toEqual(['b', 'a']);
+    expect(found[1]!.forecast).toBeCloseTo(40);
+  });
+
+  it('mengenali ejaan model yang berbeda', () => {
+    expect(normalizeModel('anthropic/claude-opus-5.6-20260901')).toBe('claude-opus-5-6');
+    expect(normalizeModel('gpt-5.5')).toBe('gpt-5.5');
   });
 });

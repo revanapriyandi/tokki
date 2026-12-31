@@ -2,10 +2,24 @@ import * as THREE from 'three';
 import { MOOD_COLOR } from './colors';
 import { createFace } from './face';
 import { fluffy, roundGeometry } from './fluff';
-import { hop, tilt } from './motion';
+import { HEAD_BACK, tilt } from './motion';
 import { at, ball, blink, earShape, named, plain } from './parts';
+import { natureOf } from '../natures';
+import { bone, createRig, type Build } from './rig';
 import type { Character, Emotion } from './types';
 
+const BUILD: Build = {
+  hip: [0.24, 0.2, 0.14],
+  stance: 0.19,
+  leg: 0.22,
+  foot: [0.27, 0.09, 0.38],
+  splay: 0.5,
+  lift: 0.31,
+  shoulder: [0.38, 0.66, 0.08],
+  arm: 0.22,
+  waist: 0.3,
+  neck: 0.74,
+};
 const HEAD = 1.12;
 const RADII: [number, number, number] = [0.62, 0.55, 0.54];
 const FUR = 0.05;
@@ -37,16 +51,6 @@ export function createMeme(): Character {
   const group = new THREE.Group();
   const body = named(new THREE.Group(), 'body');
   body.add(at(fluffy(roundGeometry(1, [0.5, 0.56, 0.44]), WHITE), 0, 0.46, 0));
-  for (const side of [-1, 1]) {
-    body.add(
-      at(
-        fluffy(roundGeometry(0.13, [1, 0.75, 1.25]), { ...WHITE, length: 0.03 }),
-        side * 0.17,
-        0.09,
-        0.36,
-      ),
-    );
-  }
   const bell = named(new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.35 }), 'mood');
   const chime = at(new THREE.Group(), 0, 0.63, 0.5);
   chime.add(ball(bell, 0.075), at(ball(plain('#3a2a18'), 0.02, [1, 1.6, 0.6]), 0, -0.03, 0.066));
@@ -117,12 +121,33 @@ export function createMeme(): Character {
       `tail${index}`,
     ),
   );
-  group.add(body, chime, head, ...tail);
+  const limb = (length: number, radius: number) =>
+    fluffy(bone(length, radius), { ...WHITE, length: 0.03 });
+  const rig = createRig({
+    group,
+    body,
+    head,
+    tail,
+    ears: ears.map(({ ear }) => ear),
+    extras: [chime],
+    pelvis: fluffy(roundGeometry(1, [0.47, 0.34, 0.41]).translate(0, 0.35, 0), WHITE),
+    build: BUILD,
+    nature: natureOf('meme'),
+    thigh: () => limb(BUILD.leg, 0.11),
+    shin: () => limb(BUILD.leg, 0.092),
+    foot: () => fluffy(roundGeometry(0.13, [1, 0.75, 1.25]), { ...WHITE, length: 0.03 }),
+    upper: () => limb(BUILD.arm, 0.085),
+    lower: () => limb(BUILD.arm, 0.088),
+    arms: [-1, 1],
+  });
 
   return {
     group,
     fit: 1.13,
-    update({ time, look, mood, emotion, walk, poke }) {
+    speed: rig.speed,
+    cadence: rig.cadence,
+    update(frame) {
+      const { time, look, mood, emotion, walk } = frame;
       bell.color.set(MOOD_COLOR[mood]);
       const asleep = emotion === 'sleep';
       const breath = Math.sin(time * (asleep ? 1.2 : 1.9)) * 0.014;
@@ -130,7 +155,7 @@ export function createMeme(): Character {
       head.position.y = HEAD + breath * 0.4 - (asleep ? 0.05 : 0);
       head.rotation.set(
         asleep ? 0.22 : look.y * 0.18,
-        asleep ? 0 : look.x * 0.4,
+        (asleep ? 0 : look.x * 0.4) - walk * HEAD_BACK,
         tilt(emotion, time) * 0.8,
       );
       face.update(emotion, '#a59a62', look, blink(time * 0.7), time);
@@ -147,7 +172,7 @@ export function createMeme(): Character {
           -0.24 + along * 0.1,
         );
       });
-      hop(group, time, walk, poke);
+      rig.pose(frame);
     },
   };
 }

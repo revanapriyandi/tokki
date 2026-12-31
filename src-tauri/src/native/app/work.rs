@@ -9,6 +9,7 @@ use tauri_plugin_opener::OpenerExt;
 use super::connect::finish;
 use super::mascot_image;
 use super::model::{Change, Command, Dialog, Job, State, View};
+use super::overview::report;
 use crate::commands;
 use crate::db::{self, settings};
 use crate::permissions;
@@ -77,6 +78,73 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
             }
         }
         Command::LoadExtras => extras(app, reply),
+        Command::LoadContext => {
+            let result = commands::context_report(state());
+            reply(Box::new(move |state| match result {
+                Ok(report) => (state.context, state.context_error) = (Some(report.into()), None),
+                Err(error) => state.context_error = Some(error),
+            }));
+        }
+        Command::ReadMemory(path) => {
+            let result = commands::read_memory(state(), path.clone());
+            reply(Box::new(move |state| {
+                // Pengguna bisa saja sudah membuka berkas lain.
+                if let Some(open) = state.memory_open.as_mut().filter(|open| open.0 == path) {
+                    open.1 = Some(result.map(Into::into));
+                }
+            }));
+        }
+        Command::SearchMemory(query) => {
+            let hits = commands::search_memory(state(), query.clone()).unwrap_or_default();
+            reply(Box::new(move |state| {
+                // Pengguna bisa saja sudah mengetik huruf berikutnya.
+                if state.memory_query == query {
+                    state.memory_hits = (query, hits);
+                }
+            }));
+        }
+        Command::LoadReport(week) => {
+            let result = commands::weekly_report(state(), week);
+            reply(Box::new(move |state| {
+                if state.report_week != week {
+                    return;
+                }
+                match result {
+                    Ok(report) => (state.report, state.report_error) = (Some(report.into()), None),
+                    Err(error) => state.report_error = Some(error),
+                }
+            }));
+        }
+        Command::LoadCalendar => {
+            if let Ok(found) = commands::usage_calendar(state()) {
+                reply(Box::new(move |state| state.calendar = Some(found.into())));
+            }
+        }
+        Command::LoadSession(session, tool) => {
+            let result = commands::session_detail(state(), session.clone(), tool.clone());
+            reply(Box::new(move |state| {
+                if state.session_key() != Some((session, tool)) {
+                    return;
+                }
+                match result {
+                    Ok(detail) => (state.session, state.session_error) = (Some(detail.into()), None),
+                    Err(error) => state.session_error = Some(error),
+                }
+            }));
+        }
+        Command::Compare(filter) => {
+            let found = commands::compare_models(state(), filter.clone()).ok();
+            reply(Box::new(move |state| {
+                if state.compare_filter() == filter {
+                    state.comparison = found.map(Into::into);
+                }
+            }));
+        }
+        Command::SaveReport(week) => {
+            let error = save_report(app, week).err();
+            reply(Box::new(move |state| state.report_error = error));
+        }
+        Command::RevealMemory(path) => drop(commands::reveal_memory(app.clone(), state(), path)),
         Command::LoadSync => {
             let status = commands::sync_status(state()).ok();
             reply(Box::new(move |state| state.sync = status.map(Into::into)));
@@ -284,6 +352,17 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
     }
 }
 
+/// Selalu bertema terang, supaya enak dibaca di mana pun gambarnya dibagikan.
+fn save_report(app: &AppHandle, week: u64) -> Result<(), String> {
+    let state = || app.state::<AppState>();
+    let report = commands::weekly_report(state(), week)?;
+    let words = super::super::words::Words::new(&commands::get_settings(state())?.language);
+    let (pixels, width, height) =
+        report::image(&report, &super::super::theme::LIGHT, words).map_err(|error| error.to_string())?;
+    let png = mascot_image::png(pixels, width, height).map_err(|error| error.to_string())?;
+    commands::write_report(app, &png)
+}
+
 fn checked_at(conn: &rusqlite::Connection) -> Option<i64> {
     settings::read_value(conn, update::CHECKED_AT).ok().flatten()?.parse().ok()
 }
@@ -297,7 +376,9 @@ fn extras(app: &AppHandle, reply: &impl Fn(Change)) {
     let checked = db::open(&state().database).ok().and_then(|conn| checked_at(&conn));
     let autostart = commands::get_autostart(app.clone()).unwrap_or(false);
     let mascot_shown = mascot::is_open(app);
+    let sessions = commands::session_contexts(state()).unwrap_or_default();
     reply(Box::new(move |state| {
+        state.sessions = sessions;
         (state.live, state.autostart, state.mascot_shown) = (live, autostart, mascot_shown);
         // Kabar dari pemindai selalu lebih baru daripada salinan ini, yang bisa datang terlambat.
         state.progress.get_or_insert(progress);
@@ -305,7 +386,9 @@ fn extras(app: &AppHandle, reply: &impl Fn(Change)) {
     }));
     let month = commands::month_cost(state()).ok();
     let forecasts = commands::forecasts(state()).ok();
+    let projects = commands::project_costs(state()).unwrap_or_default();
     reply(Box::new(move |state| {
+        state.project_costs = projects;
         (state.month_cost, state.forecasts) = (month, forecasts.map(Into::into));
     }));
 }

@@ -42,8 +42,13 @@ pub enum Icon {
     ShieldCheck,
     CircleAlert,
     Sun,
+    Moon,
+    FolderOpen,
     Info,
     ArrowLeft,
+    ArrowRight,
+    ArrowUpRight,
+    ArrowDownRight,
     PanelBottom,
 }
 
@@ -125,6 +130,13 @@ fn path(icon: Icon) -> &'static str {
             "M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0|M12 2v2|M12 20v2|M4.93 4.93l1.41 1.41|M17.66 17.66l1.41 1.41|M2 12h2|M20 12h2|M6.34 17.66l-1.41 1.41|M19.07 4.93l-1.41 1.41"
         }
         Icon::Info => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0|M12 16v-4|M12 8h.01",
+        Icon::FolderOpen => {
+            "m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"
+        }
+        Icon::Moon => "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z",
+        Icon::ArrowRight => "M5 12h14|m12 5 7 7-7 7",
+        Icon::ArrowUpRight => "M7 7h10v10|M7 17 17 7",
+        Icon::ArrowDownRight => "m7 7 10 10|M17 7v10H7",
         Icon::ArrowLeft => "M12 19l-7-7 7-7|M19 12H5",
         Icon::CircleAlert => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0|M12 8v4|M12 16h.01",
     }

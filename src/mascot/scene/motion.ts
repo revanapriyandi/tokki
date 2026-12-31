@@ -1,7 +1,10 @@
 import type { Group } from 'three';
-import type { Emotion } from './types';
+import { crouch, dangle } from './rig';
+import type { Emotion, Frame } from './types';
 
 const HOPS_PER_SECOND = 2.6;
+/** Kepala tetap menghadap pengguna walau badannya menyamping saat berjalan. */
+export const HEAD_BACK = 0.5;
 
 /** Kemiringan kepala: penasaran memiringkan, panik dan marah gemetar, pusing oleng. */
 export function tilt(emotion: Emotion, time: number) {
@@ -24,11 +27,15 @@ export function tilt(emotion: Emotion, time: number) {
   }
 }
 
-/** Lompatan saat berjalan atau disentuh, lengkap dengan memipih ketika mendarat. */
-export function hop(group: Group, time: number, walk: number, poke: number) {
+/** Lompatan stiker, yang tidak berkaki, saat berjalan atau disentuh. Lengkap dengan memipih ketika mendarat. */
+export function hop(
+  group: Group,
+  { time, walk, poke, land, swing }: Pick<Frame, 'time' | 'walk' | 'poke' | 'land' | 'swing'>,
+) {
   const phase = walk === 0 ? 0 : (time * HOPS_PER_SECOND) % 1;
   const air = Math.sin(phase * Math.PI);
-  const squash = walk === 0 ? 0 : Math.max(0, 0.24 - air) * 0.36;
+  const squash = (walk === 0 ? 0 : Math.max(0, 0.24 - air) * 0.36) + crouch(land) * 0.2;
   group.position.y = air * 0.2 + Math.sin(poke * Math.PI) * 0.22;
   group.scale.set(1 + squash, 1 - squash, 1 + squash);
+  dangle(group, swing);
 }

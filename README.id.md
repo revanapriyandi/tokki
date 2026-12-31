@@ -44,11 +44,26 @@ terhitung walau Anda tidak menyetujui satu pun.
 
 ## Fitur
 
+### Ringkasan
+
+Mulai dari angka yang penting: token, nilai harga API, porsi cache, dan permintaan, masing-masing dibandingkan dengan
+periode sebelumnya. Arahkan kursor ke sebuah alat untuk memutar bola ke gugusnya dan meredupkan yang lain, atau klik
+untuk membuka rinciannya. Di samping grafik ada daftar yang menunggu Anda: limit yang hampir habis, akun baru yang perlu
+disetujui, atau anggaran yang akan terlewati.
+
+Di bawahnya, setiap model yang Anda pakai tampil dengan token, biaya, permintaan, dan porsi cache-nya. Garis waktu menunjukkan kapan tiap sesi bekerja dalam 24 jam terakhir dan berapa yang berjalan bersamaan,
+di samping sisa anggaran bulan ini. Kalender setahun menunjukkan hari tersibuk dan hari beruntun Anda. Laporan mingguan membandingkan tiap minggu dengan minggu sebelumnya, dan bisa
+disimpan sebagai gambar. Geser bolanya untuk memutar, dan tunjuk sebuah titik untuk melihat proyeknya.
+
 ### Pemakaian dan biaya
 
 Lihat token dan nilainya menurut harga API berdasarkan alat, model, proyek, sesi, hari, atau jam. Buka baris mana pun
 untuk melihat porsi cache, token per permintaan, dan penghematannya. Tokki juga menunjukkan hari yang tidak biasa dan
 jam tersibuk, membandingkan bulan ini dengan anggaran Anda, dan mengekspor tampilan apa pun ke CSV.
+
+Tab **Biaya** juga menghitung biaya token yang sama dengan harga model lain, dan bisa membatasi biaya tiap proyek. Setiap
+halaman bisa disaring menurut alat, proyek, dan model. Klik sebuah sesi untuk mengikuti isi konteksnya dari awal sampai
+akhir.
 
 ### Perkiraan yang belajar dari kebiasaan Anda
 
@@ -62,6 +77,13 @@ Perkiraannya muncul setelah sekitar tiga minggu pemakaian, dan tidak ada data ya
 
 Setiap limit menunjukkan berapa yang terpakai, kapan kembali penuh, dan apakah laju terakhir Anda cukup sampai saat
 itu. Tokki memberi tahu sebelum limit habis dan saat jatahnya kembali penuh.
+
+### Konteks dan memori
+
+Lihat seberapa penuh konteks tiap sesi terbaru, sebelum alatnya meringkasnya. Tab yang sama memuat instruksi dan memori
+yang dibaca alat AI Anda, seperti `CLAUDE.md`, `AGENTS.md`, dan folder memorinya. Buka sebuah baris untuk membacanya,
+cari di dalam isinya, atau lihat berkas yang besar, kembar, atau lama tidak diubah. Tokki memberi tahu saat konteks sesi
+yang sedang berjalan hampir penuh. Berkasnya hanya dibaca, dan hanya di komputer Anda.
 
 ### Sekilas pandang
 
@@ -103,12 +125,20 @@ salin dari model yang mirip, lalu Tokki melanjutkan ke model berikutnya yang bel
 Perkecil Tokki, lalu maskot 3D menggantikannya. Ia santai saat jatah longgar, cemas saat terlalu cepat terpakai, panik
 menjelang batas, dan senang setelah reset. Pilih bentuknya, buat dari gambar sendiri, atau matikan.
 
+Masing-masing punya nama, watak, dan gerak sendiri: Don yang angkuh, Kage yang pendiam, Mochi yang manja, Oyen yang
+jahil, dan Kiko yang pemalu. Mereka mengetik saat alat AI Anda bekerja, jatuh dan mendarat saat dilepas, dan sesekali
+menyapa Anda. Di Windows, maskot juga naik ke jendela aplikasi lain dan bisa disuruh merapikan ikon desktop, membuka
+berkas di desktop, atau memperkecil semua jendela. Merapikan hanya mengubah letak ikon, dan bisa dikembalikan.
+
+Bila AI-nya dinyalakan di Pengaturan, maskot juga bisa diajak mengobrol lewat Claude Code atau Codex di komputer Anda.
+Pesannya dikirim ke penyedia itu dan memakai jatah akunnya. Awalnya mati.
+
 ### Nyaman dari papan ketik
 
 | Tombol | Tindakan |
 |---|---|
 | `Ctrl+K` | Cari perintah dan proyek |
-| `1` sampai `4` | Token, Biaya, Limit, Koneksi |
+| `1` sampai `6` | Ringkasan, Token, Biaya, Limit, Koneksi, Konteks |
 | `[` dan `]` | Rentang lebih pendek atau lebih panjang |
 | `R` | Baca ulang log |
 | `C` | Cek semua akun |
@@ -127,7 +157,13 @@ Antarmukanya tersedia dalam bahasa Indonesia dan Inggris, dengan tema terang dan
 - **Percakapan tidak pernah disimpan.** Database lokal hanya berisi angka, nama model, folder proyek, ID sesi, dan
   nama akun.
 - **Log hanya dibaca.** Tokki mengubah login alat lain hanya bila Anda memilih akun lain untuknya.
+- **Berkas memori tetap di tempatnya.** Tokki mendaftarnya dan menampilkan isinya saat Anda membukanya, tanpa menyimpan
+  atau mengirimnya.
 - **Tidak ada akun yang dicek ke internet tanpa persetujuan Anda.** Setiap login hanya dikirim ke penyedianya sendiri.
+- **Maskot hanya membaca letak jendela lain,** bukan judul atau isinya. Nama ikon desktop dibaca saat Anda membuka daftar
+  perintahnya, dan tidak dikirim ke mana pun.
+- **Obrolan AI mati sejak awal.** Bila dinyalakan, pesan Anda, jam, alat yang sedang bekerja, dan limit tertinggi dikirim
+  ke penyedia pilihan Anda lewat CLI resminya. Percakapannya tidak disimpan.
 - **Kunci API tersimpan di brankas sistem:** Windows Credential Manager, macOS Keychain, atau Secret Service.
 - **Dua permintaan lain:** Tokki menanyakan versi terbarunya ke GitHub tiap 4 jam, dan mengambil daftar harga sekali
   sehari. Keduanya bisa dimatikan.

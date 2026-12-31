@@ -1,12 +1,26 @@
 import * as THREE from 'three';
 import { coatOf, MOOD_COLOR } from './colors';
 import { createFace } from './face';
-import { hop, tilt } from './motion';
+import { HEAD_BACK, tilt } from './motion';
 import { glasses, goblet, necklace } from './outfit';
 import { at, blink, earShape, named } from './parts';
+import { natureOf } from '../natures';
+import { bone, createRig, type Build } from './rig';
 import { drawn, smoothed, tuft } from './toon';
 import type { Character, Emotion } from './types';
 
+const BUILD: Build = {
+  hip: [0.3, 0.2, 0.14],
+  stance: 0.2,
+  leg: 0.26,
+  foot: [0.3, 0.11, 0.42],
+  splay: 0.32,
+  lift: 0.4,
+  shoulder: [0.33, 0.68, 0.12],
+  arm: 0.25,
+  waist: 0.3,
+  neck: 0.86,
+};
 const HEAD = 1.18;
 const HEAD_RADII: [number, number, number] = [0.6, 0.48, 0.5];
 const TAIL_JOINTS = 30;
@@ -48,14 +62,6 @@ export function createBoss(coatName: string): Character {
   torso.scale(1, 1, 0.86);
   torso.computeVertexNormals();
   body.add(paint(torso));
-  for (const side of [-1, 1]) {
-    const foot = new THREE.SphereGeometry(0.16, 28, 20);
-    foot.scale(1, 0.72, 1.45);
-    foot.computeVertexNormals();
-    const paw = at(paint(foot), side * 0.3, 0.11, 0.42);
-    paw.rotation.y = side * 0.32;
-    body.add(paw);
-  }
   for (const [x, turn] of [
     [-0.13, 0.35],
     [0, 0],
@@ -71,23 +77,7 @@ export function createBoss(coatName: string): Character {
   );
   body.add(at(necklace(0.335, 0.2, heart), 0, 0.84, 0.03));
 
-  const limb = (length: number, radius: number) => {
-    const geometry = new THREE.CapsuleGeometry(radius, length, 10, 22);
-    geometry.translate(0, -length / 2, 0);
-    return paint(geometry);
-  };
-  const resting = at(limb(0.34, 0.1), 0.35, 0.66, 0.16);
-  resting.rotation.set(-0.72, 0, 0.42);
-  const holding = named(at(new THREE.Group(), -0.33, 0.68, 0.16), 'holding');
-  holding.add(limb(0.24, 0.1));
-  const forearm = named(at(new THREE.Group(), 0, -0.24, 0), 'forearm');
-  forearm.add(limb(0.2, 0.092), at(paint(new THREE.SphereGeometry(0.115, 26, 20)), 0, -0.24, 0));
   const drink = goblet();
-  const hand = named(at(new THREE.Group(), 0, -0.25, 0.1), 'hand');
-  hand.add(at(drink.group, 0, 0.1, 0.02));
-  forearm.add(hand);
-  holding.add(forearm);
-  body.add(resting, holding);
 
   const head = named(at(new THREE.Group(), 0, HEAD, 0.06), 'head');
   const skull = new THREE.SphereGeometry(1, 52, 38);
@@ -151,12 +141,48 @@ export function createBoss(coatName: string): Character {
       `tail${index}`,
     ),
   );
-  group.add(...tail, body, head);
+  const rig = createRig({
+    group,
+    body,
+    head,
+    tail,
+    ears: ears.map(({ ear }) => ear),
+    extras: [],
+    pelvis: (() => {
+      const hips = new THREE.SphereGeometry(1, 40, 28);
+      hips.scale(0.52, 0.29, 0.445);
+      hips.translate(0, 0.29, 0);
+      hips.computeVertexNormals();
+      return paint(hips);
+    })(),
+    build: BUILD,
+    nature: natureOf('boss'),
+    thigh: () => paint(bone(BUILD.leg, 0.135)),
+    shin: () => paint(bone(BUILD.leg, 0.105)),
+    foot: () => {
+      const paw = new THREE.SphereGeometry(0.16, 28, 20);
+      paw.scale(1, 0.72, 1.45);
+      paw.computeVertexNormals();
+      return paint(paw);
+    },
+    upper: () => paint(bone(BUILD.arm, 0.1)),
+    lower: () => {
+      const arm = new THREE.Group();
+      arm.add(paint(bone(BUILD.arm, 0.092)));
+      arm.add(at(paint(new THREE.SphereGeometry(0.115, 26, 20)), 0, -BUILD.arm, 0));
+      return arm;
+    },
+    arms: [-1, 1],
+    held: drink.group,
+  });
 
   return {
     group,
     fit: 1.05,
-    update({ time, look, mood, emotion, levels, walk, poke }) {
+    speed: rig.speed,
+    cadence: rig.cadence,
+    update(frame) {
+      const { time, look, mood, emotion, levels, walk, poke } = frame;
       heart.color.set(MOOD_COLOR[mood]);
       heart.emissive.set(MOOD_COLOR[mood]);
       drink.fill(1 - Math.max(...levels));
@@ -168,20 +194,18 @@ export function createBoss(coatName: string): Character {
 
       const cycle = time % SIP_EVERY;
       const calm = emotion === 'calm' || emotion === 'bored';
-      const sip = calm && cycle < SIP_LENGTH ? Math.sin((cycle / SIP_LENGTH) * Math.PI) ** 0.7 : 0;
+      // Gelasnya tidak disentuh selama bekerja.
+      const sips = calm && cycle < SIP_LENGTH && frame.work === 0;
+      const sip = sips ? Math.sin((cycle / SIP_LENGTH) * Math.PI) ** 0.7 : 0;
       head.rotation.set(
         (asleep ? 0.26 : -0.05 + look.y * 0.16) - sip * 0.1,
-        (asleep ? 0 : look.x * 0.4) - sip * 0.28,
+        (asleep ? 0 : look.x * 0.4) - sip * 0.28 - walk * HEAD_BACK,
         tilt(emotion, time) * 0.7,
       );
       face.update(emotion, '#efdcd6', look, blink(time * 0.75), time);
 
       const shake = emotion === 'panic' || emotion === 'angry' ? Math.sin(time * 34) * 0.05 : 0;
-      const lift = (TOAST[emotion] ?? 0) + sip * 0.52 + poke * 0.3;
-      holding.rotation.set(-0.55 - lift * 0.5, 0, -0.78 + sip * 0.58 + shake);
-      forearm.rotation.set(-1.15 - lift * 0.7, 0, 0.3 + sip * 0.22);
-      // Gelas tetap tegak ke mana pun lengannya bergerak, dan baru miring saat diminum.
-      hand.rotation.set(1.7 + lift * 1.2 - sip * 0.3, 0, 0.48 - sip * 1.11 - shake);
+      const lift = (TOAST[emotion] ?? 0) + poke * 0.3 + shake;
 
       // Kacamata melorot saat kaget.
       const slip = emotion === 'surprised' || emotion === 'panic' ? 1 : 0;
@@ -200,7 +224,7 @@ export function createBoss(coatName: string): Character {
           -0.3 + along * 0.1,
         );
       });
-      hop(group, time, walk, poke * 0.5);
+      rig.pose({ ...frame, poke: poke * 0.5 }, { sip, lift });
     },
   };
 }

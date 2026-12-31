@@ -14,6 +14,7 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+use crate::companion;
 use crate::db;
 use crate::db::settings::{self, Settings};
 use crate::paths::data_dir;
@@ -23,9 +24,13 @@ use crate::tray::{self, MainWindow};
 pub const LABEL: &str = "mascot";
 const POSITION: &str = "mascotPosition";
 pub const MARGIN: i32 = 24;
-pub const BUBBLE: (f64, f64) = (300.0, 236.0);
+pub const BUBBLE: (f64, f64) = (300.0, 420.0);
 /// Tinggi maskot dibanding lebarnya.
-pub const RATIO: f64 = 1.15;
+pub const RATIO: f64 = 1.265;
+/// Bagian bawah jendela di bawah telapaknya, yang hanya berisi bayangan.
+const SOLE: f64 = 0.1;
+/// Percepatan jatuh dalam piksel logis per detik kuadrat.
+const GRAVITY: f64 = 2600.0;
 const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
@@ -154,7 +159,8 @@ fn place(window: &WebviewWindow, settings: &Settings) {
             value.clamp(start, (start + length as i32 - own).max(start))
         };
         position.x = limit(position.x, area.position.x, area.size.width, size.width);
-        position.y = limit(position.y, area.position.y, area.size.height, size.height);
+        let sole = if settings.mascot_desk { (width * RATIO * SOLE * scale) as i32 } else { 0 };
+        position.y = limit(position.y, area.position.y, area.size.height, size.height - sole);
     }
     window.set_size(PhysicalSize::new(size.width as u32, size.height as u32)).ok();
     window.set_position(position).ok();
@@ -194,7 +200,7 @@ fn anchor(window: &WebviewWindow) -> Option<Anchor> {
 
 fn monitor_at(window: &WebviewWindow, anchor: Anchor) -> Option<Monitor> {
     // Titik jangkar ada di tepi bawah, jadi yang dicari adalah titik sedikit di atasnya.
-    window.monitor_from_point(f64::from(anchor.x), f64::from(anchor.y - 8)).ok().flatten()
+    window.monitor_from_point(f64::from(anchor.x), f64::from(anchor.y - 64)).ok().flatten()
 }
 
 fn mascot_window(app: &AppHandle) -> Result<WebviewWindow, String> {
@@ -221,14 +227,13 @@ pub fn mascot_drag(app: AppHandle) -> Result<(), String> {
     mascot_window(&app)?.start_dragging().map_err(|error| error.to_string())
 }
 
-const WALK_SPEED: f64 = 62.0;
 const STEP: Duration = Duration::from_millis(16);
 /// Jalan yang lebih pendek dari ini tampak seperti tersentak.
 const SHORTEST_WALK: f64 = 40.0;
 
-/// Berjalan mendatar sejauh `distance` piksel logis. Mengembalikan salah bila tepi layar terlalu dekat.
+/// Berjalan mendatar sejauh `distance` piksel logis dengan laju `speed` per detik. Mengembalikan salah bila tepi layar terlalu dekat.
 #[tauri::command(async)]
-pub fn mascot_walk(app: AppHandle, distance: f64) -> Result<bool, String> {
+pub fn mascot_walk(app: AppHandle, distance: f64, speed: f64) -> Result<bool, String> {
     let window = mascot_window(&app)?;
     let state = app.state::<Mascot>();
     let (Ok(start), Ok(size), Ok(Some(monitor))) =
@@ -247,7 +252,8 @@ pub fn mascot_walk(app: AppHandle, distance: f64) -> Result<bool, String> {
         return Ok(false);
     }
     state.walking.store(true, Ordering::Relaxed);
-    let step = WALK_SPEED * scale * STEP.as_secs_f64() * (to - from).signum();
+    let speed = if speed.is_finite() { speed.clamp(10.0, 400.0) } else { 62.0 };
+    let step = speed * scale * STEP.as_secs_f64() * (to - from).signum();
     let steps = ((to - from) / step).ceil() as u32;
     for index in 1..=steps {
         // Berhenti saat disentuh, dibuka, atau jendelanya sudah ditutup.
@@ -262,6 +268,37 @@ pub fn mascot_walk(app: AppHandle, distance: f64) -> Result<bool, String> {
     }
     state.walking.store(false, Ordering::Relaxed);
     Ok(true)
+}
+
+/// Pesan pengguna untuk AI. Kesalahannya dikirim sebagai kode yang diterjemahkan antarmuka.
+#[tauri::command(async)]
+pub fn mascot_ask(app: AppHandle, message: String) -> Result<String, String> {
+    let conn = db::open(&app.state::<AppState>().database).map_err(|_| "aiFailed")?;
+    Ok(companion::ask(&conn, &message)?.say)
+}
+
+/// Jatuh sampai telapaknya di tepi bawah layar. Letak jendela aplikasi lain hanya dibaca di versi Windows.
+#[tauri::command(async)]
+pub fn mascot_fall(app: AppHandle) -> Result<(), String> {
+    let window = mascot_window(&app)?;
+    let (Ok(start), Ok(size), Ok(Some(monitor))) =
+        (window.outer_position(), window.outer_size(), window.current_monitor())
+    else {
+        return Ok(());
+    };
+    let (scale, area) = (monitor.scale_factor(), monitor.work_area());
+    let high = f64::from(size.height);
+    let floor = f64::from(area.position.y) + f64::from(area.size.height) - high * (1.0 - SOLE);
+    let (mut y, mut speed) = (f64::from(start.y), 0.0);
+    while y < floor {
+        speed += GRAVITY * scale * STEP.as_secs_f64();
+        y = (y + speed * STEP.as_secs_f64()).min(floor);
+        if window.set_position(PhysicalPosition::new(start.x, y.round() as i32)).is_err() {
+            break;
+        }
+        std::thread::sleep(STEP);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -379,7 +416,7 @@ pub fn mascot_image() -> Option<String> {
     Some(format!("data:image/png;base64,{}", STANDARD.encode(fs::read(image_path()).ok()?)))
 }
 
-fn decode_png(data: &str) -> Result<Vec<u8>, String> {
+pub fn decode_png(data: &str) -> Result<Vec<u8>, String> {
     if data.len() > MAX_IMAGE_BYTES * 4 / 3 {
         return Err("imageTooLarge".into());
     }

@@ -50,7 +50,13 @@ fn step(app: &AppHandle, path: &Path) -> Result<Duration, Box<dyn std::error::Er
         app.emit(ACCOUNTS_CHANGED, ())?;
         notify::limits(app, &conn, &settings)?;
         notify::budget(app, &conn, &settings)?;
+        notify::project_budgets(app, &conn, &settings)?;
+        notify::contexts(app, &conn, &settings)?;
+        // Menunggu log terbaca, supaya laporannya sudah lengkap.
+        notify::weekly(app, &conn, &settings)?;
     }
+    // Selesainya sesi justru terlihat dari log yang tidak bertambah.
+    notify::finished(app, &conn, &settings)?;
     // Juga saat tidak ada log baru: hari bisa berganti dan limit bisa kembali penuh.
     tray::refresh(app, &conn)?;
     Ok(Duration::from_secs(settings.scan_seconds))

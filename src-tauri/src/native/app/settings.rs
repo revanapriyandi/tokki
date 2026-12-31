@@ -90,6 +90,9 @@ const GROUPS: [(&str, &[Category]); 3] = [
                     "settings.notifyResets",
                     "settings.budget",
                     "settings.notifyBudget",
+                    "settings.notifyContext",
+                    "settings.notifyWeekly",
+                    "settings.notifyFinished",
                 ],
             ),
             category(Tab::Shortcuts, "shortcuts", Icon::Keyboard, &["shortcuts.views", "palette.title"]),
@@ -646,6 +649,16 @@ fn alerts(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let off = !settings.notify || settings.monthly_budget.is_none();
     let clicked = rows.toggle(ui, words.t("settings.notifyBudget"), "", settings.notify_budget && !off, off);
     flip(state, clicked, |settings| &mut settings.notify_budget);
+    let off = !settings.notify;
+    let (label, hint) = (words.t("settings.notifyContext"), words.t("settings.notifyContextHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.notify_context && !off, off);
+    flip(state, clicked, |settings| &mut settings.notify_context);
+    let (label, hint) = (words.t("settings.notifyWeekly"), words.t("settings.notifyWeeklyHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.notify_weekly && !off, off);
+    flip(state, clicked, |settings| &mut settings.notify_weekly);
+    let (label, hint) = (words.t("settings.notifyFinished"), words.t("settings.notifyFinishedHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.notify_finished && !off, off);
+    flip(state, clicked, |settings| &mut settings.notify_finished);
     rows.y
 }
 
@@ -659,6 +672,13 @@ fn mascot(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let show = Button::new(words.t("mascot.showNow")).solid();
     if ui.button("tampilkan maskot", x, frame.bottom() + 10.0, frame.w, &show) {
         state.send(Command::ShowMascot);
+    }
+    let mut end = frame.bottom() + 42.0;
+    let name = format!("mascotName.{}", settings.mascot_kind);
+    if words.has(&name) {
+        let trait_of = words.t(&format!("mascotTrait.{}", settings.mascot_kind));
+        ui.heading(words.t(&name), x, end + 14.0, frame.w);
+        end += 38.0 + ui.paragraph(trait_of, x, end + 38.0, frame.w, SMALL, ui.theme.muted);
     }
     let mut rows = Rows::new(x + 214.0, top, w - 214.0);
     let when = ["always", "minimized", "hidden", "off"];
@@ -699,12 +719,23 @@ fn mascot(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
         let account = index.checked_sub(1).map(|index| accounts[index].0.clone()).unwrap_or_default();
         state.change(|settings| settings.mascot_account = account);
     }
-    let y = rows.y.max(frame.bottom() + 42.0) + 14.0;
+    let y = rows.y.max(end) + 14.0;
     ui.rule(x, y, w);
     let mut rows = Rows::new(x, y + 15.0, w);
     let (label, hint) = (words.t("mascot.walk"), words.t("mascot.walkHint"));
     let clicked = rows.toggle(ui, label, hint, settings.mascot_walk, false);
     flip(state, clicked, |settings| &mut settings.mascot_walk);
+    let (label, hint) = (words.t("mascot.desk"), words.t("mascot.deskHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.mascot_desk, false);
+    flip(state, clicked, |settings| &mut settings.mascot_desk);
+    let (label, hint) = (words.t("mascot.talks"), words.t("mascot.talksHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.mascot_talks, false);
+    flip(state, clicked, |settings| &mut settings.mascot_talks);
+    let helpers = ["off", "claude", "codex"];
+    if let Some(value) = pick_name(ui, &mut rows, "mascot.ai", "mascotAi", &helpers, &settings.mascot_ai) {
+        state.change(|settings| settings.mascot_ai = value);
+    }
+    rows.y += ui.paragraph(words.t("mascot.aiHint"), x, rows.y + 4.0, w, SMALL, ui.theme.muted) + 8.0;
     image_maker(ui, state, x, rows.y + 20.0, w)
 }
 

@@ -1,5 +1,6 @@
 //! Perasaan maskot: dari keadaan akun (`emotion.ts`), dan reaksi sesaat terhadap pengguna (`useTemper.ts`).
 
+use super::nature::Habit;
 use super::{Emotion, Mood};
 use crate::accounts::view::AccountView;
 use crate::db::settings::Settings;
@@ -11,16 +12,10 @@ const JOY: i64 = 30 * 60_000;
 /// Penurunan sebesar ini hanya terjadi karena reset.
 const RESET_DROP: f64 = 20.0;
 
-const POKES_UNTIL_ANGRY: usize = 5;
 const POKE_WINDOW: f32 = 4.0;
-const PET_DISTANCE: f32 = 420.0;
 const PET_WINDOW: f32 = 2.2;
 /// Digeser lebih jauh dari ini, dalam piksel logis, membuatnya pusing.
 const DIZZY_DISTANCE: f32 = 1800.0;
-const BORED_EVERY: f32 = 95.0;
-
-const PAUSE: (f32, f32) = (14.0, 45.0);
-const DISTANCE: (f32, f32) = (90.0, 340.0);
 
 /// Akun yang diikuti: pilihan pengguna, akun yang alatnya sedang bekerja, atau semua akun yang sedang masuk.
 pub fn followed(accounts: Vec<AccountView>, chosen: &str, live: &[String]) -> Vec<AccountView> {
@@ -80,21 +75,21 @@ impl Chance {
         Self(crate::paths::now_ms() as u64 | 1)
     }
 
-    fn next(&mut self) -> f32 {
+    pub fn next(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         (self.0 >> 40) as f32 / (1 << 24) as f32
     }
 
-    fn between(&mut self, (least, most): (f32, f32)) -> f32 {
+    pub fn between(&mut self, (least, most): (f32, f32)) -> f32 {
         least + self.next() * (most - least)
     }
 }
 
 /// Reaksi sesaat. Setelah lewat, maskot kembali ke perasaan dari akunnya. Semua waktu dalam detik.
-#[derive(Default)]
 pub struct Temper {
+    habit: &'static Habit,
     reaction: Option<(Emotion, f32)>,
     pokes: Vec<f32>,
     petted: (f32, f32),
@@ -103,18 +98,23 @@ pub struct Temper {
 }
 
 impl Temper {
+    pub fn new(habit: &'static Habit) -> Self {
+        let (reaction, pokes, petted) = (None, Vec::new(), (0.0, 0.0));
+        Self { habit, reaction, pokes, petted, carried: 0.0, calm_since: None }
+    }
+
     pub fn reaction(&self, time: f32) -> Option<Emotion> {
         self.reaction.filter(|(_, until)| time < *until).map(|(emotion, _)| emotion)
     }
 
-    fn react(&mut self, emotion: Emotion, until: f32) {
+    pub fn react(&mut self, emotion: Emotion, until: f32) {
         self.reaction = Some((emotion, until));
     }
 
     pub fn poke(&mut self, time: f32) {
         self.pokes.retain(|poke| time - poke < POKE_WINDOW);
         self.pokes.push(time);
-        if self.pokes.len() >= POKES_UNTIL_ANGRY {
+        if self.pokes.len() >= self.habit.pokes {
             self.react(Emotion::Angry, time + 4.0);
         } else {
             self.react(Emotion::Happy, time + 1.5);
@@ -127,7 +127,7 @@ impl Temper {
             self.petted = (time, 0.0);
         }
         self.petted.1 += distance;
-        if self.petted.1 >= PET_DISTANCE {
+        if self.petted.1 >= self.habit.pet {
             self.petted = (time, 0.0);
             self.react(Emotion::Love, time + 3.0);
         }
@@ -154,7 +154,7 @@ impl Temper {
     pub fn emotion(&mut self, felt: Emotion, is_hovered: bool, is_open: bool, time: f32) -> Emotion {
         if felt == Emotion::Calm && !is_open {
             let since = *self.calm_since.get_or_insert(time);
-            if time - since >= BORED_EVERY {
+            if time - since >= self.habit.bored {
                 self.calm_since = Some(time);
                 if self.reaction(time).is_none() {
                     self.react(Emotion::Bored, time + 4.0);
@@ -170,16 +170,17 @@ impl Temper {
 
 /// Sesekali berjalan ke kiri atau kanan. Berbalik arah bila sudah di tepi layar.
 pub struct Wander {
-    chance: Chance,
+    habit: &'static Habit,
+    pub chance: Chance,
     direction: f32,
     next: Option<f32>,
 }
 
 impl Wander {
-    pub fn new() -> Self {
+    pub fn new(habit: &'static Habit) -> Self {
         let mut chance = Chance::new();
         let direction = if chance.next() < 0.5 { -1.0 } else { 1.0 };
-        Self { chance, direction, next: None }
+        Self { habit, chance, direction, next: None }
     }
 
     /// Jarak yang harus ditempuh sekarang, dalam piksel logis. Negatif berarti ke kiri.
@@ -188,8 +189,8 @@ impl Wander {
             self.next = None;
             return None;
         }
-        let next = *self.next.get_or_insert_with(|| time + self.chance.between(PAUSE) / 3.0);
-        (time >= next).then(|| self.direction * self.chance.between(DISTANCE))
+        let next = *self.next.get_or_insert_with(|| time + self.chance.between(self.habit.pause) / 3.0);
+        (time >= next).then(|| self.direction * self.chance.between(self.habit.distance))
     }
 
     /// Dipanggil setelah sampai, atau bila tepi layarnya terlalu dekat.
@@ -197,12 +198,13 @@ impl Wander {
         if !has_walked || self.chance.next() < 0.5 {
             self.direction = -self.direction;
         }
-        self.next = Some(time + self.chance.between(PAUSE));
+        self.next = Some(time + self.chance.between(self.habit.pause));
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Kind, nature};
     use super::*;
     use crate::accounts::Origin;
     use crate::db::accounts::Limit;
@@ -271,16 +273,16 @@ mod tests {
 
     #[test]
     fn pokes_petting_and_carrying_cause_reactions() {
-        let mut temper = Temper::default();
+        let mut temper = Temper::new(&nature::of(Kind::Cute).habit);
         let calm = |temper: &mut Temper, time| temper.emotion(Emotion::Calm, false, false, time);
         temper.poke(0.0);
         assert_eq!(calm(&mut temper, 0.1), Emotion::Happy);
         assert_eq!(calm(&mut temper, 1.6), Emotion::Calm);
-        (0..5).for_each(|_| temper.poke(10.0));
+        (0..7).for_each(|_| temper.poke(10.0));
         assert_eq!(calm(&mut temper, 10.1), Emotion::Angry);
-        temper.pet(300.0, 20.0);
+        temper.pet(200.0, 20.0);
         assert_eq!(calm(&mut temper, 20.1), Emotion::Calm);
-        temper.pet(200.0, 20.5);
+        temper.pet(60.0, 20.5);
         assert_eq!(calm(&mut temper, 20.6), Emotion::Love);
         temper.lift();
         assert_eq!(calm(&mut temper, 500.0), Emotion::Surprised);
@@ -294,12 +296,12 @@ mod tests {
 
     #[test]
     fn walks_after_a_pause_and_turns_around_at_the_edge() {
-        let mut wander = Wander::new();
+        let mut wander = Wander::new(&nature::of(Kind::Cute).habit);
         assert_eq!(wander.step(true, 0.0), None);
         let first = wander.step(true, 15.0).unwrap();
-        assert!((90.0..=340.0).contains(&first.abs()));
+        assert!((90.0..=300.0).contains(&first.abs()));
         wander.rest(false, 15.0);
-        assert_eq!(wander.step(true, 28.0), None);
+        assert_eq!(wander.step(true, 24.0), None);
         assert!(wander.step(true, 61.0).unwrap() * first < 0.0);
         assert_eq!(wander.step(false, 62.0), None);
     }

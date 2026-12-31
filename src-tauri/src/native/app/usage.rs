@@ -7,18 +7,18 @@ use chrono::{Datelike, Local, Months, NaiveDate, TimeZone};
 
 use super::super::canvas::Rect;
 use super::super::icons::Icon;
-use super::super::theme::{BODY, Font, HUGE, NAME, SMALL, STRONG, mix, tool_color};
+use super::super::theme::{BODY, Font, HUGE, NAME, SMALL, STRONG, Theme, mix, tool_color};
 use super::super::ui::{Button, Node, Ui, id};
 use super::super::words::{Words, folder_name, iso_day};
 use super::insights::{self, Insight};
 use super::model::{Dialog, State, Tab, View};
 use super::parts::{Cat, empty_state, figures, list_skeleton, meter, notice, skeleton, tool_name};
-use super::{breakdown, chart};
+use super::{breakdown, chart, compare, overview, project_budget};
 use crate::usage::range;
 use crate::usage::summary::{Summary, Totals};
 
 /// Lonjakan di atas ini hampir selalu berarti log periode sebelumnya tidak lengkap, bukan pemakaian yang naik.
-const COMPARABLE: f64 = 10.0;
+pub const COMPARABLE: f64 = 10.0;
 
 pub fn value(totals: &Totals, cost: bool) -> f64 {
     if cost { totals.cost } else { totals.tokens as f64 }
@@ -29,7 +29,7 @@ pub fn amount(words: Words, value: f64, cost: bool) -> String {
 }
 
 /// Berubah saat isi yang ditampilkan berganti, tetapi tidak saat angkanya sekadar bertambah.
-fn scene_key(summary: &Summary, cost: bool) -> String {
+pub fn scene_key(summary: &Summary, cost: bool) -> String {
     let tools: Vec<_> = summary.tools.iter().map(|group| group.tool.as_str()).collect();
     let project = if summary.projects.len() == 1 { summary.projects[0].name.as_str() } else { "" };
     let start = summary.buckets.first().map_or(0, |bucket| bucket.start);
@@ -71,7 +71,13 @@ pub fn draw(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
     let waited = state.loading && since > 0.2;
     ui.moving |= state.loading && !waited;
     let dim = ui.ease(id("redup"), if waited { 0.6 } else { 1.0 }, 14.0);
-    ui.faded(dim, |ui| page(ui, state, &summary, cost, x, y, w))
+    ui.faded(dim, |ui| {
+        if state.view == View::Overview {
+            overview::draw(ui, state, &summary, Rect::new(x, y, w, 0.0))
+        } else {
+            page(ui, state, &summary, cost, x, y, w)
+        }
+    })
 }
 
 fn waiting(ui: &mut Ui, x: f32, y: f32, w: f32) {
@@ -91,7 +97,8 @@ fn waiting(ui: &mut Ui, x: f32, y: f32, w: f32) {
 
 fn nothing(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
     let words = ui.words;
-    let filtered = state.tool.is_some() || state.project.is_some() || state.day.is_some();
+    let filtered =
+        state.tool.is_some() || state.project.is_some() || state.model.is_some() || state.day.is_some();
     let mut actions = Vec::new();
     if filtered {
         actions.push(Button::new(words.t("usage.clearFilters")));
@@ -103,7 +110,7 @@ fn nothing(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
     let (bottom, clicked) = empty_state(ui, area, Cat::Sleep, title, hint, &actions, false);
     match clicked {
         Some(0) if filtered => {
-            (state.tool, state.project, state.day) = (None, None, None);
+            (state.tool, state.project, state.model, state.day) = (None, None, None, None);
             state.reload();
         }
         Some(_) => state.show_days(365),
@@ -129,24 +136,32 @@ fn page(ui: &mut Ui, state: &mut State, summary: &Rc<Summary>, cost: bool, x: f3
             words.fill("usage.unpriced", &[("tokens", &words.compact(summary.totals.unpriced_tokens))]);
         let (bottom, clicked) = notice(ui, x, y, w, &text, Some(words.t("usage.setPrices")));
         if clicked {
-            state.tab = Tab::Prices;
-            state.open(Some(Dialog::Settings));
+            open_prices(state);
         }
         y = bottom + 40.0;
     }
     y = ui.rise(parts, 1, |ui| standouts(ui, state, summary, x, y, w));
     if cost {
         y = budget(ui, state, x, y, w);
+        y = project_budget::draw(ui, state, x, y, w);
     }
     ui.heading(words.t("totals.title"), x, y, w);
     y = figures(ui, x, y + 34.0, w, time, &totals(words, summary, cost)) + 40.0;
     if !cost {
         y = ui.rise(parts, 2, |ui| types(ui, &summary.totals, x, y, w, time)) + 40.0;
     }
+    if cost {
+        y = ui.rise(parts, 2, |ui| compare::draw(ui, state, summary, x, y, w)) + 40.0;
+    }
     if !summary.hourly {
         y = ui.rise(parts, 3, |ui| chart::activity(ui, summary, cost, x, y, w, time)) + 40.0;
     }
     ui.rise(parts, 4, |ui| breakdown::draw(ui, state, summary, cost, x, y, w))
+}
+
+pub fn open_prices(state: &mut State) {
+    state.tab = Tab::Prices;
+    state.open(Some(Dialog::Settings));
 }
 
 fn headline(ui: &mut Ui, state: &State, summary: &Summary, cost: bool, area: Rect, time: f64) -> f32 {
@@ -194,7 +209,8 @@ fn headline(ui: &mut Ui, state: &State, summary: &Summary, cost: bool, area: Rec
 /// Perkiraan total hari ini. Tidak tampil sebelum riwayatnya cukup, atau saat ada saringan.
 fn forecast(ui: &mut Ui, state: &State, cost: bool, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
-    let filtered = state.day.is_some() || state.tool.is_some() || state.project.is_some();
+    let filtered =
+        state.day.is_some() || state.tool.is_some() || state.project.is_some() || state.model.is_some();
     let known = state.forecasts.as_ref().filter(|_| !filtered);
     let Some(guess) = known.and_then(|known| if cost { known.cost_today } else { known.tokens_today }) else {
         return 0.0;
@@ -308,23 +324,39 @@ fn standouts(ui: &mut Ui, state: &mut State, summary: &Summary, x: f32, y: f32, 
     y + 40.0
 }
 
+/// Perkiraan biaya sampai akhir bulan, dari pemakaian bulan ini.
+pub fn month_forecast(state: &State, spent: f64, now: i64) -> f64 {
+    // Garis lurus hanya dipakai selama riwayatnya belum cukup untuk dipelajari.
+    let straight = spent / month_share(now).max(1.0 / 31.0);
+    let learned = state.forecasts.as_ref().and_then(|known| known.cost_month);
+    spent.max(learned.unwrap_or(straight))
+}
+
+pub fn budget_color(theme: &Theme, spent: f64, forecast: f64, budget: f64) -> u32 {
+    if spent >= budget {
+        theme.bad_fill
+    } else if forecast > budget {
+        theme.warn_fill
+    } else {
+        theme.good_fill
+    }
+}
+
+/// Hari yang tersisa bulan ini, termasuk hari ini.
+pub fn days_left(now: i64) -> f64 {
+    let today = Local.timestamp_millis_opt(now).earliest().unwrap_or_default().date_naive();
+    let first = NaiveDate::from_ymd_opt(today.year(), today.month(), 1).unwrap_or(today);
+    (first + Months::new(1) - today).num_days().max(1) as f64
+}
+
 fn budget(ui: &mut Ui, state: &State, x: f32, y: f32, w: f32) -> f32 {
     let words = ui.words;
     let Some(budget) = state.settings().monthly_budget else { return y };
     let Some(spent) = state.month_cost else {
         return list_skeleton(ui, Rect::new(x, y, w, 0.0), 1, false) + 28.0;
     };
-    // Garis lurus hanya dipakai selama riwayatnya belum cukup untuk dipelajari.
-    let straight = spent / month_share(ui.now).max(1.0 / 31.0);
-    let learned = state.forecasts.as_ref().and_then(|known| known.cost_month);
-    let forecast = spent.max(learned.unwrap_or(straight));
-    let color = if spent >= budget {
-        ui.theme.bad_fill
-    } else if forecast > budget {
-        ui.theme.warn_fill
-    } else {
-        ui.theme.good_fill
-    };
+    let forecast = month_forecast(state, spent, ui.now);
+    let color = budget_color(ui.theme, spent, forecast, budget);
     let text =
         words.fill("budget.spent", &[("spent", &words.money(spent)), ("budget", &words.money(budget))]);
     let title = words.t("budget.title");
@@ -337,7 +369,7 @@ fn budget(ui: &mut Ui, state: &State, x: f32, y: f32, w: f32) -> f32 {
 }
 
 /// Bagian bulan ini yang sudah lewat, 0 sampai 1.
-fn month_share(now: i64) -> f64 {
+pub fn month_share(now: i64) -> f64 {
     let today = Local.timestamp_millis_opt(now).earliest().unwrap_or_default().date_naive();
     let first = NaiveDate::from_ymd_opt(today.year(), today.month(), 1).unwrap_or(today);
     let (start, end) = (range::midnight(first), range::midnight(first + Months::new(1)));

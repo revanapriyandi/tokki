@@ -2,10 +2,10 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const pages = await (await fetch('http://127.0.0.1:9333/json')).json();
-const socket = new WebSocket(
-  pages.find((page) => page.type === 'page' && !page.url.endsWith('preview.html'))
-    .webSocketDebuggerUrl,
-);
+const windows = pages.filter((page) => page.type === 'page' && !page.url.endsWith('preview.html'));
+// Jendela utama didahulukan. Maskot hanya dipakai bila memang sendirian.
+const target = windows.find((page) => !page.url.endsWith('mascot.html')) ?? windows[0];
+const socket = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve) => socket.addEventListener('open', resolve, { once: true }));
 let count = 0;
 const waiting = new Map();

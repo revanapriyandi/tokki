@@ -125,12 +125,12 @@ impl Prices {
         if let Some(price) = self.custom.get(model) {
             return Some(*price);
         }
-        self.search(model, |name| self.custom.get(name).copied().or_else(|| self.listed(name, at)))
+        search(model, |name| self.custom.get(name).copied().or_else(|| self.listed(name, at)))
     }
 
     /// Harga dari daftar, tanpa isian pengguna.
     pub fn official(&self, model: &str, at: i64) -> Option<Price> {
-        self.search(model, |name| self.listed(name, at))
+        search(model, |name| self.listed(name, at))
     }
 
     /// Semua model yang harganya dikenal.
@@ -138,21 +138,21 @@ impl Prices {
         PRICES.keys().chain(self.book.keys()).cloned().collect()
     }
 
-    /// Mencoba nama yang sudah dirapikan, lalu tanpa penanda mode kerjanya.
-    fn search(&self, model: &str, find: impl Fn(&str) -> Option<Price>) -> Option<Price> {
-        let mut name = normalize(model);
-        loop {
-            if let Some(price) = find(&name) {
-                return Some(price);
-            }
-            let shorter = MODES.iter().find_map(|mode| name.strip_suffix(mode))?;
-            name = shorter.to_owned();
-        }
-    }
-
     fn listed(&self, name: &str, at: i64) -> Option<Price> {
         let dated = self.book.get(name).and_then(|all| all.iter().rfind(|one| one.since <= at));
         dated.map(|one| one.price).or_else(|| PRICES.get(name).copied())
+    }
+}
+
+/// Mencoba nama yang sudah dirapikan, lalu tanpa penanda mode kerjanya.
+pub fn search<T>(model: &str, find: impl Fn(&str) -> Option<T>) -> Option<T> {
+    let mut name = normalize(model);
+    loop {
+        if let Some(found) = find(&name) {
+            return Some(found);
+        }
+        let shorter = MODES.iter().find_map(|mode| name.strip_suffix(mode))?;
+        name = shorter.to_owned();
     }
 }
 

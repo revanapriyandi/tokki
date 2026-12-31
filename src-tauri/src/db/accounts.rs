@@ -201,6 +201,11 @@ pub fn first_notice(conn: &Connection, key: &str) -> Result<bool> {
     Ok(conn.execute("INSERT OR IGNORE INTO notices (key) VALUES (?1)", [key])? > 0)
 }
 
+/// Melupakan sebuah kabar, supaya kejadian yang sama berikutnya dikabarkan lagi.
+pub fn forget_notice(conn: &Connection, key: &str) -> Result<()> {
+    conn.execute("DELETE FROM notices WHERE key = ?1", [key]).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

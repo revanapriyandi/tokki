@@ -22,13 +22,16 @@ pub fn draw(ui: &mut Ui, state: &mut State) -> f32 {
     logo(ui, Rect::new(20.0, 13.0, 22.0, 22.0));
     views(ui, state);
 
-    let mut x = ui.size.0 - 3.0 * CONTROL - 8.0 - 5.0 * 34.0;
+    let mut x = ui.size.0 - 3.0 * CONTROL - 8.0 - 6.0 * 34.0;
     let scanning = state.progress.is_some_and(|progress| progress.scanning);
     let words = ui.words;
     let mascot = if state.mascot_shown { "mascot.hideNow" } else { "mascot.show" };
+    let (sun, theme) =
+        if ui.theme.is_dark { (Icon::Sun, "theme.toLight") } else { (Icon::Moon, "theme.toDark") };
     let commands = [
         (Icon::Search, "palette.title", "Ctrl+K"),
         (Icon::RefreshCw, "app.refresh", "R"),
+        (sun, theme, ""),
         (Icon::Cat, mascot, "M"),
         (Icon::Keyboard, "app.shortcuts", "?"),
         (Icon::Settings, "app.settings", ","),
@@ -41,14 +44,21 @@ pub fn draw(ui: &mut Ui, state: &mut State) -> f32 {
             ui.node(id(key), area, Node::new(Role::Button, label).disabled(true));
             false
         } else {
-            let name = if icon == Icon::Cat { "maskot" } else { key };
-            ui.icon_button(name, x, 8.0, icon, label, &format!("{label} ({shortcut})"))
+            // Namanya tetap walau tulisannya berganti, jadi fokusnya tidak hilang.
+            let name = match icon {
+                Icon::Cat => "maskot",
+                Icon::Sun | Icon::Moon => "tema",
+                _ => key,
+            };
+            let tip = if shortcut.is_empty() { label.to_owned() } else { format!("{label} ({shortcut})") };
+            ui.icon_button(name, x, 8.0, icon, label, &tip)
         };
         if clicked {
             match icon {
                 Icon::Search => state.open(Some(Dialog::Palette)),
                 Icon::RefreshCw => state.refresh(),
                 Icon::Cat => state.send(Command::ToggleMascot),
+                Icon::Sun | Icon::Moon => state.toggle_theme(ui.theme.is_dark),
                 Icon::Keyboard => state.open(Some(Dialog::Shortcuts)),
                 _ => state.open(Some(Dialog::Settings)),
             }
@@ -198,6 +208,22 @@ fn filters(ui: &mut Ui, state: &mut State) {
         state.show_project(index.checked_sub(1).map(|index| projects[index].clone()));
     }
 
+    ui.text("/", Rect::new(area.right() + 2.0, y, 8.0, 32.0), BODY, ui.theme.muted, Align::Center);
+    let mut models: Vec<String> = state.model.iter().cloned().collect();
+    for model in state.summary.iter().flat_map(|summary| &summary.model_options) {
+        if !models.contains(model) {
+            models.push(model.clone());
+        }
+    }
+    let mut choices = vec![Choice::new(words.t("filter.allModels"))];
+    choices.extend(models.iter().map(Choice::new));
+    let now = usize::from(state.model.is_some());
+    let wide = ui.picker_width(&choices, now, true);
+    let area = Rect::new(area.right() + 12.0, y, wide, 32.0);
+    if let Some(index) = ui.picker("saringan model", words.t("filter.model"), area, &choices, now, true) {
+        state.show_model(index.checked_sub(1).map(|index| models[index].clone()));
+    }
+
     let ranges = RANGES.map(|days| words.t(&format!("range.{days}")).to_owned());
     let now = if state.day.is_some() { None } else { RANGES.iter().position(|days| *days == state.days) };
     let x = ui.size.0 - 24.0 - ui.segmented_width(&ranges);
@@ -252,9 +278,9 @@ pub fn footer(ui: &mut Ui, state: &mut State, area: Rect) {
     }
 }
 
-/// Tetap di Biaya bila sedang di sana, karena keduanya menampilkan pemakaian.
+/// Tetap di tampilan sekarang bila isinya sudah pemakaian.
 pub fn show_usage(state: &mut State) {
-    if state.view != View::Cost {
+    if !state.view.shows_usage() {
         state.view = View::Tokens;
     }
 }

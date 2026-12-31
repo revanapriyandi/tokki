@@ -49,6 +49,8 @@ function Has($text) {
 }
 function Press($name) {
   $one = Find $name
+  # Tombol yang pekerjaannya sedang berjalan baru bisa ditekan setelah selesai.
+  foreach ($try in 1..100) { if ($one.Current.IsEnabled) { break }; Start-Sleep -Milliseconds 100; $one = Find $name }
   $pattern = $null
   if ($one.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke() }
   elseif ($one.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $pattern.Toggle() }
@@ -63,10 +65,14 @@ function Step($name, $test) { & $test; "lulus: $name" }
 function Check($value, $text) { if (-not $value) { throw "gagal: $text" } }
 
 Step 'data asli tampil dan setiap tab terbuka' {
+  Press 'Ringkasan'; Check (Has 'Token menurut alat') 'ringkasan'
+  Check (Has 'Sesi 24 jam terakhir') 'garis waktu sesi'
+  Check (Has 'Anggaran bulan ini') 'kartu anggaran'
   Press 'Token'; Check (Has 'token diproses') 'angka token'
-  Press 'Biaya'; Check (Has 'nilai setara harga API') 'biaya'
+  Press 'Biaya'; Check (Has 'nilai setara harga API') 'biaya'; Check (Has 'Bandingkan model') 'pembanding model'
   Press 'Limit'; Check (Has 'akun') 'limit'
   Press 'Koneksi'; Check (Has 'Alat AI di komputer ini') 'alat'
+  Press 'Konteks'; Check (Has 'Memori dan instruksi') 'konteks dan memori'
   Press 'Token'
 }
 function MascotIs($shown) {

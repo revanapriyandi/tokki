@@ -1,4 +1,12 @@
-import { Cat, Keyboard, RefreshCw, Search, Settings as SettingsIcon } from 'lucide-react';
+import {
+  Cat,
+  Keyboard,
+  Moon,
+  RefreshCw,
+  Search,
+  Settings as SettingsIcon,
+  Sun,
+} from 'lucide-react';
 import clsx from 'clsx';
 import { motion } from 'motion/react';
 import { RadioGroup } from 'radix-ui';
@@ -9,14 +17,19 @@ import { Button } from '@/components/ui/Button';
 import { LoadingBar } from '@/components/ui/Loading';
 import { Picker } from '@/components/ui/Picker';
 import { Segmented } from '@/components/ui/Segmented';
+import { useIsDark } from '@/hooks/useTheme';
+import { useSettings } from '@/hooks/useSettings';
 import { useProgress } from '@/hooks/useProgress';
 import { useText, type Key } from '@/i18n';
 import { folderName } from '@/lib/format';
 import { toolName, USAGE_TOOLS } from '@/lib/tools';
 import type { Filter } from '@/lib/types';
 
-export const VIEWS = ['tokens', 'cost', 'limits', 'connections'] as const;
+export const VIEWS = ['overview', 'tokens', 'cost', 'limits', 'connections', 'context'] as const;
 export type View = (typeof VIEWS)[number];
+/** Tampilan yang isinya pemakaian, jadi memakai saringan. */
+export const showsUsage = (view: View) =>
+  view === 'overview' || view === 'tokens' || view === 'cost';
 
 export const RANGES = ['1', '7', '30', '90', '365'] as const;
 const ALL = '*';
@@ -29,6 +42,7 @@ type Props = {
   filter: Filter;
   onFilter: (change: Partial<Filter>) => void;
   projects: string[];
+  models: string[];
   loading: boolean;
   onSearch: () => void;
   onRefresh: () => void;
@@ -41,7 +55,10 @@ type Props = {
 export function Header(props: Props) {
   const { t } = useText();
   const scanning = useProgress()?.scanning ?? false;
-  const filtered = props.view === 'tokens' || props.view === 'cost';
+  const filtered = showsUsage(props.view);
+  const { settings, update } = useSettings();
+  const isDark = useIsDark(settings.theme);
+  const Theme = isDark ? Sun : Moon;
   return (
     <header className="shrink-0">
       <div
@@ -65,6 +82,12 @@ export function Header(props: Props) {
               aria-hidden
               className={scanning ? 'size-4 motion-safe:animate-spin' : 'size-4'}
             />
+          </Command>
+          <Command
+            label={t(isDark ? 'theme.toLight' : 'theme.toDark')}
+            onClick={() => void update({ theme: isDark ? 'light' : 'dark' })}
+          >
+            <Theme aria-hidden className="size-4" />
           </Command>
           <Command label={t('mascot.toggle')} keys="M" onClick={props.onMascot}>
             <Cat aria-hidden className="size-4" />
@@ -124,20 +147,26 @@ function Views({ view, onView, pending }: Pick<Props, 'view' | 'onView' | 'pendi
   );
 }
 
-type CommandProps = { label: string; keys: string; onClick: () => void; children: ReactNode };
+type CommandProps = { label: string; keys?: string; onClick: () => void; children: ReactNode };
 
 function Command({ label, keys, onClick, children }: CommandProps) {
   return (
-    <Button variant="icon" aria-label={label} title={`${label} (${keys})`} onClick={onClick}>
+    <Button
+      variant="icon"
+      aria-label={label}
+      title={keys ? `${label} (${keys})` : label}
+      onClick={onClick}
+    >
       {children}
     </Button>
   );
 }
 
-function Filters({ filter, onFilter, projects }: Props) {
+function Filters({ filter, onFilter, projects, models }: Props) {
   const { t } = useText();
   // Proyek terpilih tetap ada di daftar walau tidak dipakai dalam rentang ini.
   const known = [...new Set([...(filter.project ? [filter.project] : []), ...projects])];
+  const knownModels = [...new Set([...(filter.model ? [filter.model] : []), ...models])];
   return (
     <>
       <div className="flex min-w-0 items-center">
@@ -162,6 +191,19 @@ function Filters({ filter, onFilter, projects }: Props) {
           options={[
             { value: ALL, label: t('filter.allProjects') },
             ...known.map((value) => ({ value, label: folderName(value), hint: value })),
+          ]}
+        />
+        <span aria-hidden className="text-muted">
+          /
+        </span>
+        <Picker
+          variant="quiet"
+          label={t('filter.model')}
+          value={filter.model ?? ALL}
+          onChange={(value) => onFilter({ model: value === ALL ? null : value })}
+          options={[
+            { value: ALL, label: t('filter.allModels') },
+            ...knownModels.map((value) => ({ value, label: value })),
           ]}
         />
       </div>

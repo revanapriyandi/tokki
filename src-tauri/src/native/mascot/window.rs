@@ -23,6 +23,9 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
+use windows::Win32::UI::Shell::{
+    QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, PWSTR, Result, w};
 
@@ -34,12 +37,18 @@ use super::super::canvas::{Canvas, Rect};
 use super::super::theme::{DARK, LIGHT, Theme};
 use super::super::ui::{Input, Node, Request, Ui, id};
 use super::super::words::Words;
+use super::body::{Body, Errand, GRAVITY, Leap, SOLE};
 use super::bubble::{self, Beside};
 use super::face::Face;
 use super::gpu::{Gpu, Image, shrink};
 use super::model::{Model, UNIT, load};
 use super::motion::{Motion, blink, blink_pace};
+use super::nature::{self, Nature};
+use super::orders::{Order, converse};
+use super::rig::{PROFILE, walk_speed};
 use super::signs::{self, Signs};
+use super::speech;
+use super::talk::{Occasion, Talk, idle_seconds};
 use super::temper::{Temper, Wander, feeling, followed};
 use super::{Emotion, Frame, Kind, Mood};
 use crate::accounts::view::{self, AccountView};
@@ -56,13 +65,18 @@ const CLASS: PCWSTR = w!("TokkiMascot");
 /// Data baru sudah siap di `FRESH`.
 const WM_FRESH: u32 = WM_APP + 1;
 const WM_REQUEST: u32 = WM_APP + 2;
+/// Jawaban AI sudah siap di `REPLY`.
+const WM_REPLY: u32 = WM_APP + 3;
 /// Geseran sependek ini masih dianggap klik.
 const DRAG: f32 = 4.0;
 /// Baris limit di gelembungnya. Cukup untuk beberapa alat yang bekerja bersamaan.
 pub const ROWS: usize = 4;
 const POKE_SECONDS: f32 = 0.6;
-/// Piksel logis per detik saat berjalan.
-const WALK_SPEED: f32 = 62.0;
+/// Piksel logis per detik saat berjalan, untuk stiker yang tidak berkaki.
+const HOPPING: f32 = 62.0;
+/// Lama bangkit dari duduk sampai berdiri tegak, dan lama berdiri setelah sampai atau diletakkan.
+const RISE: f32 = 0.55;
+const STANDING: f32 = 5.0;
 /// Jalan yang lebih pendek dari ini tampak seperti tersentak.
 const SHORTEST_WALK: f32 = 40.0;
 /// Seberapa cepat kepala dan langkahnya menyusul tujuannya.
@@ -75,10 +89,17 @@ const EPOCH: f32 = 3600.0;
 const PACE: f32 = 1.0 / 60.0;
 const RESTING: f32 = 1.0 / 30.0;
 const SLOW: f32 = 1.0 / 15.0;
+/// Alat yang mencatat pemakaian selama ini terakhir dianggap sedang bekerja.
+const WORKING_MS: i64 = 2 * 60_000;
+/// Kerja yang lebih lama dari ini dirayakan saat selesai.
+const LONG_WORK: f32 = 5.0 * 60.0;
+/// Arah pandang ke layar laptopnya.
+const READING: f32 = 0.55;
 
 /// Alamat jendela yang sedang tampil.
 static WINDOW: Mutex<Option<isize>> = Mutex::new(None);
 static FRESH: Mutex<Option<Data>> = Mutex::new(None);
+static REPLY: Mutex<Option<(String, Option<Order>)>> = Mutex::new(None);
 static REQUESTS: Mutex<Vec<Request>> = Mutex::new(Vec::new());
 static LOADING: AtomicBool = AtomicBool::new(false);
 static AGAIN: AtomicBool = AtomicBool::new(false);
@@ -96,6 +117,8 @@ pub struct Data {
     pub unknown: Vec<String>,
     pub tokens: i64,
     pub cost: f64,
+    /// Permintaan terakhir dari alat mana pun.
+    pub last_used: i64,
     pub felt: Emotion,
     pub mood: Mood,
     /// Berubah saat pengguna mengganti gambarnya.
@@ -107,7 +130,9 @@ impl Data {
         let conn = db::open(&app.state::<AppState>().database)?;
         let settings = settings::load(&conn)?;
         let now = now_ms();
-        let live: Vec<String> = live::tools(&conn, now)?.into_iter().map(|one| one.tool).collect();
+        let live = live::tools(&conn, now)?;
+        let last_used = live.first().map_or(0, |one| one.last_used);
+        let live: Vec<String> = live.into_iter().map(|one| one.tool).collect();
         let accounts = followed(view::list(&conn)?, &settings.mascot_account, &live);
         let unknown = live.into_iter().filter(|tool| !accounts.iter().any(|one| one.tool == tool)).collect();
         let prices = Prices::load(&conn, &settings.prices)?;
@@ -121,11 +146,16 @@ impl Data {
             unknown,
             tokens: day.totals.tokens,
             cost: day.totals.cost,
+            last_used,
             felt,
             mood,
             image: image.finish(),
             settings,
         })
+    }
+
+    pub fn is_working(&self) -> bool {
+        now_ms() - self.last_used < WORKING_MS
     }
 
     pub fn is_still(&self) -> bool {
@@ -151,7 +181,8 @@ impl Data {
     pub fn sample(settings: Settings, accounts: Vec<AccountView>) -> Self {
         let (tokens, cost) = (38_400_000, 21.7);
         let unknown = Vec::new();
-        Self { settings, accounts, unknown, tokens, cost, felt: Emotion::Calm, mood: Mood::Calm, image: 0 }
+        let (felt, mood) = (Emotion::Calm, Mood::Calm);
+        Self { settings, accounts, unknown, tokens, cost, last_used: 0, felt, mood, image: 0 }
     }
 }
 
@@ -168,6 +199,13 @@ fn post(window: isize, message: u32) {
     unsafe { PostMessageW(Some(HWND(window as _)), message, WPARAM(0), LPARAM(0)) }.ok();
 }
 
+/// Kabar dari jendela kecil lain untuk maskotnya.
+pub fn notice(message: u32) {
+    if let Some(window) = *WINDOW.lock().unwrap() {
+        post(window, message);
+    }
+}
+
 /// Menampilkan maskot, atau memperbarui yang sudah tampil.
 pub fn show(app: &AppHandle) {
     let mut slot = WINDOW.lock().unwrap();
@@ -182,6 +220,7 @@ pub fn show(app: &AppHandle) {
             eprintln!("maskot gagal dibuka: {error}");
         }
         bubble::close();
+        speech::close();
         SCENE.with(|scene| scene.borrow_mut().take());
     });
     *slot = created.recv().ok();
@@ -239,8 +278,8 @@ fn about(monitor: HMONITOR) -> Option<(RECT, f32)> {
 /// Titik berdiri yang tersimpan, atau pojok kanan bawah bila belum ada atau monitornya sudah dilepas.
 fn stand(saved: Option<Anchor>) -> Option<(Anchor, RECT, f32)> {
     if let Some(anchor) = saved {
-        // Titiknya ada di tepi bawah, jadi yang dicari adalah titik sedikit di atasnya.
-        let point = POINT { x: anchor.x, y: anchor.y - 8 };
+        // Titiknya ada di tepi bawah dan bisa sedikit melewati layar, jadi yang dicari adalah titik di atasnya.
+        let point = POINT { x: anchor.x, y: anchor.y - 64 };
         let monitor = unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) };
         if !monitor.is_invalid()
             && let Some((work, scale)) = about(monitor)
@@ -317,6 +356,9 @@ struct Scene {
     signs: Signs,
     temper: Temper,
     wander: Wander,
+    talk: Talk,
+    /// Kapan jam dan diamnya tetikus terakhir dilihat.
+    listened: f32,
     anchor: Option<Anchor>,
     work: RECT,
     scale: f32,
@@ -331,8 +373,17 @@ struct Scene {
     /// Arah dan tujuan jalan dalam piksel.
     walking: Option<(f32, f32)>,
     stride: f32,
+    /// 0 duduk, 1 berdiri, dan sampai kapan tetap berdiri.
+    stand: f32,
+    standing_until: f32,
+    /// Letak di dalam satu langkah, 0 sampai 1.
+    pace: f32,
     facing: f32,
     poked: f32,
+    body: Body,
+    /// 0 santai, 1 mengetik.
+    typing: f32,
+    working_since: Option<f32>,
     hovered: bool,
     /// Letak kursor saat ditekan, dan jaraknya dari sudut jendela setelah mulai digeser.
     pressed: Option<POINT>,
@@ -363,6 +414,7 @@ impl Scene {
             post(target, WM_REQUEST);
         };
         let now = Instant::now();
+        let habit = &nature::of(look.kind).habit;
         let mut scene = Self {
             app: app.clone(),
             window,
@@ -371,8 +423,10 @@ impl Scene {
             ui,
             access: Bridge::new(window, Box::new(ask)),
             signs: Signs::default(),
-            temper: Temper::default(),
-            wander: Wander::new(),
+            temper: Temper::new(habit),
+            wander: Wander::new(habit),
+            talk: Talk::new(habit),
+            listened: 0.0,
             anchor,
             work,
             scale,
@@ -384,8 +438,14 @@ impl Scene {
             gaze: (0.0, 0.0),
             walking: None,
             stride: 0.0,
+            stand: 0.0,
+            standing_until: 0.0,
+            pace: 0.0,
             facing: 0.0,
             poked: f32::NEG_INFINITY,
+            body: Body::default(),
+            typing: 0.0,
+            working_since: None,
             hovered: false,
             pressed: None,
             grabbed: None,
@@ -413,6 +473,9 @@ impl Scene {
         let size = (self.size.0 as usize, self.size.1 as usize);
         if self.look.key != Look::key(&self.data, size) {
             self.look = Look::new(&self.data, size)?;
+            let habit = &self.nature().habit;
+            (self.temper, self.wander) = (Temper::new(habit), Wander::new(habit));
+            self.talk = Talk::new(habit);
         }
         self.at = self.inside((anchor.x - self.size.0 / 2) as f32, (anchor.y - self.size.1) as f32);
         self.walking = None;
@@ -424,8 +487,19 @@ impl Scene {
         let limit = |value: f32, start: i32, end: i32| value.clamp(start as f32, end.max(start) as f32);
         (
             limit(x, self.work.left, self.work.right - self.size.0),
-            limit(y, self.work.top, self.work.bottom - self.size.1),
+            limit(y, self.work.top, self.floor() as i32),
         )
+    }
+
+    /// Maskot tunduk pada gravitasi dan bisa berdiri di jendela lain.
+    fn has_desk(&self) -> bool {
+        self.data.settings.mascot_desk && !self.data.is_still()
+    }
+
+    /// Sisi atas jendela maskot saat ia berdiri di tepi bawah layar.
+    fn floor(&self) -> f32 {
+        let sole = if self.has_desk() { SOLE * self.size.1 as f32 } else { 0.0 };
+        (self.work.bottom - self.size.1) as f32 + sole.round()
     }
 
     fn place(&self) -> (i32, i32) {
@@ -439,12 +513,16 @@ impl Scene {
     }
 
     /// Menyimpan titik berdiri setelah digeser atau berjalan.
-    fn remember(&mut self) {
-        let (x, y) = self.place();
-        let anchor = Anchor { x: x + self.size.0 / 2, y: y + self.size.1 };
+    pub fn remember(&mut self) {
+        let anchor = self.feet();
         self.anchor = Some(anchor);
         let app = self.app.clone();
         std::thread::spawn(move || mascot::save_anchor(&app, anchor));
+    }
+
+    fn feet(&self) -> Anchor {
+        let (x, y) = self.place();
+        Anchor { x: x + self.size.0 / 2, y: y + self.size.1 }
     }
 
     /// Satu bingkai. Mengembalikan jeda sampai bingkai berikutnya, atau `None` bila maskotnya diam.
@@ -465,7 +543,23 @@ impl Scene {
                 self.shown = Some(state);
                 // Waktu yang tetap: matanya terbuka dan gelasnya tidak sedang diminum.
                 let (look, walk, poke) = ((0.0, 0.0), 0.0, 0.0);
-                let frame = Frame { time: 3.0, look, mood, emotion, walk, levels, poke };
+                let (stand, step) = (0.0, 0.0);
+                let (air, land, swing, work) = (0.0, 0.0, 0.0, 0.0);
+                let frame = Frame {
+                    time: 3.0,
+                    look,
+                    mood,
+                    emotion,
+                    walk,
+                    stand,
+                    step,
+                    levels,
+                    poke,
+                    air,
+                    land,
+                    swing,
+                    work,
+                };
                 self.look.motion = Motion::new(self.look.kind, &self.look.model);
                 self.look.draw(&frame, 0.0, &[], self.canvas.pixels_mut())?;
             }
@@ -477,10 +571,20 @@ impl Scene {
         if self.time >= EPOCH {
             self.time -= EPOCH;
             self.poked -= EPOCH;
+            self.body.landed -= EPOCH;
             self.look.motion.rebase(self.time);
             self.signs = Signs::default();
         }
+        self.body.sway(self.at.0, self.scale, self.grabbed.is_some(), passed);
+        if self.has_desk() {
+            self.fall(clock, passed);
+        } else {
+            self.body.rest();
+        }
         self.wander(emotion, is_open, clock, passed);
+        self.busy(emotion, clock, passed);
+        self.chat(is_open, clock);
+        let is_rising = self.rise(emotion, clock, passed);
 
         let follow = 1.0 - (-passed * FOLLOW).exp();
         unsafe { GetCursorPos(&mut self.cursor) }.ok();
@@ -490,23 +594,50 @@ impl Scene {
             toward(self.cursor.x, self.at.0 + self.size.0 as f32 / 2.0),
             toward(self.cursor.y, self.at.1 + self.size.1 as f32 * 0.7),
         );
+        // Selama mengetik, matanya di layar laptop kecuali saat disentuh.
+        let typing = if self.hovered { 0.0 } else { self.typing * (1.0 - self.stand) };
+        let goal = (goal.0 * (1.0 - typing), goal.1 + (READING - goal.1) * typing);
         let is_turning = (goal.0 - self.gaze.0).abs() + (goal.1 - self.gaze.1).abs() > 0.02;
         self.gaze.0 += (goal.0 - self.gaze.0) * follow;
         self.gaze.1 += (goal.1 - self.gaze.1) * follow;
-        let direction = self.walking.map_or(0.0, |(direction, _)| direction);
+        let leaping = self.body.leap.as_ref().map_or(0.0, |leap| (leap.x - self.middle()).signum());
+        let direction = self.walking.map_or(leaping, |(direction, _)| direction);
         // Menoleh ke arah jalan, tetapi wajahnya tetap terlihat.
-        self.facing += (direction * 0.95 - self.facing) * follow;
+        let profile = if self.has_legs() { PROFILE } else { 0.95 };
+        self.facing += (direction * profile - self.facing) * follow;
 
         let poke = (1.0 - (self.time - self.poked) / POKE_SECONDS).clamp(0.0, 1.0);
         let walk = if self.stride.abs() < 0.01 { 0.0 } else { self.stride };
-        let frame = Frame { time: self.time, look: self.gaze, mood, emotion, walk, levels, poke };
+        let (stand, step) = (self.stand, self.pace);
+        let frame = Frame {
+            time: self.time,
+            look: self.gaze,
+            mood,
+            emotion,
+            walk,
+            stand,
+            step,
+            levels,
+            poke,
+            air: self.body.air,
+            land: self.body.landing(self.time),
+            swing: self.body.swing,
+            work: self.typing,
+        };
         let sprites = self.signs.update(emotion, self.time);
         self.look.draw(&frame, self.facing, &sprites, self.canvas.pixels_mut())?;
         self.canvas.present(self.window, Some(self.place()), 1.0)?;
         let is_calm = matches!(emotion, Emotion::Calm | Emotion::Sleep | Emotion::Bored | Emotion::Sad);
         Ok(Some(if self.look.gpu.is_slow {
             SLOW
-        } else if is_calm && !is_turning && !self.hovered && walk == 0.0 && poke == 0.0 {
+        } else if is_calm
+            && !self.body.is_moving(self.time)
+            && !is_turning
+            && !is_rising
+            && !self.hovered
+            && walk == 0.0
+            && poke == 0.0
+        {
             RESTING
         } else {
             PACE
@@ -514,14 +645,34 @@ impl Scene {
     }
 
     fn wander(&mut self, emotion: Emotion, is_open: bool, clock: f32, passed: f32) {
-        let is_free = !is_open && !self.hovered && self.pressed.is_none() && self.grabbed.is_none();
+        let is_free = !self.body.is_busy()
+            && !is_open
+            && !self.hovered
+            && self.pressed.is_none()
+            && self.grabbed.is_none();
         let may_walk = self.data.settings.mascot_walk
             && is_free
             && self.temper.reaction(clock).is_none()
             && emotion != Emotion::Sleep;
-        let ends = (self.work.left as f32, (self.work.right - self.size.0).max(self.work.left) as f32);
+        let whole = (self.work.left as f32, (self.work.right - self.size.0).max(self.work.left) as f32);
+        // Di atas jendela, ia berbalik sebelum tepinya, kecuali sedang iseng.
+        let half = self.size.0 as f32 / 2.0;
+        let edge = self.body.footing(self.middle()).filter(|_| !self.body.strolls);
+        let ends = edge.map_or(whole, |edge| {
+            let left = (edge.left - half + half * 0.4).max(whole.0);
+            (left, (edge.right - half - half * 0.4).min(whole.1).max(left))
+        });
         if self.walking.is_none() {
             if let Some(distance) = self.wander.step(may_walk, clock) {
+                if self.has_desk() && self.wander.chance.next() < self.nature().habit.climb {
+                    let pick = self.wander.chance.next();
+                    if let Some(leap) = self.body.climb(self.middle(), self.sole(), half, self.scale, pick) {
+                        self.body.leap = Some(leap);
+                        self.wander.rest(true, clock);
+                        return;
+                    }
+                }
+                self.body.strolls = self.wander.chance.next() < self.nature().habit.stroll;
                 let to = (self.at.0 + distance * self.scale).clamp(ends.0, ends.1);
                 if (to - self.at.0).abs() < SHORTEST_WALK * self.scale {
                     self.wander.rest(false, clock);
@@ -533,19 +684,223 @@ impl Scene {
             // Berhenti saat disentuh atau dibuka.
             self.arrive(clock);
         }
-        let goal = self.walking.map_or(0.0, |(direction, _)| direction);
+        // Yang berkaki berdiri dulu sebelum melangkah.
+        let is_ready = !self.has_legs() || self.stand >= 1.0;
+        let goal = self.walking.filter(|_| is_ready).map_or(0.0, |(direction, _)| direction);
         self.stride += (goal - self.stride) * (1.0 - (-passed * 8.0).exp());
         if let Some((direction, to)) = self.walking {
-            let x = self.at.0 + self.stride * WALK_SPEED * self.scale * passed;
-            self.at.0 = x.clamp(ends.0, ends.1);
+            let x = self.at.0 + self.stride * self.speed() * passed;
+            self.at.0 = x.clamp(whole.0, whole.1);
             if (to - self.at.0) * direction <= 0.0 {
                 self.arrive(clock);
             }
         }
     }
 
+    /// Titik tengah maskot di layar.
+    fn middle(&self) -> f32 {
+        self.at.0 + self.size.0 as f32 / 2.0
+    }
+
+    /// Letak telapaknya di layar.
+    fn sole(&self) -> f32 {
+        self.at.1 + self.size.1 as f32 * (1.0 - SOLE)
+    }
+
+    /// Berdiri, ikut terbawa jendela, melompat, atau jatuh.
+    fn fall(&mut self, clock: f32, passed: f32) {
+        if self.grabbed.is_some() {
+            return;
+        }
+        let high = self.size.1 as f32;
+        self.body.look(&self.work, high * (1.0 - SOLE), self.size.0 as f32 * 0.8, clock);
+        if let Some((x, y)) = self.body.ride() {
+            self.at = (self.at.0 + x, self.at.1 + y);
+            self.anchor = Some(self.feet());
+            if let Some((_, to)) = &mut self.walking {
+                *to += x;
+            }
+            self.follow_monitor();
+        }
+        // Yang berkaki berdiri dulu sebelum melompat.
+        let is_ready = !self.has_legs() || self.stand >= 1.0;
+        let (x, sole) = (self.middle(), self.sole());
+        if is_ready && self.body.flight.is_none() && self.body.launch(x, sole, self.scale) {
+            self.walking = None;
+        }
+        let ground = self.floor() + high * (1.0 - SOLE);
+        if self.body.flight.is_none() {
+            if self.body.is_supported(x, sole, ground, clock) {
+                return;
+            }
+            // Berjalan melewati tepi tetap membawa lajunya.
+            let slide = if self.walking.take().is_some() { self.stride * self.speed() } else { 0.0 };
+            self.body.drop_from(sole, slide);
+            self.temper.react(Emotion::Surprised, clock + 3.0);
+        }
+        let Some((across, down)) = self.body.flight else { return };
+        let down = down + GRAVITY * self.scale * passed;
+        self.body.flight = Some((across, down));
+        let ends = (self.work.left as f32, (self.work.right - self.size.0).max(self.work.left) as f32);
+        self.at.0 = (self.at.0 + across * passed).clamp(ends.0, ends.1);
+        let goal = sole + down * passed;
+        self.at.1 += goal - sole;
+        if down < 0.0 {
+            return;
+        }
+        if let Some((top, far)) = self.body.touch(self.middle(), sole, goal, ground) {
+            self.at.1 = top - high * (1.0 - SOLE);
+            self.landed(far / self.scale, clock);
+        }
+    }
+
+    fn landed(&mut self, far: f32, clock: f32) {
+        self.body.landed = self.time;
+        self.standing_until = clock + STANDING;
+        self.wander.rest(true, clock);
+        let is_dizzy = far > self.nature().habit.dizzy;
+        if is_dizzy {
+            self.speak(Occasion::Fell, clock);
+        }
+        let (emotion, seconds) = if is_dizzy { (Emotion::Dizzy, 2.5) } else { (Emotion::Happy, 0.8) };
+        self.temper.react(emotion, clock + seconds);
+        self.remember();
+        if let Some(errand) = self.body.arrive(clock) {
+            self.poked = self.time;
+            errand.run(&self.app, self.work);
+        }
+    }
+
+    /// Menyapa lebih dulu, kecuali saat layarnya penuh oleh film, permainan, atau presentasi.
+    fn chat(&mut self, is_open: bool, clock: f32) {
+        speech::follow(self.beside());
+        if clock - self.listened < 0.5 {
+            return;
+        }
+        self.listened = clock;
+        let hour = chrono::Timelike::hour(&chrono::Local::now());
+        let found = self.talk.occasion(clock, idle_seconds(), hour, self.hovered);
+        if let Some(occasion) = found.filter(|_| !is_open && self.grabbed.is_none()) {
+            self.speak(occasion, clock);
+        }
+    }
+
+    fn speak(&mut self, occasion: Occasion, clock: f32) {
+        let settings = &self.data.settings;
+        if !settings.mascot_talks || speech::is_open() || is_full_screen() {
+            return;
+        }
+        if let Some(line) = self.talk.line(&settings.language, &settings.mascot_kind, occasion) {
+            self.talk.spoke(clock);
+            self.say(line, false);
+        }
+    }
+
+    fn say(&self, text: &str, waits: bool) {
+        let settings = &self.data.settings;
+        let words = Words::new(&settings.language);
+        if let Err(error) = speech::say(text, theme_of(settings), words, self.beside(), waits) {
+            eprintln!("ucapan maskot gagal: {error}");
+        }
+    }
+
+    /// Terbawa jendelanya ke monitor lain.
+    fn follow_monitor(&mut self) {
+        let middle = self.middle() as i32;
+        if (self.work.left..self.work.right).contains(&middle) {
+            return;
+        }
+        let at = self.at;
+        if self.arrange().is_ok() {
+            self.at.0 = at.0;
+        }
+    }
+
+    /// Menyuruh maskot. Ia melompat ke tempatnya dulu, lalu mengerjakannya saat mendarat.
+    fn order(&mut self, order: Order) {
+        let clock = self.clock();
+        if let Order::Ask(message) = order {
+            self.say("…", true);
+            let app = self.app.clone();
+            std::thread::spawn(move || {
+                *REPLY.lock().unwrap() = Some(converse(&app, &message));
+                notice(WM_REPLY);
+            });
+            return;
+        }
+        let half = self.size.0 / 2;
+        let spot = match &order {
+            Order::Open(item) => item.spot,
+            _ => (self.work.left + half * 2, self.work.top + (self.work.bottom - self.work.top) / 2),
+        };
+        let errand = Errand(order);
+        let is_here = (self.work.left..self.work.right).contains(&spot.0)
+            && (self.work.top..self.work.bottom).contains(&spot.1);
+        if !self.has_desk() || !is_here || matches!(errand.0, Order::ShowDesktop) {
+            self.temper.react(Emotion::Happy, clock + 1.5);
+            self.poked = self.time;
+            return errand.run(&self.app, self.work);
+        }
+        let x = spot.0.clamp(self.work.left + half, (self.work.right - half).max(self.work.left + half));
+        let least = self.work.top as f32 + self.size.1 as f32 * (1.0 - SOLE);
+        let top = (spot.1 as f32).clamp(least, self.floor() + self.size.1 as f32 * (1.0 - SOLE));
+        self.walking = None;
+        self.standing_until = clock + STANDING;
+        self.temper.react(Emotion::Happy, clock + 2.0);
+        self.body.leap = Some(Leap { x: x as f32, top, errand: Some(errand) });
+    }
+
+    /// Mengetik selama alatnya bekerja, lalu bangkit dan bersorak saat pekerjaan yang lama selesai.
+    fn busy(&mut self, emotion: Emotion, clock: f32, passed: f32) {
+        let is_working = self.data.is_working();
+        if is_working {
+            self.working_since.get_or_insert(clock);
+        } else if let Some(since) = self.working_since.take()
+            && clock - since >= LONG_WORK
+        {
+            self.standing_until = clock + STANDING;
+            self.temper.react(Emotion::Happy, clock + 3.0);
+            self.speak(Occasion::Done, clock);
+        }
+        let types = is_working && matches!(emotion, Emotion::Calm | Emotion::Worried);
+        let most = passed / 0.5;
+        self.typing += (if types { 1.0 } else { 0.0 } - self.typing).clamp(-most, most);
+    }
+
+    fn nature(&self) -> &'static Nature {
+        nature::of(self.look.kind)
+    }
+
+    fn has_legs(&self) -> bool {
+        self.look.kind != Kind::Sticker
+    }
+
+    /// Laju jalan dalam piksel layar per detik. Yang berkaki mengikuti panjang langkahnya.
+    fn speed(&self) -> f32 {
+        let stage = self.size.1 as f32 * UNIT * self.look.model.fit();
+        walk_speed(self.look.kind).map_or(HOPPING * self.scale, |speed| speed * stage)
+    }
+
+    /// Bangkit untuk berjalan dan saat diangkat, lalu duduk lagi. Benar selama tubuhnya masih bergerak.
+    fn rise(&mut self, emotion: Emotion, clock: f32, passed: f32) -> bool {
+        if self.grabbed.is_some() {
+            self.standing_until = clock + STANDING / 2.0;
+        }
+        let is_up = self.walking.is_some() || self.body.is_busy() || clock < self.standing_until;
+        let goal = if is_up && self.has_legs() && (emotion != Emotion::Sleep || self.body.is_busy()) {
+            1.0
+        } else {
+            0.0
+        };
+        let most = passed / RISE;
+        self.stand += (goal - self.stand).clamp(-most, most);
+        self.pace = (self.pace + passed * self.stride.abs() * self.nature().cadence).fract();
+        self.stand != goal
+    }
+
     fn arrive(&mut self, clock: f32) {
         self.walking = None;
+        self.standing_until = clock + STANDING;
         self.wander.rest(true, clock);
         self.remember();
     }
@@ -563,8 +918,10 @@ impl Scene {
             self.pressed = None;
             let (x, y) = self.place();
             self.grabbed = Some((from.x - x, from.y - y));
+            self.body.rest();
             self.walking = None;
             self.temper.lift();
+            self.speak(Occasion::Lifted, clock);
         }
         if let Some((x, y)) = self.grabbed {
             self.at = ((self.cursor.x - x) as f32, (self.cursor.y - y) as f32);
@@ -585,7 +942,9 @@ impl Scene {
         if let Some((work, _)) = about(unsafe { MonitorFromPoint(feet, MONITOR_DEFAULTTONEAREST) }) {
             self.anchor = Some(Anchor {
                 x: feet.x.clamp(work.left, work.right),
-                y: feet.y.clamp(work.top + self.size.1.min(work.bottom - work.top), work.bottom),
+                y: feet
+                    .y
+                    .clamp(work.top + self.size.1.min(work.bottom - work.top), work.bottom + self.size.1),
             });
         }
         if let Err(error) = self.arrange() {
@@ -630,6 +989,40 @@ fn toggle() {
         eprintln!("info maskot gagal dibuka: {error}");
     }
     describe();
+}
+
+/// Jawaban AI diucapkan, lalu perintah yang diminta pengguna dikerjakan.
+fn reply() {
+    let Some((text, order)) = REPLY.lock().unwrap().take() else { return };
+    with_scene(|scene| {
+        let clock = scene.clock();
+        scene.talk.spoke(clock);
+        scene.say(&text, false);
+        if let Some(order) = order {
+            scene.order(order);
+        }
+    });
+}
+
+/// Ucapannya diklik: gelembung terbuka langsung di isian untuk membalas.
+fn answer() {
+    speech::close();
+    if !bubble::is_open() {
+        toggle();
+    }
+    bubble::answer();
+}
+
+/// Film, permainan, atau presentasi sedang memenuhi layar, menurut Windows.
+fn is_full_screen() -> bool {
+    let state = unsafe { SHQueryUserNotificationState() };
+    state
+        .is_ok_and(|state| [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state))
+}
+
+/// Perintah dari gelembungnya.
+pub fn order(order: Order) {
+    with_scene(|scene| scene.order(order));
 }
 
 fn describe() {
@@ -812,6 +1205,8 @@ extern "system" fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LP
     match message {
         WM_FRESH => refresh(),
         WM_REQUEST => describe(),
+        WM_REPLY => reply(),
+        speech::WM_ANSWER => answer(),
         // Klik tidak merebut fokus dari aplikasi yang sedang dipakai.
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         WM_MOUSEMOVE => {

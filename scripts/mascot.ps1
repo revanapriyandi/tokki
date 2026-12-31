@@ -56,6 +56,7 @@ Step 'klik membuka info, klik lagi menutupnya' {
   Click $handle
   Until { (Window $info) -ne 0 } 'info terbuka'
   Until { (Names (Window $info)) -like '*token, 24 jam terakhir*' } 'isi info'
+  if (-not ((Names (Window $info)) -like 'Don: *')) { throw 'ucapan maskot tidak ada' }
   $above = Box (Window $info); $below = Box $handle
   if ($above.B -gt $below.B) { throw 'info menutupi maskot' }
   Click $handle
@@ -67,7 +68,18 @@ Step 'pembaca layar bisa membuka info dan Esc menutupnya' {
   [Native]::PostMessageW((Window $info), 0x100, 0x1B, 0) | Out-Null
   Until { (Window $info) -eq 0 } 'info tertutup'
 }
-Step 'geseran memindahkan maskot dan tempatnya bertahan' {
+Step 'daftar perintah terbuka, menyaring berkas desktop, dan bisa ditutup' {
+  Click $handle
+  Until { (Window $info) -ne 0 } 'info terbuka'
+  Press (Window $info) 'Suruh maskot'
+  Until { (Names (Window $info)) -contains 'Rapikan ikon desktop' } 'perintah merapikan'
+  Until { @((Names (Window $info)) -like 'Buka *').Count -gt 0 } 'berkas di desktop'
+  Press (Window $info) 'Kembali'
+  Until { (Names (Window $info)) -contains 'Buka Tokki' } 'kembali ke info'
+  Click $handle
+  Until { (Window $info) -eq 0 } 'info tertutup'
+}
+Step 'geseran mengangkat maskot, lalu ia jatuh dan mendarat' {
   $back = [Spot]::new(); [Native]::GetCursorPos([ref]$back) | Out-Null
   $before = Box $handle
   $x = [int](($before.L + $before.R) / 2); $y = [int]($before.T + ($before.B - $before.T) * 0.7)
@@ -80,12 +92,12 @@ Step 'geseran memindahkan maskot dan tempatnya bertahan' {
     Start-Sleep -Milliseconds 16
   }
   [Native]::PostMessageW($handle, 0x202, 0, 0) | Out-Null
-  Start-Sleep -Milliseconds 150
   [Native]::SetCursorPos($back.X, $back.Y) | Out-Null
+  $held = Box $handle
+  if ([Math]::Abs($before.L - $held.L - 300) -gt 3) { throw "bergeser $($before.L - $held.L)" }
+  Start-Sleep -Milliseconds 1500
   $after = Box $handle
-  if ([Math]::Abs($before.L - $after.L - 300) -gt 3 -or [Math]::Abs($before.T - $after.T - 120) -gt 3) {
-    throw "bergeser $($before.L - $after.L), $($before.T - $after.T)"
-  }
+  if ($after.T -lt $held.T - 3 -or [Math]::Abs($held.L - $after.L) -gt 3) { throw "mendarat di $($after.L), $($after.T)" }
   if ((Window $info) -ne 0) { throw 'geseran dianggap klik' }
 }
 $place = Box $handle

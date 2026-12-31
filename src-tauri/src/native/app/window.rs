@@ -197,6 +197,7 @@ fn run(app: &AppHandle, visible: bool, created: &Sender<isize>) -> Result<(), Bo
     } else {
         state.reload();
     }
+    state.load_view();
     for command in
         [Command::LoadAccounts, Command::LoadExtras, Command::LoadConnections, Command::LoadSettings]
     {
@@ -273,6 +274,7 @@ fn listen(app: &AppHandle, target: Target, reply: &Sender<Change>) -> Vec<tauri:
             let filter = state.filter();
             state.send(Command::LoadSummary(filter));
             state.send(Command::LoadExtras);
+            state.load_view();
             if state.dialog == Some(super::model::Dialog::Settings) {
                 state.enter_tab(state.tab);
             }

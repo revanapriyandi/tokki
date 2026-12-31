@@ -2,6 +2,8 @@
 
 mod accounts;
 mod commands;
+mod companion;
+mod context;
 mod db;
 mod glance;
 mod mascot;
@@ -51,8 +53,16 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::usage_summary,
             commands::month_cost,
+            commands::project_costs,
+            commands::compare_models,
+            commands::session_detail,
             commands::forecasts,
             commands::live_tools,
+            commands::context_report,
+            commands::session_contexts,
+            commands::search_memory,
+            commands::read_memory,
+            commands::reveal_memory,
             commands::open_view,
             commands::take_destination,
             commands::sync_status,
@@ -66,11 +76,16 @@ pub fn run() {
             commands::available_update,
             commands::open_release,
             commands::export_csv,
+            commands::usage_calendar,
+            commands::weekly_report,
+            commands::save_report,
             mascot::mascot_ready,
             mascot::mascot_open,
             mascot::mascot_drag,
             mascot::mascot_moved,
             mascot::mascot_walk,
+            mascot::mascot_fall,
+            mascot::mascot_ask,
             mascot::mascot_stop,
             mascot::mascot_dismiss,
             mascot::mascot_show,

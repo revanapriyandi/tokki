@@ -4,7 +4,7 @@ import { nth, sceneOf } from '@/lib/motion';
 import type { Filter, Measure, Summary } from '@/lib/types';
 
 /** Lonjakan di atas ini hampir selalu berarti log periode sebelumnya tidak lengkap, bukan pemakaian yang naik. */
-const COMPARABLE = 10;
+export const COMPARABLE = 10;
 
 type Props = { summary: Summary; measure: Measure; filter: Filter };
 

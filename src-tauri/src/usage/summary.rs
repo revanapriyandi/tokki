@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use super::pricing::{LONG_PROMPTS, Price, Prices};
 use super::range::{self, Filter, Range};
+use super::timeline::{self, Timeline};
 
 /// Sesi teratas yang dikirim ke antarmuka.
 const TOP_SESSIONS: usize = 50;
@@ -90,6 +91,9 @@ pub struct Summary {
     pub activity: Vec<[Hour; 24]>,
     /// Semua proyek dalam rentang ini, untuk pilihan filter.
     pub project_options: Vec<String>,
+    /// Semua model dalam rentang ini, yang paling sering dipakai dulu.
+    pub model_options: Vec<String>,
+    pub timeline: Timeline,
 }
 
 pub struct Row {
@@ -106,6 +110,37 @@ pub struct Row {
     write_1h: i64,
     output: i64,
     thinking: i64,
+}
+
+impl Row {
+    /// Urutan kolomnya sama dengan kueri di `rows`.
+    pub fn read(row: &rusqlite::Row) -> Result<Self> {
+        Ok(Self {
+            ts: row.get(0)?,
+            tool: row.get(1)?,
+            model: row.get(2)?,
+            project: row.get(3)?,
+            requests: row.get(4)?,
+            input: row.get(5)?,
+            cache_read: row.get(6)?,
+            write_5m: row.get(7)?,
+            write_1h: row.get(8)?,
+            output: row.get(9)?,
+            thinking: row.get(10)?,
+            prompt: row.get(11)?,
+        })
+    }
+
+    /// Menambahkan token baris lain yang harganya setingkat.
+    pub fn absorb(&mut self, other: &Self) {
+        self.requests += other.requests;
+        self.input += other.input;
+        self.cache_read += other.cache_read;
+        self.write_5m += other.write_5m;
+        self.write_1h += other.write_1h;
+        self.output += other.output;
+        self.thinking += other.thinking;
+    }
 }
 
 impl Totals {
@@ -154,7 +189,8 @@ fn tier() -> String {
     LONG_PROMPTS.map(|above| format!("({PROMPT} > {above})")).join(" + ")
 }
 
-const FILTERED: &str = "ts >= ?1 AND ts < ?2 AND (?3 IS NULL OR tool = ?3) AND (?4 IS NULL OR project = ?4)";
+pub const FILTERED: &str = "ts >= ?1 AND ts < ?2 AND (?3 IS NULL OR tool = ?3)
+    AND (?4 IS NULL OR project = ?4) AND (?5 IS NULL OR model = ?5)";
 
 pub fn rows(conn: &Connection, start: i64, end: i64, filter: &Filter) -> Result<Vec<Row>> {
     let sql = format!(
@@ -164,23 +200,7 @@ pub fn rows(conn: &Connection, start: i64, end: i64, filter: &Filter) -> Result<
         tier()
     );
     let mut statement = conn.prepare(&sql)?;
-    let found = statement.query_map(params![start, end, filter.tool, filter.project], |row| {
-        Ok(Row {
-            ts: row.get(0)?,
-            tool: row.get(1)?,
-            model: row.get(2)?,
-            project: row.get(3)?,
-            requests: row.get(4)?,
-            input: row.get(5)?,
-            cache_read: row.get(6)?,
-            write_5m: row.get(7)?,
-            write_1h: row.get(8)?,
-            output: row.get(9)?,
-            thinking: row.get(10)?,
-            prompt: row.get(11)?,
-        })
-    })?;
-    found.collect()
+    statement.query_map(params![start, end, filter.tool, filter.project, filter.model], Row::read)?.collect()
 }
 
 fn total(rows: &[Row], prices: &Prices) -> Totals {
@@ -193,6 +213,19 @@ fn total(rows: &[Row], prices: &Prices) -> Totals {
 
 pub fn cost_since(conn: &Connection, start: i64, prices: &Prices) -> Result<f64> {
     Ok(total(&rows(conn, start, i64::MAX, &Filter::default())?, prices).cost)
+}
+
+/// Biaya setiap proyek sejak `start`, termahal dulu. Pemakaian tanpa folder tidak ikut.
+pub fn project_costs(conn: &Connection, start: i64, prices: &Prices) -> Result<Vec<(String, f64)>> {
+    let mut found: BTreeMap<String, Totals> = BTreeMap::new();
+    for row in rows(conn, start, i64::MAX, &Filter::default())? {
+        let price = prices.find(&row.model, row.ts, row.prompt);
+        found.entry(row.project.clone()).or_default().add(&row, price);
+    }
+    found.remove("");
+    let mut found: Vec<_> = found.into_iter().map(|(path, totals)| (path, totals.cost)).collect();
+    found.sort_by(|a, b| b.1.total_cmp(&a.1));
+    Ok(found)
 }
 
 pub struct Today {
@@ -217,7 +250,15 @@ pub fn today(conn: &Connection, prices: &Prices) -> Result<Today> {
 }
 
 pub fn build(conn: &Connection, filter: &Filter, prices: &Prices) -> Result<Summary> {
-    let range = range::resolve(filter, Local::now());
+    build_range(conn, range::resolve(filter, Local::now()), filter, prices)
+}
+
+/// Minggu penuh `ago` minggu yang lalu, dibanding minggu sebelumnya.
+pub fn week(conn: &Connection, ago: u64, prices: &Prices) -> Result<Summary> {
+    build_range(conn, range::week(ago, Local::now()), &Filter::default(), prices)
+}
+
+fn build_range(conn: &Connection, range: Range, filter: &Filter, prices: &Prices) -> Result<Summary> {
     let current = rows(conn, range.start, range.end, filter)?;
     let previous = rows(conn, range.previous_start, range.previous_end(), filter)?;
     let sessions = sessions(conn, &range, filter)?;
@@ -262,6 +303,8 @@ pub fn build(conn: &Connection, filter: &Filter, prices: &Prices) -> Result<Summ
         top_sessions: top_sessions(conn, &range, filter, prices)?,
         activity,
         project_options: project_options(conn, &range, filter)?,
+        model_options: model_options(conn, &range, filter)?,
+        timeline: timeline::build(conn, &range, filter)?,
     })
 }
 
@@ -280,7 +323,8 @@ fn top_sessions(conn: &Connection, range: &Range, filter: &Filter, prices: &Pric
         tier()
     );
     let mut statement = conn.prepare(&sql)?;
-    let mut rows = statement.query(params![range.start, range.end, filter.tool, filter.project])?;
+    let mut rows =
+        statement.query(params![range.start, range.end, filter.tool, filter.project, filter.model])?;
     let mut found: BTreeMap<(String, String), Session> = BTreeMap::new();
     while let Some(row) = rows.next()? {
         let (id, tool, project): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(3)?);
@@ -318,7 +362,7 @@ fn sessions(conn: &Connection, range: &Range, filter: &Filter) -> Result<BTreeMa
     let sql = format!("SELECT tool, count(DISTINCT session) FROM events WHERE {FILTERED} GROUP BY tool");
     let mut statement = conn.prepare(&sql)?;
     statement
-        .query_map(params![range.start, range.end, filter.tool, filter.project], |row| {
+        .query_map(params![range.start, range.end, filter.tool, filter.project, filter.model], |row| {
             Ok((row.get(0)?, row.get(1)?))
         })?
         .collect()
@@ -331,6 +375,17 @@ fn project_options(conn: &Connection, range: &Range, filter: &Filter) -> Result<
          GROUP BY project ORDER BY count(*) DESC LIMIT 200",
     )?;
     statement.query_map(params![range.start, range.end, filter.tool], |row| row.get(0))?.collect()
+}
+
+fn model_options(conn: &Connection, range: &Range, filter: &Filter) -> Result<Vec<String>> {
+    let mut statement = conn.prepare(
+        "SELECT model FROM events
+         WHERE ts >= ?1 AND ts < ?2 AND (?3 IS NULL OR tool = ?3) AND (?4 IS NULL OR project = ?4)
+         GROUP BY model ORDER BY count(*) DESC LIMIT 200",
+    )?;
+    let found =
+        statement.query_map(params![range.start, range.end, filter.tool, filter.project], |row| row.get(0));
+    found?.collect()
 }
 
 #[cfg(test)]
@@ -369,6 +424,12 @@ mod tests {
         let listed: i64 = summary.models.iter().map(|group| group.totals.tokens).sum();
         assert_eq!((charted, listed), (10_000_000, 10_000_000));
         assert_eq!(summary.sessions, 2);
+        let only = Filter { model: Some("x".into()), ..filter };
+        let one = build(&conn, &only, &Prices::default()).unwrap();
+        assert_eq!((one.totals.tokens, one.sessions, one.top_sessions.len()), (5_000_000, 1, 1));
+        assert_eq!(one.model_options.len(), 2, "pilihan model lain tetap ada");
+        let costs = project_costs(&conn, 0, &Prices::default()).unwrap();
+        assert!(costs.len() == 1 && (costs[0].1 - 37.2).abs() < 1e-9);
         let active: i64 = summary.activity.iter().flatten().map(|hour| hour.tokens).sum();
         let by_session: i64 = summary.top_sessions.iter().map(|session| session.totals.tokens).sum();
         assert_eq!((active, by_session), (10_000_000, 10_000_000));

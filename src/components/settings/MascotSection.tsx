@@ -43,6 +43,16 @@ export function MascotSection() {
           <Button variant="solid" onClick={() => void api.mascotShow()}>
             {t('mascot.showNow')}
           </Button>
+          {settings.mascotKind !== 'image' && (
+            <div className="mt-1">
+              <h3 className="text-[15px] font-semibold">
+                {t(`mascotName.${settings.mascotKind}`)}
+              </h3>
+              <p className="text-xs text-pretty text-muted">
+                {t(`mascotTrait.${settings.mascotKind}`)}
+              </p>
+            </div>
+          )}
         </div>
         <div className="grid content-start gap-4">
           <PickerField
@@ -96,6 +106,25 @@ export function MascotSection() {
         checked={settings.mascotWalk}
         onChange={(mascotWalk) => update({ mascotWalk })}
       />
+      <ToggleField
+        label={t('mascot.desk')}
+        hint={t('mascot.deskHint')}
+        checked={settings.mascotDesk}
+        onChange={(mascotDesk) => update({ mascotDesk })}
+      />
+      <ToggleField
+        label={t('mascot.talks')}
+        hint={t('mascot.talksHint')}
+        checked={settings.mascotTalks}
+        onChange={(mascotTalks) => update({ mascotTalks })}
+      />
+      <PickerField
+        label={t('mascot.ai')}
+        value={settings.mascotAi}
+        options={options('mascotAi', ['off', 'claude', 'codex'] as const)}
+        onChange={(mascotAi) => update({ mascotAi })}
+      />
+      <p className="text-xs text-pretty text-muted">{t('mascot.aiHint')}</p>
       <ImageMaker
         onDone={() => {
           setVersion((before) => before + 1);

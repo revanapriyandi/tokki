@@ -24,9 +24,17 @@ pub struct Settings {
     /// Kabar saat jatah kembali penuh dan saat anggaran tercapai. Hanya berlaku bila `notify` menyala.
     pub notify_resets: bool,
     pub notify_budget: bool,
+    /// Konteks sesi yang sedang berjalan hampir penuh.
+    pub notify_context: bool,
+    /// Laporan minggu lalu sudah siap.
+    pub notify_weekly: bool,
+    /// Sesi yang lama bekerja baru saja berhenti.
+    pub notify_finished: bool,
     pub warn_percent: f64,
     pub critical_percent: f64,
     pub monthly_budget: Option<f64>,
+    /// Batas biaya bulanan menurut folder proyeknya.
+    pub project_budgets: BTreeMap<String, f64>,
     pub close_to_tray: bool,
     pub check_updates: bool,
     /// Satu pemberitahuan untuk setiap versi baru.
@@ -54,6 +62,12 @@ pub struct Settings {
     pub mascot_size: String,
     /// Sesekali berjalan sendiri di layar.
     pub mascot_walk: bool,
+    /// Tunduk pada gravitasi: jatuh saat dilepas, dan di Windows juga naik ke jendela lain.
+    pub mascot_desk: bool,
+    /// Sesekali menyapa lebih dulu dengan kalimat bawaannya.
+    pub mascot_talks: bool,
+    /// Yang menjawab obrolan: `off`, `claude`, atau `codex`, lewat CLI resminya.
+    pub mascot_ai: String,
     /// Akun yang diikuti. Kosong berarti semua akun yang sedang dipakai.
     pub mascot_account: String,
     pub prices: BTreeMap<String, Price>,
@@ -72,9 +86,13 @@ impl Default for Settings {
             notify: true,
             notify_resets: true,
             notify_budget: true,
+            notify_context: true,
+            notify_weekly: true,
+            notify_finished: true,
             warn_percent: 75.0,
             critical_percent: 90.0,
             monthly_budget: None,
+            project_budgets: BTreeMap::new(),
             close_to_tray: true,
             check_updates: true,
             notify_updates: true,
@@ -91,6 +109,9 @@ impl Default for Settings {
             mascot_coat: "black".into(),
             mascot_size: "medium".into(),
             mascot_walk: true,
+            mascot_desk: true,
+            mascot_talks: true,
+            mascot_ai: "off".into(),
             mascot_account: String::new(),
             prices: BTreeMap::new(),
         }
@@ -107,6 +128,7 @@ impl Settings {
         self.warn_percent = self.warn_percent.clamp(1.0, 99.0);
         self.critical_percent = self.critical_percent.clamp(self.warn_percent, 100.0);
         self.monthly_budget = self.monthly_budget.filter(|value| *value > 0.0);
+        self.project_budgets.retain(|_, value| value.is_finite() && *value > 0.0);
         self.prices.retain(|_, price| price.is_valid());
         self
     }

@@ -9,12 +9,16 @@ use tauri_plugin_opener::OpenerExt;
 use crate::accounts::checker::Request;
 use crate::accounts::view::{self, AccountView};
 use crate::accounts::{all, github, keys, login, probe, switch, vault};
+use crate::context::sessions::{self, SessionContext};
+use crate::context::{self, memory, search};
 use crate::db::connections::{self, Connection};
 use crate::db::{self, accounts, settings};
 use crate::paths::{home, now_ms};
 use crate::sources::Progress;
 use crate::state::{ACCOUNTS_CHANGED, AppState, Destination, LOGIN_PAGE, SETTINGS_CHANGED, USAGE_CHANGED};
 use crate::tools::{self, ServerView, ToolView};
+use crate::usage::calendar::{self, Calendar};
+use crate::usage::compare::{self, Comparison};
 use crate::usage::export;
 use crate::usage::live::{self, LiveTool};
 use crate::usage::predict::{self, Forecasts};
@@ -22,6 +26,7 @@ use crate::usage::price_list::{self, ModelPrice};
 use crate::usage::price_update;
 use crate::usage::pricing::Prices;
 use crate::usage::range::{self, Filter};
+use crate::usage::session::{self, Detail};
 use crate::usage::summary::{self, Summary};
 use crate::{mascot, network, notify, sync, tray, update};
 
@@ -53,6 +58,44 @@ pub fn forecasts(state: State<AppState>) -> Answer<Forecasts> {
 #[tauri::command(async)]
 pub fn live_tools(state: State<AppState>) -> Answer<Vec<LiveTool>> {
     live::tools(&db::open(&state.database).map_err(text)?, now_ms()).map_err(text)
+}
+
+/// Konteks sesi terbaru dan berkas memori yang ditemukan.
+#[tauri::command(async)]
+pub fn context_report(state: State<AppState>) -> Answer<context::Report> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let disabled = settings::load(&conn).map_err(text)?.disabled_sources;
+    context::report(&conn, &disabled, now_ms()).map_err(text)
+}
+
+/// Lebih ringan daripada `context_report`, karena berkas memorinya tidak dibaca.
+#[tauri::command(async)]
+pub fn session_contexts(state: State<AppState>) -> Answer<Vec<SessionContext>> {
+    sessions::recent(&db::open(&state.database).map_err(text)?, now_ms()).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn search_memory(state: State<AppState>, query: String) -> Answer<Vec<search::Hit>> {
+    let conn = db::open(&state.database).map_err(text)?;
+    Ok(search::search(&memory::find(&conn, &[]).map_err(text)?, &query))
+}
+
+/// Antarmuka hanya boleh menyebut berkas yang memang ada di daftar memori.
+fn known_memory(state: &AppState, path: &str) -> Answer<std::path::PathBuf> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let files = memory::find(&conn, &[]).map_err(text)?;
+    let found = files.into_iter().find(|file| file.path == path);
+    found.map(|file| file.path.into()).ok_or_else(|| "notFound".into())
+}
+
+#[tauri::command(async)]
+pub fn read_memory(state: State<AppState>, path: String) -> Answer<memory::Preview> {
+    memory::preview(&known_memory(&state, &path)?).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn reveal_memory(app: AppHandle, state: State<AppState>, path: String) -> Answer<()> {
+    app.opener().reveal_item_in_dir(known_memory(&state, &path)?).map_err(text)
 }
 
 /// Membuka jendela utama langsung di tampilan yang diklik.
@@ -144,6 +187,27 @@ pub fn month_cost(state: State<AppState>) -> Answer<f64> {
     summary::cost_since(&conn, range::month_start(chrono::Local::now()), &prices).map_err(text)
 }
 
+/// Biaya bulan ini untuk setiap proyek.
+#[tauri::command(async)]
+pub fn project_costs(state: State<AppState>) -> Answer<Vec<(String, f64)>> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let start = range::month_start(chrono::Local::now());
+    summary::project_costs(&conn, start, &prices(&conn)?).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn compare_models(state: State<AppState>, filter: Filter) -> Answer<Comparison> {
+    let conn = db::open(&state.database).map_err(text)?;
+    compare::build(&conn, &filter, &prices(&conn)?).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn session_detail(state: State<AppState>, id: String, tool: String) -> Answer<Detail> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let found = session::detail(&conn, &id, &tool, &prices(&conn)?).map_err(text)?;
+    found.ok_or_else(|| "notFound".into())
+}
+
 #[tauri::command(async)]
 pub fn available_update(state: State<AppState>) -> Answer<Option<String>> {
     update::available(&db::open(&state.database).map_err(text)?).map_err(text)
@@ -164,6 +228,32 @@ pub fn export_csv(app: AppHandle, state: State<AppState>, filter: Filter) -> Ans
     let path = export::write(&folder, &conn, &filter, &prices).map_err(text)?;
     app.opener().reveal_item_in_dir(&path).ok();
     Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command(async)]
+pub fn usage_calendar(state: State<AppState>) -> Answer<Calendar> {
+    let conn = db::open(&state.database).map_err(text)?;
+    calendar::build(&conn, &prices(&conn)?, chrono::Local::now()).map_err(text)
+}
+
+#[tauri::command(async)]
+pub fn weekly_report(state: State<AppState>, ago: u64) -> Answer<Summary> {
+    let conn = db::open(&state.database).map_err(text)?;
+    summary::week(&conn, ago, &prices(&conn)?).map_err(text)
+}
+
+/// Gambar laporan dalam base64, digambar antarmukanya sendiri. Disimpan di folder Downloads.
+#[tauri::command(async)]
+pub fn save_report(app: AppHandle, data: String) -> Answer<()> {
+    write_report(&app, &mascot::decode_png(&data)?)
+}
+
+pub fn write_report(app: &AppHandle, png: &[u8]) -> Answer<()> {
+    let folder = app.path().download_dir().map_err(text)?;
+    let path = folder.join(format!("tokki-{}.png", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    std::fs::write(&path, png).map_err(text)?;
+    app.opener().reveal_item_in_dir(&path).ok();
+    Ok(())
 }
 
 #[tauri::command(async)]
