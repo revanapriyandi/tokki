@@ -282,6 +282,8 @@ const TIP_DELAY: f64 = 0.5;
 const BAR_SECONDS: f64 = 1.2;
 
 pub struct Ui {
+    /// Letak kanvasnya di dalam jendela, bila jendelanya lebih besar.
+    pub origin: (f32, f32),
     pub canvas: Canvas,
     pub theme: &'static Theme,
     pub words: Words,
@@ -291,7 +293,7 @@ pub struct Ui {
     pub now: i64,
     /// Detik sejak jendela dibuka, untuk animasi.
     pub clock: f64,
-    passed: f32,
+    pub passed: f32,
     /// Jendelanya sedang dipakai. Hiasan yang bergerak berhenti saat tidak.
     pub is_active: bool,
     /// Pengguna meminta Windows mengurangi animasi.
@@ -345,6 +347,7 @@ pub struct Ui {
 impl Ui {
     pub fn new(canvas: Canvas, theme: &'static Theme, words: Words) -> Self {
         Self {
+            origin: (0.0, 0.0),
             canvas,
             theme,
             words,

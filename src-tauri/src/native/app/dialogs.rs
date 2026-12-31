@@ -7,6 +7,7 @@ use super::super::icons::Icon;
 use super::super::theme::{BODY, DIALOG, SMALL, STRONG};
 use super::super::ui::{Button, FieldOptions, Node, Ui, id, keys};
 use super::super::words::{folder_name, matches};
+use super::bubbles;
 use super::connect;
 use super::header::show_usage;
 use super::model::{Command, Dialog, RANGES, State, View};
@@ -40,6 +41,9 @@ pub fn draw(ui: &mut Ui, state: &mut State) {
         Dialog::Disconnect(account) => disconnect(ui, state, account),
         Dialog::Remove(account) => remove(ui, state, account),
         Dialog::Update => update(ui, state),
+        Dialog::Bubbles => sheet(ui, "peta gelembung", words.t("bubbles.title"), 1040.0, |ui, x, y, w| {
+            bubbles::draw(ui, state, x, y, w)
+        }),
         Dialog::Session(..) => {
             let title = session::name(words, state);
             sheet(ui, "sesi", &title, 820.0, |ui, x, y, w| session::draw(ui, state, x, y, w))

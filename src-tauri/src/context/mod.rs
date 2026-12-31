@@ -4,6 +4,7 @@ pub mod checkup;
 pub mod memory;
 pub mod search;
 pub mod sessions;
+pub mod talks;
 
 use rusqlite::{Connection, Result};
 use serde::Serialize;

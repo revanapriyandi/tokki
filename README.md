@@ -22,6 +22,8 @@ It reads the logs already on your computer. No Tokki account, no Tokki server.
 
 ![Overview of 30 days: tokens, value, and cache share, the share of each tool, tokens per day, and what is waiting for you](site/app.png)
 
+[Watch the 23-second tour](https://github.com/revanapriyandi/tokki/blob/main/site/intro.mp4)
+
 <sub>All screenshots use sample data.</sub>
 
 ## Install
@@ -51,7 +53,7 @@ period before. Point at a tool to turn the globe to its cluster and dim the rest
 you is listed beside the chart: a limit about to run out, a new account to approve, or a budget you are about to pass.
 
 Click a session to follow its context from start to finish, with each compaction marked. Below that, every model you used is listed with its tokens, cost, requests, and cache share. A timeline shows when each session worked in the last 24 hours and how many ran at once, next to what is left
-of this month's budget. A year calendar shows your busiest days and streaks. A weekly report compares each finished week with the one before, and saves as an image. Drag the globe to turn it, and point at a dot to see its project.
+of this month's budget. A year calendar shows your busiest days and streaks. A weekly report compares each finished week with the one before, and saves as an image. A full-screen yearly recap, told by the five mascots, sums it all up. Drag the globe to turn it, and point at a dot to see its project.
 
 ![A year of activity by day, and a weekly report with its largest projects and models](site/activity.png)
 
@@ -75,6 +77,12 @@ Each limit shows how much is used, when it resets, and whether your recent pace 
 notifies you before a limit runs out and again when it resets.
 
 ### Context and memory
+
+Search every Claude Code, Codex, Gemini CLI, Qwen Code, Pi, OpenCode, and Kilo Code conversation, then open the session.
+Logs are only read when you search, and nothing in them is saved.
+
+The bubble map shows where your tokens go: one group per tool, one bubble per project, model, session, or memory file, and
+a line for the same work in several tools. Drag the bubbles around, or click one to open it. Press play to watch the map grow day by day.
 
 See how full each recent session's context is, before the tool compacts it. The same tab lists the instructions and
 memory your AI tools read, such as `CLAUDE.md`, `AGENTS.md`, and their memory folders. Open a row to read it, search
@@ -126,8 +134,17 @@ They type while your AI tools work, fall and land when you let go, and talk to y
 climb onto other app windows, and you can ask them to tidy your desktop icons, open a desktop file, or minimize every
 window. Tidying only moves icons around, and can be undone.
 
-If you turn on AI in Settings, you can also chat with the mascot through Claude Code or Codex on your computer. Your
-message goes to that provider and uses that account's allowance. It is off by default.
+The mascot levels up from your active days and sessions, not from how many tokens you burn. Rewards are a ribbon, a party
+hat, a graduation cap, a crown, and a spin.
+
+The mascot reminds you too: to rest after a long stretch, to sleep, to charge a dying battery, to shut down a laptop that
+never sleeps, of prayer times, and of anything you add yourself. It walks to the middle of the screen with the message.
+Prayer times are calculated on your computer with the criteria of Indonesia's Ministry of Religious Affairs. When the
+laptop is idle it grows and lies down in the middle of the screen, then leaves the moment you return. Breaks, laptop
+condition, and lying about are Windows only.
+
+Click the mascot to chat through Claude Code or Codex on your computer. By default it uses the one you used last, and only
+accounts you have approved. Messages use that account's allowance. Change it or turn it off in Settings.
 
 ### Made for the keyboard
 
@@ -157,8 +174,11 @@ The interface is available in English and Indonesian, with light and dark themes
 - **No account is checked online without your approval.** Each login is sent only to its own provider.
 - **The mascot only reads where other windows are,** never their titles or contents. Desktop icon names are read when you
   open its list of commands, and are not sent anywhere.
-- **AI chat is off by default.** If you turn it on, your message, the hour, which tools are working, and your highest
-  limit go to the provider you chose through its official CLI. The conversation is not saved.
+- **AI chat runs only when you send a message.** Your message, the hour, which tools are working, and your highest limit
+  go to that provider through its official CLI. The conversation is not saved. New AI greetings, once a day, are off by
+  default.
+- **Weather for the mascot is off by default.** If you turn it on, your chosen city's position goes to open-meteo.com once
+  an hour.
 - **API keys stay in your system's vault:** Windows Credential Manager, macOS Keychain, or Secret Service.
 - **Two other requests:** Tokki asks GitHub for its latest version every 4 hours and for the price list once a day.
   You can turn each off.

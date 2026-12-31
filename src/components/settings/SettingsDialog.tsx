@@ -1,4 +1,5 @@
 import {
+  AlarmClock,
   Bell,
   Cat,
   CircleDollarSign,
@@ -19,6 +20,7 @@ import { api } from '@/lib/api';
 import { NumberField, PickerField, Section, ToggleField } from './fields';
 import { MascotSection } from './MascotSection';
 import { PriceSection } from './PriceSection';
+import { RemindersSection } from './RemindersSection';
 import { SyncSection } from './SyncSection';
 
 const INTERVALS = [30, 60, 120, 240, 480];
@@ -77,6 +79,17 @@ const TABS = {
       'settings.notifyContext',
       'settings.notifyWeekly',
       'settings.notifyFinished',
+    ],
+  },
+  reminders: {
+    icon: AlarmClock,
+    content: RemindersSection,
+    labels: [
+      'reminders.bedtime',
+      'reminders.prayer',
+      'reminders.city',
+      'reminders.own',
+      'mascot.weather',
     ],
   },
   prices: {

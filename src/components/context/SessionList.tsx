@@ -1,5 +1,7 @@
+import { Bubbles } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { Bar, levelColor } from '@/components/limits/MiniMeter';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useNow } from '@/hooks/useNow';
 import { useSettings } from '@/hooks/useSettings';
@@ -10,15 +12,27 @@ import { toolName } from '@/lib/tools';
 import type { SessionKey } from '../session/SessionDialog';
 import type { SessionContext } from '@/lib/types';
 
-type Props = { sessions: SessionContext[]; onOpen: (session: SessionKey) => void };
+type Props = {
+  sessions: SessionContext[];
+  onOpen: (session: SessionKey) => void;
+  onMap: () => void;
+};
 
 /** Prompt terakhir tiap sesi dibanding batas modelnya. */
-export function SessionList({ sessions, onOpen }: Props) {
+export function SessionList({ sessions, onOpen, onMap }: Props) {
   const { t } = useText();
   return (
     <section>
-      <h2 className="text-[15px] font-semibold">{t('context.sessions')}</h2>
-      <p className="mt-0.5 mb-3 text-muted">{t('context.sessionsHint')}</p>
+      <div className="mb-3 flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-[15px] font-semibold">{t('context.sessions')}</h2>
+          <p className="mt-0.5 text-muted">{t('context.sessionsHint')}</p>
+        </div>
+        <Button onClick={onMap}>
+          <Bubbles aria-hidden className="size-4" />
+          {t('bubbles.open')}
+        </Button>
+      </div>
       {sessions.length === 0 && <EmptyState small cat="sleep" title={t('context.noSessions')} />}
       {sessions.length > 0 && (
         <ul className="divide-y border-y">

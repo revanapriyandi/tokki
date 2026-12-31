@@ -14,8 +14,10 @@ use crate::context::checkup::Issue;
 use crate::context::memory::{MemoryFile, Preview};
 use crate::context::search::Hit;
 use crate::context::sessions::SessionContext;
+use crate::context::talks::Talk;
 use crate::db::accounts::Limit;
 use crate::db::{self, events::UsageEvent, settings::Settings};
+use crate::level::Level;
 use crate::native::canvas::Canvas;
 use crate::native::theme::{DARK, LIGHT, Theme};
 use crate::native::ui::{Input, Key, Node, Request, Ui, keys};
@@ -28,14 +30,15 @@ use crate::usage::live::LiveTool;
 use crate::usage::predict::{Forecast, Forecasts};
 use crate::usage::price_list;
 use crate::usage::pricing::Prices;
-use crate::usage::range::Filter;
-use crate::usage::{calendar, compare};
+use crate::usage::range::{self, Filter};
+use crate::usage::{calendar, compare, replay};
 use crate::usage::{session, summary};
 
 mod site;
 
 const HOUR: i64 = 3_600_000;
-const TABS: [Tab; 12] = [
+const TABS: [Tab; 13] = [
+    Tab::Reminders,
     Tab::General,
     Tab::Display,
     Tab::Taskbar,
@@ -335,6 +338,12 @@ impl Window {
         self.state.report = Some(report.into());
         let found = compare::build(&self.conn, &self.state.compare_filter(), &prices).unwrap();
         self.state.comparison = Some(found.into());
+        let now = Local::now();
+        if let Some((filter, slot)) = &mut self.state.replay {
+            *slot = replay::build(&self.conn, &range::resolve(filter, now), filter).ok().map(Into::into);
+        }
+        self.state.recap_year = Some(2026);
+        self.state.level = Some(Level { level: 9, points: 1905, from: 1800, to: 2250 });
         self.state.project_costs = summary::project_costs(&self.conn, 0, &prices).unwrap();
         if let Some((id, tool)) = self.state.session_key() {
             let detail = session::detail(&self.conn, &id, &tool, &prices).unwrap();
@@ -889,10 +898,14 @@ fn draws_every_screen() {
             ("ganti", Dialog::Switch("cadangan".into())),
             ("palet", Dialog::Palette),
             ("pintasan", Dialog::Shortcuts),
+            ("peta", Dialog::Bubbles),
+            ("putar", Dialog::Bubbles),
             ("sesi", Dialog::Session("sesi-0-0".into(), "claude".into())),
         ] {
             window.state.dialog = Some(dialog);
+            window.settle();
             window.answer();
+            window.state.bubbles.step = (name == "putar").then_some(3);
             window.settle();
             window.save(&format!("{prefix}-{name}"));
         }
@@ -1254,6 +1267,109 @@ fn the_globe_follows_the_hand_and_springs_back() {
     assert_eq!(window.state.view, View::Overview, "menggeser bukan mengeklik");
     window.settle();
     assert_eq!(window.state.globe.turn, None);
+}
+
+#[test]
+fn a_bubble_follows_the_hand_springs_back_and_opens() {
+    let mut window = Window::new(&DARK);
+    window.write("6");
+    window.click("Peta gelembung");
+    assert_eq!(window.state.dialog, Some(Dialog::Bubbles));
+    let homes = window.state.bubbles.bodies.clone();
+    assert!(homes.len() > 3);
+    // Mencari satu gelembung di sekitar tengah dialognya.
+    let mut at = (0.0, 0.0);
+    'search: for y in 0..20 {
+        for x in 0..40 {
+            at = (400.0 + x as f32 * 12.0, 360.0 + y as f32 * 12.0);
+            window.frame(Input { mouse: Some(at), pressed: true, down: true, ..Default::default() });
+            if window.state.bubbles.grab.is_some() {
+                break 'search;
+            }
+            window.frame(Input { mouse: Some(at), released: true, ..Default::default() });
+        }
+    }
+    let key = window.state.bubbles.grab.expect("ada gelembung di bawah kursor").key;
+    let moved = Some((at.0 + 60.0, at.1 + 10.0));
+    window.frame(Input { mouse: moved, down: true, ..Default::default() });
+    window.frame(Input { mouse: moved, down: true, ..Default::default() });
+    assert!((window.state.bubbles.bodies[&key][0] - homes[&key][0]).abs() > 30.0, "tidak ikut bergeser");
+    window.frame(Input { mouse: moved, released: true, ..Default::default() });
+    assert_eq!(window.state.dialog, Some(Dialog::Bubbles), "menggeser bukan mengeklik");
+    window.settle();
+    assert_eq!(window.state.bubbles.bodies, homes);
+    window.frame(Input { mouse: Some(at), pressed: true, down: true, ..Default::default() });
+    window.frame(Input { mouse: Some(at), released: true, ..Default::default() });
+    assert_eq!((window.state.view, window.state.dialog.clone()), (View::Tokens, None));
+}
+
+#[test]
+fn the_map_plays_from_empty_to_full() {
+    let mut window = Window::new(&DARK);
+    window.write("6");
+    window.click("Peta gelembung");
+    window.answer();
+    window.settle();
+    window.click("Putar dari awal");
+    assert!(window.state.bubbles.is_playing || window.state.bubbles.step.is_none());
+    window.state.bubbles.is_playing = false;
+    window.state.bubbles.step = Some(0);
+    window.settle();
+    assert!(window.has("token · sampai "));
+    window.state.bubbles.is_playing = true;
+    for _ in 0..1500 {
+        window.frame(Input::default());
+    }
+    // Di akhir, petanya kembali menampilkan seluruh rentangnya.
+    assert_eq!((window.state.bubbles.is_playing, window.state.bubbles.step), (false, None));
+}
+
+#[test]
+fn a_reminder_is_written_checked_and_removed() {
+    let mut window = Window::new(&DARK);
+    (window.state.dialog, window.state.tab) = (Some(Dialog::Settings), Tab::Reminders);
+    window.settle();
+    window.click("Isi pengingat");
+    window.write("Minum obat");
+    window.click("Jam, misalnya 09:30");
+    window.write("9.30");
+    window.click("Tambah");
+    let all = window.state.settings().reminders.clone();
+    assert_eq!((all.len(), all[0].text.as_str(), all[0].time.as_str()), (1, "Minum obat", "09:30"));
+    assert!(window.has("Minum obat") && window.state.reminder.text.is_empty());
+    window.click("Isi pengingat");
+    window.write("Salah jam");
+    window.click("Jam, misalnya 09:30");
+    window.write("25:99");
+    window.click("Tambah");
+    assert!(window.has("Tulis jamnya seperti 09:30.") && window.state.settings().reminders.len() == 1);
+    window.click("Hapus Minum obat");
+    assert!(window.state.settings().reminders.is_empty());
+}
+
+#[test]
+fn talks_are_searched_only_on_request() {
+    let mut window = Window::new(&DARK);
+    window.write("6");
+    window.commands();
+    window.click("Kata yang dicari");
+    window.write("mangga");
+    assert!(!window.commands().iter().any(|one| matches!(one, Command::SearchTalks(_))));
+    window.key(keys::ENTER);
+    assert!(window.commands().contains(&Command::SearchTalks("mangga".into())));
+    let talk = Talk {
+        session: "sesi-0-0".into(),
+        tool: "claude".into(),
+        project: "C:/kerja/toko-daring".into(),
+        at: 0,
+        mine: true,
+        text: "harga mangga naik".into(),
+        count: 3,
+    };
+    (window.state.is_searching, window.state.talks) = (false, Some(("mangga".into(), vec![talk])));
+    window.settle();
+    window.click("toko-daring, Claude Code · Anda");
+    assert!(matches!(&window.state.dialog, Some(Dialog::Session(session, _)) if session == "sesi-0-0"));
 }
 
 #[test]

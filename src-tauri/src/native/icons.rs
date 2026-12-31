@@ -27,6 +27,7 @@ pub enum Icon {
     CircleDashed,
     CircleOff,
     Hourglass,
+    AlarmClock,
     Ban,
     CloudOff,
     KeyRound,
@@ -44,6 +45,9 @@ pub enum Icon {
     Sun,
     Moon,
     FolderOpen,
+    Bubbles,
+    Play,
+    Pause,
     Info,
     ArrowLeft,
     ArrowRight,
@@ -130,6 +134,14 @@ fn path(icon: Icon) -> &'static str {
             "M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0|M12 2v2|M12 20v2|M4.93 4.93l1.41 1.41|M17.66 17.66l1.41 1.41|M2 12h2|M20 12h2|M6.34 17.66l-1.41 1.41|M19.07 4.93l-1.41 1.41"
         }
         Icon::Info => "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0|M12 16v-4|M12 8h.01",
+        Icon::Play => "M6 4l13 8-13 8z",
+        Icon::Pause => "M14 5h4v14h-4z|M6 5h4v14h-4z",
+        Icon::AlarmClock => {
+            "M4 13a8 8 0 1 0 16 0 8 8 0 1 0-16 0|M12 9v4l2 2|M5 3l-3 3|M22 6l-3-3|M6.38 18.7l-2.38 2.3|M17.64 18.67l2.36 2.33"
+        }
+        Icon::Bubbles => {
+            "M7 15.09a1.5 1.5 0 0 1 2 1.41|M15 8.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0|M2 16.5a5.5 5.5 0 1 0 11 0 5.5 5.5 0 1 0-11 0|M5 4.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0"
+        }
         Icon::FolderOpen => {
             "m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"
         }

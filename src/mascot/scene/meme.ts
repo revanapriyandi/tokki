@@ -7,6 +7,7 @@ import { at, ball, blink, earShape, named, plain } from './parts';
 import { natureOf } from '../natures';
 import { bone, createRig, type Build } from './rig';
 import type { Character, Emotion } from './types';
+import { createWear } from './wear';
 
 const BUILD: Build = {
   hip: [0.24, 0.2, 0.14],
@@ -87,7 +88,7 @@ export function createMeme(): Character {
     { radii: [RADII[0] + FUR, RADII[1] + FUR, RADII[2] + FUR], size: 1.1, offset: -0.05 },
     { eyeX: 128, eyeY: 196, line: '#5b3527', nose: 'transparent', whiskers: null, eye: 'button' },
   );
-  head.add(face.mesh);
+  head.add(face.mesh, ...createWear(RADII[1]));
 
   const pink = new THREE.MeshStandardMaterial({ color: '#f58d8b', roughness: 0.42 });
   const nose = at(new THREE.Group(), 0, -0.055, 0.575);

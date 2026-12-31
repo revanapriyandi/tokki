@@ -152,6 +152,14 @@ export type ModelPrice = {
   totals: Totals;
 };
 
+export type Reminder = {
+  id: string;
+  text: string;
+  /** `HH:MM`. */
+  time: string;
+  days: 'daily' | 'workdays' | 'weekend' | 'once';
+};
+
 export type Settings = {
   language: 'id' | 'en';
   theme: 'system' | 'light' | 'dark';
@@ -187,12 +195,31 @@ export type Settings = {
   mascot: 'always' | 'off' | 'minimized' | 'hidden';
   mascotKind: 'boss' | 'cool' | 'cute' | 'meme' | 'rabbit' | 'image';
   mascotCoat: 'black' | 'white' | 'gray' | 'orange';
+  /** Aksesori dari hadiah level. Kosong berarti polos. */
+  mascotWear: string;
   mascotSize: 'small' | 'medium' | 'large';
   mascotWalk: boolean;
   mascotDesk: boolean;
+  /** Hanya berlaku di Windows. Nol berarti mati. */
+  breakMinutes: number;
+  /** `HH:MM`, atau kosong bila mati. */
+  bedtime: string;
+  /** Hanya berlaku di Windows. */
+  remindDevice: boolean;
+  prayer: boolean;
+  prayerBefore: number;
+  /** Untuk jadwal salat dan cuaca. */
+  city: string;
+  reminders: Reminder[];
+  mascotHours: boolean;
+  mascotWeather: boolean;
   mascotTalks: boolean;
-  /** Yang menjawab obrolan, lewat CLI resminya. */
-  mascotAi: 'off' | 'claude' | 'codex';
+  /** Hanya berlaku di Windows. */
+  mascotLazes: boolean;
+  /** Yang menjawab obrolan, lewat CLI resminya. `auto` memakai yang terakhir dipakai. */
+  mascotAi: 'auto' | 'claude' | 'codex' | 'off';
+  /** Sapaan baru dari AI sekali sehari. */
+  mascotFresh: boolean;
   /** Kosong berarti semua akun yang sedang dipakai. */
   mascotAccount: string;
   prices: Record<string, Price>;
@@ -206,6 +233,46 @@ export type Calendar = {
   longest: number;
   /** Letak hari tersibuk di `days`. */
   busiest: number | null;
+};
+
+/** Token setiap proyek dan model per hari atau per jam. */
+export type ReplayTrack = { name: string; tool: string; tokens: number[] };
+export type Replay = {
+  steps: number[];
+  hourly: boolean;
+  projects: ReplayTrack[];
+  models: ReplayTrack[];
+};
+
+export type Rank = { name: string; tool: string; tokens: number };
+export type Recap = {
+  year: number;
+  totals: Totals;
+  sessions: number;
+  firstDay: number;
+  active: number;
+  longest: number;
+  busiestDay: number;
+  busiestTokens: number;
+  months: number[];
+  hours: number[];
+  tools: Rank[];
+  models: Rank[];
+  projects: Rank[];
+};
+
+/** Pengalaman di awal level ini dan di awal level berikutnya. */
+export type Level = { level: number; points: number; from: number; to: number };
+
+/** Satu sesi yang percakapannya memuat kata yang dicari. */
+export type Talk = {
+  session: string;
+  tool: string;
+  project: string;
+  at: number;
+  mine: boolean;
+  text: string;
+  count: number;
 };
 
 export type Measure = 'tokens' | 'cost';

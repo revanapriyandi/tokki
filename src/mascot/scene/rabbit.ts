@@ -7,6 +7,7 @@ import { at, blink, named, plain } from './parts';
 import { natureOf } from '../natures';
 import { bone, createRig, type Build } from './rig';
 import type { Character, Emotion } from './types';
+import { createWear } from './wear';
 
 const BUILD: Build = {
   hip: [0.22, 0.18, 0.08],
@@ -53,7 +54,7 @@ export function createRabbit(coatName: string): Character {
     },
     { eyeX: 118, eyeY: 240, line: coat.line, nose: coat.nose, whiskers: null, eye: 'round' },
   );
-  head.add(face.mesh);
+  head.add(face.mesh, ...createWear(HEAD_SCALE[1] + FUR));
 
   const ears = [-1, 1].map((side) => {
     const ear = named(at(new THREE.Group(), side * 0.22, 0.45, -0.02), `ear${side}`);

@@ -7,6 +7,7 @@ import { createRabbit } from './rabbit';
 import { PROFILE } from './rig';
 import { createSticker } from './sticker';
 import type { Character, Frame } from './types';
+import { putOn } from './wear';
 
 /** Laju gambar mengikuti kebutuhan, karena maskot bisa ada di layar seharian. */
 const FRAMES_PER_SECOND = { moving: 30, resting: 15, asleep: 8 };
@@ -63,6 +64,9 @@ export class Stage {
   private turn = 0;
   private facing = 0;
   private spin = 0;
+  private worn = '';
+  /** Berputar saat disentuh, terbuka di level tertentu. */
+  private twirls = false;
   private stand = 0;
   private step = 0;
   private stride = 0;
@@ -114,6 +118,7 @@ export class Stage {
       release(this.character.group);
     }
     this.character = next;
+    putOn(next.group, this.worn);
     this.actor.scale.setScalar(next.fit);
     this.actor.add(next.group);
     this.draw();
@@ -124,6 +129,14 @@ export class Stage {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.draw();
+  }
+
+  /** Aksesori di kepalanya. Kosong berarti polos. */
+  wear(name: string, twirls: boolean) {
+    this.worn = name;
+    this.twirls = twirls;
+    if (this.character) putOn(this.character.group, name);
     this.draw();
   }
 
@@ -224,7 +237,8 @@ export class Stage {
     // Menoleh ke arah jalan, tetapi wajahnya tetap terlihat.
     const profile = this.character.speed ? PROFILE : 0.95;
     this.facing += (this.state.walk * profile - this.facing) * 0.16;
-    this.character.group.rotation.y = this.spin + this.facing;
+    const twirl = this.twirls && poke > 0 ? (1 - poke ** 3) * 2 * Math.PI : 0;
+    this.character.group.rotation.y = this.spin + this.facing + twirl;
     this.particles.update(this.state.emotion, (time - this.started) / 1000);
     this.renderer.render(this.scene, this.camera);
   }

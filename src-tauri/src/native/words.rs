@@ -123,6 +123,11 @@ impl Words {
     }
 
     fn month_name(&self, time: DateTime<Local>) -> &'static str {
+        self.month(time.month0() as usize)
+    }
+
+    /// Nama bulan, mulai dari nol.
+    pub fn month(&self, index: usize) -> &'static str {
         const NAMES: [[&str; 12]; 2] = [
             [
                 "Januari",
@@ -153,7 +158,7 @@ impl Words {
                 "December",
             ],
         ];
-        NAMES[usize::from(self.english)][time.month0() as usize]
+        NAMES[usize::from(self.english)][index]
     }
 
     pub fn weekday_short(&self, time: i64) -> &'static str {

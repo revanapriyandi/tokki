@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use rusqlite::{Connection, OptionalExtension, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::reminder::Reminder;
 use crate::usage::pricing::Price;
 
 pub const MIN_INTERVAL_MINUTES: i64 = 30;
@@ -59,15 +60,37 @@ pub struct Settings {
     /// `boss`, `cool`, `cute`, `rabbit`, atau `image`.
     pub mascot_kind: String,
     pub mascot_coat: String,
+    /// Aksesori dari hadiah level. Kosong berarti polos.
+    pub mascot_wear: String,
     pub mascot_size: String,
     /// Sesekali berjalan sendiri di layar.
     pub mascot_walk: bool,
     /// Tunduk pada gravitasi: jatuh saat dilepas, dan di Windows juga naik ke jendela lain.
     pub mascot_desk: bool,
     /// Sesekali menyapa lebih dulu dengan kalimat bawaannya.
+    /// Lama bekerja tanpa jeda sebelum disuruh istirahat. Nol berarti mati.
+    pub break_minutes: u32,
+    /// `HH:MM`, atau kosong bila tidak diingatkan tidur.
+    pub bedtime: String,
+    /// Baterai hampir habis, memori penuh, dan laptop yang tidak pernah dimatikan.
+    pub remind_device: bool,
+    pub prayer: bool,
+    /// Menit sebelum waktunya. Nol berarti hanya tepat waktu.
+    pub prayer_before: u32,
+    /// Untuk jadwal salat dan cuaca, dari daftar di `prayer.rs`.
+    pub city: String,
+    pub reminders: Vec<Reminder>,
+    /// Topi tidur di malam hari.
+    pub mascot_hours: bool,
+    /// Payung saat hujan dan caping saat panas. Menanyakan cuaca kota itu ke Open-Meteo, jadi mati sejak awal.
+    pub mascot_weather: bool,
     pub mascot_talks: bool,
+    /// Membesar dan bermalasan di tengah layar saat laptopnya menganggur. Hanya di Windows.
+    pub mascot_lazes: bool,
     /// Yang menjawab obrolan: `off`, `claude`, atau `codex`, lewat CLI resminya.
     pub mascot_ai: String,
+    /// Sapaan baru dari AI sekali sehari. Memakai jatah akun, jadi mati sejak awal.
+    pub mascot_fresh: bool,
     /// Akun yang diikuti. Kosong berarti semua akun yang sedang dipakai.
     pub mascot_account: String,
     pub prices: BTreeMap<String, Price>,
@@ -107,11 +130,23 @@ impl Default for Settings {
             mascot: "minimized".into(),
             mascot_kind: "boss".into(),
             mascot_coat: "black".into(),
+            mascot_wear: String::new(),
             mascot_size: "medium".into(),
             mascot_walk: true,
             mascot_desk: true,
+            break_minutes: 60,
+            bedtime: "23:00".into(),
+            remind_device: true,
+            prayer: false,
+            prayer_before: 10,
+            city: "Jakarta".into(),
+            reminders: Vec::new(),
+            mascot_hours: true,
+            mascot_weather: false,
             mascot_talks: true,
-            mascot_ai: "off".into(),
+            mascot_lazes: true,
+            mascot_ai: "auto".into(),
+            mascot_fresh: false,
             mascot_account: String::new(),
             prices: BTreeMap::new(),
         }

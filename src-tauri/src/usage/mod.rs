@@ -10,6 +10,8 @@ pub mod price_list;
 pub mod price_update;
 pub mod pricing;
 pub mod range;
+pub mod recap;
+pub mod replay;
 pub mod session;
 pub mod summary;
 pub mod timeline;

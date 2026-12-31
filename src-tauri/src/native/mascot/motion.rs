@@ -2,7 +2,7 @@
 //! telinga dan ekornya tidak pernah melompat.
 
 use super::model::{Model, Place, combined, turned, wine_level, wine_surface};
-use super::rig::{HEAD_BACK, Rig, crouch, dangle};
+use super::rig::{HEAD_BACK, Rig, crouch, dangle, recline};
 use super::{Emotion, Frame, Kind};
 
 /// Lama pembauran antara dua perasaan.
@@ -178,6 +178,17 @@ impl Motion {
         }
     }
 
+    /// Aksesori sudah ada di modelnya dengan ukuran nol. Yang dipakai saja yang ditampilkan.
+    pub fn wear(&mut self, model: &Model, names: &[&str]) {
+        for (place, node) in self.rest.iter_mut().zip(&model.nodes) {
+            if let Some(one) = node.name.strip_prefix("wear-") {
+                place.scale = [if names.contains(&one) { 1.0 } else { 0.0 }; 3];
+            }
+        }
+        self.shown.clone_from(&self.rest);
+        self.before.clone_from(&self.rest);
+    }
+
     /// Jam geraknya diulang. Letak sekarang dibaurkan ke letak yang baru supaya tidak terlihat.
     pub fn rebase(&mut self, time: f32) {
         self.before.clone_from(&self.shown);
@@ -351,7 +362,7 @@ impl Motion {
             return;
         }
         let Some(group) = self.group else { return };
-        let Frame { time, walk, poke, land, swing, .. } = *frame;
+        let Frame { time, walk, poke, land, swing, laze, .. } = *frame;
         let stride = walk.abs();
         let air = ((time * HOPS_PER_SECOND).fract() * std::f32::consts::PI).sin();
         let squash = (0.24 - air).max(0.0) * 0.36 * stride + crouch(land) * 0.2;
@@ -359,6 +370,7 @@ impl Motion {
         places[group].at[1] = air * 0.2 * stride + jump;
         places[group].scale = [1.0 + squash, 1.0 - squash, 1.0 + squash];
         dangle(&mut places[group], facing, swing);
+        recline(&mut places[group], -laze);
     }
 }
 

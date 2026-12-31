@@ -5,43 +5,246 @@
         "Sedang apa? Laporkan.",
         "Saya lihat kamu sibuk. Bagus.",
         "Kopi saya mana?",
-        "Teruskan. Anggap saya tidak ada."
+        "Teruskan. Anggap saya tidak ada.",
+        "Laporan minggu ini sudah sampai mana?",
+        "Saya sedang berpikir. Jangan diganggu.",
+        "Kode yang rapi, hidup yang rapi.",
+        "Siapa yang mengizinkan bug itu masuk?",
+        "Saya tidak tidur. Saya menyusun strategi.",
+        "Jadwalkan rapat. Batalkan juga.",
+        "Kamu bekerja untuk saya, ingat itu.",
+        "Anggarannya aman? Bagus.",
+        "Saya suka orang yang menyelesaikan sesuatu.",
+        "Ruangan ini butuh jendela yang lebih besar.",
+        "Rencana cadangannya mana?",
+        "Hm. Lumayan."
       ],
       "busy": [
         "Sudah lama sekali kamu duduk di situ. Istirahat, ini perintah.",
-        "Rajin. Tapi karyawan yang sakit tidak berguna."
+        "Rajin. Tapi karyawan yang sakit tidak berguna.",
+        "Bahkan saya pun perlu berdiri sesekali.",
+        "Matamu merah. Pergi minum air.",
+        "Produktif itu termasuk tahu kapan berhenti."
       ],
-      "back": ["Dari mana saja? Saya menunggu.", "Akhirnya kembali. Rapat dimulai."],
-      "late": ["Sudah malam. Lembur tidak dibayar.", "Kantor tutup. Tidur."],
-      "hover": ["Ada perlu? Bicara.", "Jangan menunjuk-nunjuk."],
-      "done": ["Pekerjaan selesai. Periksa hasilnya.", "Beres. Tentu berkat saya."],
-      "lifted": ["Turunkan saya. Sekarang.", "Ini tidak sopan."],
-      "fell": ["Itu disengaja."]
+      "back": [
+        "Dari mana saja? Saya menunggu.",
+        "Akhirnya kembali. Rapat dimulai.",
+        "Kursimu masih hangat. Duduk.",
+        "Saya yang menjaga semuanya tadi.",
+        "Lima menit lagi saya potong gajimu."
+      ],
+      "late": [
+        "Sudah malam. Lembur tidak dibayar.",
+        "Kantor tutup. Tidur.",
+        "Besok pagi ada rapat. Dengan bantal.",
+        "Lampu kantor saya matikan sekarang.",
+        "Yang hebat pun tidur."
+      ],
+      "hover": [
+        "Ada perlu? Bicara.",
+        "Jangan menunjuk-nunjuk.",
+        "Buat janji dulu.",
+        "Kacamata ini mahal. Mundur.",
+        "Kamu menghalangi cahaya.",
+        "Cepat, waktu saya terbatas."
+      ],
+      "done": [
+        "Pekerjaan selesai. Periksa hasilnya.",
+        "Beres. Tentu berkat saya.",
+        "Selesai. Masukkan ke laporan.",
+        "Kerja bagus. Jangan besar kepala.",
+        "Satu lagi beres. Lanjut.",
+        "Tepat waktu. Saya terkesan sedikit."
+      ],
+      "lifted": [
+        "Turunkan saya. Sekarang.",
+        "Ini tidak sopan.",
+        "Saya punya kaki sendiri.",
+        "Awas gelasnya!",
+        "Ini akan saya catat."
+      ],
+      "fell": [
+        "Itu disengaja.",
+        "Lantainya yang bergeser.",
+        "Tidak ada yang melihat, paham?",
+        "Saya sedang memeriksa lantai."
+      ],
+      "leaving": ["Kamu memecat saya?", "Baik. Kirim pesangonnya."],
+      "battery": [
+        "Colokkan charger. Saya tidak rapat dalam gelap.",
+        "Dayanya habis. Kinerjamu juga nanti."
+      ],
+      "memory": [
+        "Terlalu banyak yang dibuka. Tutup sebagian.",
+        "Laptopmu sesak. Pecat beberapa tab."
+      ],
+      "uptime": [
+        "Mesin juga butuh cuti. Matikan dulu malam ini.",
+        "Berhari-hari menyala. Mulai ulang, ini perintah."
+      ],
+      "prayer": ["Rapat bisa menunggu. Ini tidak.", "Tinggalkan dulu pekerjaanmu. Silakan salat."],
+      "custom": ["Ini jadwalmu. Jangan terlambat.", "Saya sudah mencatatnya. Laksanakan."],
+      "rain": ["Hujan. Batalkan rapat di luar.", "Bawa payung. Jas ini mahal."],
+      "storm": ["Petir. Simpan pekerjaanmu sekarang.", "Cuaca buruk. Cadangkan berkasmu."],
+      "hot": ["Panas sekali. Mana kopi esnya?", "Siang ini terlalu panas untuk marah."],
+      "morning": ["Selamat pagi. Mulai dari yang tersulit.", "Pagi. Laporannya mana?"],
+      "noon": ["Jam makan siang. Jangan dilewatkan.", "Makan dulu. Orang lapar salah hitung."],
+      "evening": ["Sudah sore. Rapikan mejamu.", "Selesaikan satu lagi, lalu pulang."]
     },
     "cool": {
-      "chat": ["Sibuk?", "Ngapain?", "Aku lihat dari sini.", "Lanjut."],
-      "busy": ["Matamu. Istirahatkan.", "Lama. Berdiri dulu."],
-      "back": ["Oh. Kembali.", "Aman selama kamu pergi."],
-      "late": ["Larut. Tidur.", "Malam milikku. Bukan milikmu."],
-      "hover": ["Apa?", "Lihat apa?"],
-      "done": ["Selesai.", "Target beres."],
-      "lifted": ["Hei.", "Lepas."],
-      "fell": ["Tidak ada yang lihat."]
+      "chat": [
+        "Sibuk?",
+        "Ngapain?",
+        "Aku lihat dari sini.",
+        "Lanjut.",
+        "...",
+        "Angin berubah.",
+        "Aku di sini. Lanjutkan.",
+        "Sunyi itu bagus.",
+        "Satu tugas. Satu tebasan.",
+        "Jejakmu terbaca.",
+        "Tenang. Fokus.",
+        "Musiknya pas.",
+        "Jangan menoleh ke belakang.",
+        "Aku sudah melihat bug itu.",
+        "Bayangan tidak pernah lelah.",
+        "Hm."
+      ],
+      "busy": [
+        "Matamu. Istirahatkan.",
+        "Lama. Berdiri dulu.",
+        "Pedang pun perlu diasah.",
+        "Bahumu tegang. Lepaskan.",
+        "Istirahat. Lalu menyerang lagi."
+      ],
+      "back": [
+        "Oh. Kembali.",
+        "Aman selama kamu pergi.",
+        "Aku tahu kamu akan kembali.",
+        "Tidak ada yang lewat tadi.",
+        "Kamu terlambat."
+      ],
+      "late": [
+        "Larut. Tidur.",
+        "Malam milikku. Bukan milikmu.",
+        "Malam milikku. Kamu tidur.",
+        "Bulan sudah tinggi.",
+        "Cukup untuk hari ini."
+      ],
+      "hover": ["Apa?", "Lihat apa?", "Terlalu dekat.", "Aku melihatmu.", "Jangan.", "Apa."],
+      "done": [
+        "Selesai.",
+        "Target beres.",
+        "Selesai. Tanpa suara.",
+        "Target jatuh.",
+        "Bersih.",
+        "Berikutnya."
+      ],
+      "lifted": ["Hei.", "Lepas.", "Kamu berani juga.", "Aku membiarkanmu."],
+      "fell": ["Tidak ada yang lihat.", "Mendarat sempurna.", "Sesuai rencana.", "..."],
+      "leaving": ["Oh. Begitu.", "Jaga dirimu."],
+      "battery": ["Dayanya menipis. Cari sumber.", "Sebentar lagi gelap. Colokkan."],
+      "memory": [
+        "Terlalu penuh. Tebas yang tidak perlu.",
+        "Beban berat memperlambat. Tutup beberapa."
+      ],
+      "uptime": [
+        "Pedang yang tak pernah disarungkan akan tumpul. Matikan.",
+        "Berhari-hari tanpa jeda. Mulai ulang."
+      ],
+      "prayer": ["Waktunya tenang. Pergilah salat.", "Letakkan semuanya. Salat dulu."],
+      "custom": ["Waktunya tiba.", "Janjimu. Sekarang."],
+      "rain": ["Hujan menyembunyikan langkah.", "Payung. Lalu diam."],
+      "storm": ["Petir. Simpan pekerjaanmu.", "Badai datang. Bersiap."],
+      "hot": ["Panas. Cari bayangan.", "Matahari kejam hari ini. Minum."],
+      "morning": ["Pagi. Tarik napas.", "Fajar sudah lewat. Mulai."],
+      "noon": ["Siang. Isi tenaga.", "Makan. Lalu lanjut."],
+      "evening": ["Senja. Perlambat langkah.", "Hari hampir selesai."]
     },
     "cute": {
       "chat": [
         "Lagi apa? Aku boleh lihat?",
         "Sibuk banget, ya? Semangat!",
         "Aku kangen dielus...",
-        "Kamu hebat hari ini!"
+        "Kamu hebat hari ini!",
+        "Aku bantu doa ya!",
+        "Kamu suka warna apa? Aku suka semuanya!",
+        "Tadi aku lihat awan bentuk ikan!",
+        "Boleh peluk sebentar?",
+        "Hari ini kamu keren banget!",
+        "Aku lapar... kamu sudah makan?",
+        "Lihat, aku bisa melambai!",
+        "Kerjanya pelan-pelan saja, ya.",
+        "Kalau capek, bilang aku!",
+        "Aku hitung bintang, sudah sampai tiga!",
+        "Kamu teman favoritku!",
+        "Semangat, semangat!"
       ],
-      "busy": ["Kamu sudah lama kerja. Minum dulu, yuk!", "Istirahat sebentar, ya? Aku temani."],
-      "back": ["Yey, kamu kembali!", "Aku nungguin dari tadi, lho!"],
-      "late": ["Sudah malam, kok belum tidur?", "Hoaam... tidur bareng, yuk."],
-      "hover": ["Hihi, geli!", "Mau elus aku?"],
-      "done": ["Sudah selesai! Kita hebat!", "Hore, beres!"],
-      "lifted": ["Waa, aku terbang!", "Pelan-pelan, ya!"],
-      "fell": ["Aduh, pusing..."]
+      "busy": [
+        "Kamu sudah lama kerja. Minum dulu, yuk!",
+        "Istirahat sebentar, ya? Aku temani.",
+        "Minum dulu, yuk! Aku temani.",
+        "Matanya diistirahatkan sebentar, ya?",
+        "Ayo regangkan tangan bareng aku!"
+      ],
+      "back": [
+        "Yey, kamu kembali!",
+        "Aku nungguin dari tadi, lho!",
+        "Horeee kamu pulang!",
+        "Aku kangen! Lama banget!",
+        "Aku jaga mejamu tadi!"
+      ],
+      "late": [
+        "Sudah malam, kok belum tidur?",
+        "Hoaam... tidur bareng, yuk.",
+        "Hoaaam... bobo yuk.",
+        "Mimpi indah nanti, ya!",
+        "Besok kita main lagi!"
+      ],
+      "hover": [
+        "Hihi, geli!",
+        "Mau elus aku?",
+        "Mau elus? Boleh!",
+        "Hai hai hai!",
+        "Kamu manggil aku?"
+      ],
+      "done": [
+        "Sudah selesai! Kita hebat!",
+        "Hore, beres!",
+        "Yeay, selesai! Tepuk tangan!",
+        "Hebat! Aku bangga!",
+        "Beres! Boleh jajan?",
+        "Selesai! Kamu pintar!"
+      ],
+      "lifted": [
+        "Waa, aku terbang!",
+        "Pelan-pelan, ya!",
+        "Wiii, aku terbang!",
+        "Tinggi banget!",
+        "Jangan dilepas, ya?"
+      ],
+      "fell": ["Aduh, pusing...", "Aduh, pantatku...", "Lagi, lagi!", "Aku tidak nangis, kok!"],
+      "leaving": ["Jangan pergi, dong...", "Aku nakal, ya?"],
+      "battery": [
+        "Laptopnya lapar! Colokin charger, yuk!",
+        "Baterainya tinggal sedikit, aku takut gelap!"
+      ],
+      "memory": ["Laptopnya kekenyangan! Tutup beberapa, ya?", "Uuh, sesak! Kasihan laptopnya!"],
+      "uptime": [
+        "Laptopnya belum bobo berhari-hari! Matikan, ya?",
+        "Kasih laptopnya istirahat malam ini, yuk!"
+      ],
+      "prayer": ["Sudah waktunya salat, yuk siap-siap!", "Salat dulu, ya. Aku tunggu di sini!"],
+      "custom": ["Ting tong! Kamu minta diingatkan ini!", "Jangan lupa, ya! Aku ingat, lho!"],
+      "rain": ["Hujaaan! Aku punya payung!", "Dengar, tik tik tik! Hangat-hangat, ya!"],
+      "storm": [
+        "Huaa, petir! Peluk aku! Simpan kerjaanmu juga!",
+        "Langitnya marah! Aku ngumpet dulu!"
+      ],
+      "hot": ["Panaaas! Mau es krim!", "Minum yang banyak, ya! Panas banget!"],
+      "morning": ["Selamat pagi! Sudah sarapan?", "Pagi, pagi! Hari baru, semangat!"],
+      "noon": ["Makan siang, yuk! Aku mau ikan!", "Perutku bunyi! Kamu juga?"],
+      "evening": ["Sore! Kamu sudah hebat hari ini!", "Langitnya oranye, cantik!"]
     },
     "meme": {
       "chat": [
@@ -49,30 +252,171 @@
         "Sibuk bangettt gitu.",
         "Woi. Gue bosen.",
         "Itu ngerjain apa? Serius amat.",
-        "Gue barusan nggak ngapa-ngapain kok."
+        "Gue barusan nggak ngapa-ngapain kok.",
+        "Gue barusan mikirin utang siapa ya.",
+        "Itu tab dibuka semua buat apaan?",
+        "Kerja mulu, kaya kagak.",
+        "Bug-nya bukan salah gue ya.",
+        "Gue mah tim rebahan.",
+        "Lo ngetik apa marah-marah?",
+        "Jangan lupa bernapas, bro.",
+        "Ada makanan gak? Nanya doang.",
+        "Gue liatin dari tadi, gak kelar-kelar.",
+        "Fokus dong. Eh, liat gue dulu.",
+        "Kalau error, senyumin aja.",
+        "Santai, dunia belum kiamat."
       ],
-      "busy": ["Buset, dari tadi nggak berdiri. Pantat lo aman?", "Kerja mulu. Kaya juga belum."],
-      "back": ["Nah, nongol juga. Tadi gue yang jaga.", "Lama amat. Nyasar ya?"],
-      "late": ["Jam segini masih melek? Sama dong.", "Tidur woi. Besok kesiangan, nyalahin gue."],
-      "hover": ["Apa liat-liat?", "Mau colek? Bayar."],
-      "done": ["Kelar! Gue yang kerja, lo yang dipuji.", "Beres. Jangan dicek, percaya aja."],
-      "lifted": ["WOI TURUNIN GUE!", "Eh, eh, eh!"],
-      "fell": ["Lantainya yang salah."]
+      "busy": [
+        "Buset, dari tadi nggak berdiri. Pantat lo aman?",
+        "Kerja mulu. Kaya juga belum.",
+        "Woi, pantat lo gak panas?",
+        "Istirahat napa, gue aja capek liatnya.",
+        "Lo manusia apa server?"
+      ],
+      "back": [
+        "Nah, nongol juga. Tadi gue yang jaga.",
+        "Lama amat. Nyasar ya?",
+        "Lah, balik lagi dia.",
+        "Dari mana lo? Kok gak bawa oleh-oleh?",
+        "Gue kira lo resign."
+      ],
+      "late": [
+        "Jam segini masih melek? Sama dong.",
+        "Tidur woi. Besok kesiangan, nyalahin gue.",
+        "Tidur woi, besok nyesel.",
+        "Begadang mulu, mata panda.",
+        "Jam segini cuma maling yang melek."
+      ],
+      "hover": [
+        "Apa liat-liat?",
+        "Mau colek? Bayar.",
+        "Apaan sih colek-colek.",
+        "Bayar kalau mau pegang.",
+        "Lo naksir gue ya?",
+        "Minggir, gue lagi keren."
+      ],
+      "done": [
+        "Kelar! Gue yang kerja, lo yang dipuji.",
+        "Beres. Jangan dicek, percaya aja.",
+        "Kelar juga akhirnya, buset.",
+        "Tuh kan, bisa kalau niat.",
+        "Selesai! Traktir gue.",
+        "Mantap. Sekarang rebahan."
+      ],
+      "lifted": [
+        "WOI TURUNIN GUE!",
+        "Eh, eh, eh!",
+        "Turunin gak?!",
+        "Eh eh eh, mabok gue!",
+        "Lo pikir gue balon?"
+      ],
+      "fell": ["Lantainya yang salah.", "Bangke, sakit.", "Lo sengaja ya?", "Gue tuntut lo."],
+      "leaving": ["Lah, gue diusir?", "Yaudah. Gue juga sibuk."],
+      "battery": [
+        "Woi, colok! Keburu mati, nangis lo.",
+        "Baterai lo sekarat, sama kayak dompet gue."
+      ],
+      "memory": ["RAM lo penuh, bro. Tab segitu buat apa?", "Laptop lo ngos-ngosan. Tutup napa."],
+      "uptime": [
+        "Laptop lo gak dimatiin berhari-hari. Kejam lo.",
+        "Matiin dulu, kasihan. Dia juga pengen rebahan."
+      ],
+      "prayer": [
+        "Udah waktunya salat. Yuk, kerjaan bisa nunggu.",
+        "Salat dulu, bro. Gue jagain laptop lo."
+      ],
+      "custom": ["Nih, lo sendiri yang minta diingetin.", "Jangan pura-pura lupa. Kerjain."],
+      "rain": ["Hujan, bro. Enaknya makan mi rebus.", "Jemuran lo udah diangkat belum?"],
+      "storm": ["Buset petir! Save dulu kerjaan lo!", "Colokan cabut kalau perlu, serem banget."],
+      "hot": ["Panas banget, gue meleleh nih.", "Es teh mana es teh?"],
+      "morning": ["Pagi. Masih ngantuk kan lo? Sama.", "Bangun, bro. Duit gak nyari sendiri."],
+      "noon": ["Makan siang, gue laper liatin lo.", "Isi perut dulu, baru isi bug."],
+      "evening": ["Udah sore, masih aja lo di situ.", "Mandi sana, udah sore."]
     },
     "rabbit": {
       "chat": [
         "Um... lagi sibuk, ya?",
         "Aku nggak ganggu, kan?",
         "Boleh aku di sini sebentar?",
-        "Eh, itu kelihatannya susah."
+        "Eh, itu kelihatannya susah.",
+        "Um... kamu baik-baik saja?",
+        "Aku diam saja di sini, ya.",
+        "Wortelku tinggal satu...",
+        "Maaf kalau aku ganggu.",
+        "Tadi ada suara... bukan kamu, kan?",
+        "Aku suka saat kamu mengetik pelan.",
+        "Boleh aku duduk dekat sini?",
+        "Kamu... rajin sekali.",
+        "Telingaku dengar kipas komputermu.",
+        "Aku latihan melompat, jangan lihat!",
+        "E-eh, hai...",
+        "Semoga harimu lembut."
       ],
-      "busy": ["Anu... kamu belum istirahat dari tadi.", "Matamu nggak capek? Aku khawatir."],
-      "back": ["Ah! K-kamu kembali.", "Tadi sepi sekali..."],
-      "late": ["Sudah larut... aku agak takut gelap.", "Um, tidur dulu, ya?"],
-      "hover": ["Eh! K-kaget.", "J-jangan dekat-dekat dulu."],
-      "done": ["Anu, sudah selesai...", "B-berhasil!"],
-      "lifted": ["Tinggi sekali!", "T-tolong turunkan!"],
-      "fell": ["Uuh... aku nggak apa-apa."]
+      "busy": [
+        "Anu... kamu belum istirahat dari tadi.",
+        "Matamu nggak capek? Aku khawatir.",
+        "Um, sudah lama... istirahat, ya?",
+        "Aku khawatir kamu capek.",
+        "Minum air dulu... kalau mau."
+      ],
+      "back": [
+        "Ah! K-kamu kembali.",
+        "Tadi sepi sekali...",
+        "Syukurlah kamu kembali.",
+        "Aku... menunggu dari tadi.",
+        "Kukira kamu lupa sama aku."
+      ],
+      "late": [
+        "Sudah larut... aku agak takut gelap.",
+        "Um, tidur dulu, ya?",
+        "Gelap... ayo tidur?",
+        "Aku takut kalau kemalaman.",
+        "Besok masih ada, kok..."
+      ],
+      "hover": [
+        "Eh! K-kaget.",
+        "J-jangan dekat-dekat dulu.",
+        "Eep! K-kaget aku.",
+        "J-jangan lihat terus...",
+        "Um... iya?",
+        "Tanganmu dingin tidak?"
+      ],
+      "done": [
+        "Anu, sudah selesai...",
+        "B-berhasil!",
+        "Selesai... kamu hebat.",
+        "Um, sudah jadi. Benar, kan?",
+        "Aku ikut senang...",
+        "Beres. Aku boleh lompat?"
+      ],
+      "lifted": [
+        "Tinggi sekali!",
+        "T-tolong turunkan!",
+        "Hiii, tinggi!",
+        "P-pelan-pelan...",
+        "Aku pegangan, ya?"
+      ],
+      "fell": [
+        "Uuh... aku nggak apa-apa.",
+        "Aku tidak apa-apa... mungkin.",
+        "Untung empuk.",
+        "M-maaf, aku jatuh."
+      ],
+      "leaving": ["K-kenapa?", "Aku akan kangen..."],
+      "battery": ["Um, baterainya hampir habis... dicolok, ya?", "Aku takut kalau nanti gelap..."],
+      "memory": ["Laptopnya sesak... tutup sedikit, ya?", "Um, terlalu banyak yang terbuka..."],
+      "uptime": [
+        "Laptopnya belum tidur berhari-hari... kasihan.",
+        "Boleh dimatikan dulu malam ini?"
+      ],
+      "prayer": ["Um, sudah waktunya salat...", "Salat dulu, ya. Aku menunggu pelan-pelan."],
+      "custom": ["Um... kamu minta diingatkan ini.", "Maaf mengganggu... sudah waktunya."],
+      "rain": ["Hujan... aku suka suaranya.", "Jangan kehujanan, ya..."],
+      "storm": ["P-petir! Aku sembunyi di balik kamu...", "S-simpan pekerjaanmu, ya? Aku takut."],
+      "hot": ["Um, panas... kamu sudah minum?", "Buluku gerah..."],
+      "morning": ["Selamat pagi... tidurmu nyenyak?", "Um, pagi. Pelan-pelan saja, ya."],
+      "noon": ["Sudah siang... makan, ya?", "Aku punya wortel, kalau kamu mau."],
+      "evening": ["Sudah sore... kamu pasti lelah.", "Langitnya lembut sekali."]
     }
   },
   "en": {
@@ -81,46 +425,235 @@
         "What are you doing? Report.",
         "I see you are busy. Good.",
         "Where is my coffee?",
-        "Carry on. Pretend I am not here."
+        "Carry on. Pretend I am not here.",
+        "Where is this week's report?",
+        "I am thinking. Do not interrupt.",
+        "Tidy code, tidy life.",
+        "Who approved that bug?",
+        "I was not asleep. I was strategizing.",
+        "Schedule a meeting. Then cancel it.",
+        "You work for me. Remember that.",
+        "Is the budget safe? Good.",
+        "I like people who finish things.",
+        "This office needs a bigger window.",
+        "Where is the backup plan?",
+        "Hm. Acceptable."
       ],
       "busy": [
         "You have been sitting there for ages. Take a break, that is an order.",
-        "Diligent. But a sick employee is no use to me."
+        "Diligent. But a sick employee is no use to me.",
+        "Even I stand up now and then.",
+        "Your eyes are red. Go drink water.",
+        "Knowing when to stop is a skill."
       ],
-      "back": ["Where have you been? I was waiting.", "Back at last. The meeting begins."],
-      "late": ["It is late. Overtime is unpaid.", "The office is closed. Sleep."],
-      "hover": ["Need something? Speak.", "Do not point at me."],
-      "done": ["The work is done. Check it.", "Finished. Thanks to me, of course."],
-      "lifted": ["Put me down. Now.", "This is most improper."],
-      "fell": ["That was intentional."]
+      "back": [
+        "Where have you been? I was waiting.",
+        "Back at last. The meeting begins.",
+        "Your chair is still warm. Sit.",
+        "I ran everything while you were out.",
+        "Five more minutes and I'd dock your pay."
+      ],
+      "late": [
+        "It is late. Overtime is unpaid.",
+        "The office is closed. Sleep.",
+        "You have a meeting. With a pillow.",
+        "I am turning off the office lights.",
+        "Even the great ones sleep."
+      ],
+      "hover": [
+        "Need something? Speak.",
+        "Do not point at me.",
+        "Make an appointment first.",
+        "These glasses are expensive. Step back.",
+        "You are blocking my light.",
+        "Quickly. My time is limited."
+      ],
+      "done": [
+        "The work is done. Check it.",
+        "Finished. Thanks to me, of course.",
+        "Done. Put it in the report.",
+        "Good work. Don't get cocky.",
+        "One more finished. Continue.",
+        "On time. I am mildly impressed."
+      ],
+      "lifted": [
+        "Put me down. Now.",
+        "This is most improper.",
+        "I have legs, you know.",
+        "Mind the glass!",
+        "I am writing this down."
+      ],
+      "fell": [
+        "That was intentional.",
+        "The floor moved.",
+        "Nobody saw that. Understood?",
+        "I was inspecting the floor."
+      ],
+      "leaving": ["You are firing me?", "Fine. Send my severance."],
+      "battery": [
+        "Plug it in. I do not hold meetings in the dark.",
+        "Power is running out. So will your output."
+      ],
+      "memory": ["Too much is open. Close some of it.", "Your laptop is packed. Fire a few tabs."],
+      "uptime": [
+        "Machines need leave too. Shut it down tonight.",
+        "On for days. Restart it. That is an order."
+      ],
+      "prayer": ["Meetings can wait. This cannot.", "Put the work down. Go and pray."],
+      "custom": ["This is on your schedule. Do not be late.", "I wrote it down. Get to it."],
+      "rain": ["Rain. Cancel the outdoor meeting.", "Take an umbrella. This suit is expensive."],
+      "storm": ["Lightning. Save your work now.", "Bad weather. Back up your files."],
+      "hot": ["Far too hot. Where is my iced coffee?", "It is too hot to be angry."],
+      "morning": ["Good morning. Start with the hardest thing.", "Morning. Where is the report?"],
+      "noon": ["Lunch. Do not skip it.", "Eat first. Hungry people miscount."],
+      "evening": ["It is late afternoon. Tidy your desk.", "Finish one more, then go home."]
     },
     "cool": {
-      "chat": ["Busy?", "What now?", "I see you.", "Go on."],
-      "busy": ["Your eyes. Rest them.", "Too long. Stand up."],
-      "back": ["Oh. You are back.", "All quiet while you were gone."],
-      "late": ["Late. Sleep.", "The night is mine. Not yours."],
-      "hover": ["What?", "Looking at something?"],
-      "done": ["Done.", "Target cleared."],
-      "lifted": ["Hey.", "Let go."],
-      "fell": ["Nobody saw that."]
+      "chat": [
+        "Busy?",
+        "What now?",
+        "I see you.",
+        "Go on.",
+        "...",
+        "The wind has changed.",
+        "I'm here. Carry on.",
+        "Silence is good.",
+        "One task. One strike.",
+        "I can read your tracks.",
+        "Calm. Focus.",
+        "Good track, this one.",
+        "Don't look back.",
+        "I already saw that bug.",
+        "Shadows never tire.",
+        "Hm."
+      ],
+      "busy": [
+        "Your eyes. Rest them.",
+        "Too long. Stand up.",
+        "Even blades need sharpening.",
+        "Your shoulders are tense. Let go.",
+        "Rest. Then strike again."
+      ],
+      "back": [
+        "Oh. You are back.",
+        "All quiet while you were gone.",
+        "I knew you'd return.",
+        "Nobody got past me.",
+        "You're late."
+      ],
+      "late": [
+        "Late. Sleep.",
+        "The night is mine. Not yours.",
+        "The night is mine. You sleep.",
+        "The moon is high.",
+        "Enough for today."
+      ],
+      "hover": ["What?", "Looking at something?", "Too close.", "I see you.", "Don't.", "What."],
+      "done": [
+        "Done.",
+        "Target cleared.",
+        "Finished. Not a sound.",
+        "Target down.",
+        "Clean.",
+        "Next."
+      ],
+      "lifted": ["Hey.", "Let go.", "Bold of you.", "I'm allowing this."],
+      "fell": ["Nobody saw that.", "Perfect landing.", "As planned.", "..."],
+      "leaving": ["Oh. I see.", "Take care."],
+      "battery": ["Power is fading. Find a source.", "Dark soon. Plug in."],
+      "memory": ["Too full. Cut what you don't need.", "Weight slows you. Close a few."],
+      "uptime": ["A blade never sheathed goes dull. Shut it down.", "Days without pause. Restart."],
+      "prayer": ["Time for stillness. Go pray.", "Set it all down. Pray first."],
+      "custom": ["It is time.", "Your promise. Now."],
+      "rain": ["Rain hides footsteps.", "Umbrella. Then silence."],
+      "storm": ["Lightning. Save your work.", "A storm is coming. Be ready."],
+      "hot": ["Hot. Find shade.", "The sun is cruel today. Drink."],
+      "morning": ["Morning. Breathe.", "Dawn has passed. Begin."],
+      "noon": ["Midday. Refuel.", "Eat. Then continue."],
+      "evening": ["Dusk. Slow your steps.", "The day is nearly done."]
     },
     "cute": {
       "chat": [
         "What are you up to? Can I see?",
         "So busy! You can do it!",
         "I miss being petted...",
-        "You are doing great today!"
+        "You are doing great today!",
+        "I'm cheering for you!",
+        "What's your favorite color? I like all of them!",
+        "I saw a cloud shaped like a fish!",
+        "Can I have a tiny hug?",
+        "You look amazing today!",
+        "I'm hungry... did you eat?",
+        "Look, I can wave!",
+        "Take it slow, okay?",
+        "Tell me if you get tired!",
+        "I counted three whole stars!",
+        "You're my favorite person!",
+        "Go, go, go!"
       ],
       "busy": [
         "You have worked so long. Let's get some water!",
-        "A little break? I will keep you company."
+        "A little break? I will keep you company.",
+        "Water break! I'll come along!",
+        "Rest your eyes a little, okay?",
+        "Let's stretch our arms together!"
       ],
-      "back": ["Yay, you are back!", "I waited the whole time!"],
-      "late": ["It is so late, still awake?", "Yawn... let's go to sleep."],
-      "hover": ["Hihi, that tickles!", "Do you want to pet me?"],
-      "done": ["All done! We are great!", "Hooray, finished!"],
-      "lifted": ["Whee, I am flying!", "Gently, please!"],
-      "fell": ["Ow, so dizzy..."]
+      "back": [
+        "Yay, you are back!",
+        "I waited the whole time!",
+        "Yaaay, you're home!",
+        "I missed you! That was forever!",
+        "I guarded your desk!"
+      ],
+      "late": [
+        "It is so late, still awake?",
+        "Yawn... let's go to sleep.",
+        "Yaaawn... bedtime?",
+        "Sweet dreams later!",
+        "We'll play again tomorrow!"
+      ],
+      "hover": [
+        "Hihi, that tickles!",
+        "Do you want to pet me?",
+        "Hee hee, that tickles!",
+        "Wanna pet me? You can!",
+        "Hi hi hi!",
+        "Did you call me?"
+      ],
+      "done": [
+        "All done! We are great!",
+        "Hooray, finished!",
+        "Yay, all done! Clap clap!",
+        "Wow! I'm so proud!",
+        "Finished! Snack time?",
+        "Done! You're so smart!"
+      ],
+      "lifted": [
+        "Whee, I am flying!",
+        "Gently, please!",
+        "Wheee, I'm flying!",
+        "So high up!",
+        "Don't let go, okay?"
+      ],
+      "fell": ["Ow, so dizzy...", "Ow, my bottom...", "Again, again!", "I'm not crying!"],
+      "leaving": ["Please don't go...", "Was I naughty?"],
+      "battery": [
+        "Your laptop is hungry! Plug it in!",
+        "Only a little battery left, I'm scared of the dark!"
+      ],
+      "memory": ["Your laptop is stuffed! Close a few?", "Ooh, so crowded! Poor laptop!"],
+      "uptime": [
+        "Your laptop hasn't slept for days! Turn it off?",
+        "Let the laptop rest tonight, okay?"
+      ],
+      "prayer": ["It's prayer time, let's get ready!", "Pray first, okay? I'll wait right here!"],
+      "custom": ["Ding dong! You asked me to remind you!", "Don't forget! I remembered!"],
+      "rain": ["It's raining! I have an umbrella!", "Hear that? Pitter patter! Stay warm!"],
+      "storm": ["Waah, thunder! Hug me! Save your work too!", "The sky is angry! I'm hiding!"],
+      "hot": ["So hooot! I want ice cream!", "Drink lots! It's super hot!"],
+      "morning": ["Good morning! Had breakfast?", "Morning, morning! A brand new day!"],
+      "noon": ["Lunch time! I want fish!", "My tummy rumbled! Yours too?"],
+      "evening": ["Hello, evening! You did great today!", "The sky is orange, so pretty!"]
     },
     "meme": {
       "chat": [
@@ -128,36 +661,162 @@
         "Sooo busy, huh.",
         "Hey. I am bored.",
         "What is that? Looks way too serious.",
-        "I totally did not do anything just now."
+        "I totally did not do anything just now.",
+        "Just remembered someone owes me money.",
+        "Why do you have that many tabs?",
+        "All that work and still broke.",
+        "That bug was not me, by the way.",
+        "I'm on team lying down.",
+        "You typing or fighting the keyboard?",
+        "Don't forget to breathe, bro.",
+        "Got any food? Just asking.",
+        "Been watching you. Still not done, huh.",
+        "Focus. Wait, look at me first.",
+        "If it errors, just smile.",
+        "Chill, the world's still here."
       ],
       "busy": [
         "You have not stood up once. Is your butt okay?",
-        "All this work and still not rich."
+        "All this work and still not rich.",
+        "Dude, is your butt okay?",
+        "Take a break, I'm tired just watching.",
+        "Are you a person or a server?"
       ],
-      "back": ["Oh, look who is back. I kept watch.", "That took forever."],
-      "late": ["Still awake? Same.", "Go to bed. Don't blame me tomorrow."],
-      "hover": ["What are you looking at?", "Poking costs extra."],
+      "back": [
+        "Oh, look who is back. I kept watch.",
+        "That took forever.",
+        "Oh look who crawled back.",
+        "Where were you? No snacks?",
+        "Thought you quit."
+      ],
+      "late": [
+        "Still awake? Same.",
+        "Go to bed. Don't blame me tomorrow.",
+        "Go to sleep, you'll regret this.",
+        "Up late again, panda eyes.",
+        "Only burglars are awake now."
+      ],
+      "hover": [
+        "What are you looking at?",
+        "Poking costs extra.",
+        "Quit poking me.",
+        "Touching costs extra.",
+        "You got a crush on me?",
+        "Move, I'm being cool."
+      ],
       "done": [
         "Done! I did the work, you get the praise.",
-        "Finished. Don't check it, just trust me."
+        "Finished. Don't check it, just trust me.",
+        "Finally. Jeez.",
+        "See? You can when you try.",
+        "Done! You're buying.",
+        "Nice. Now we nap."
       ],
-      "lifted": ["HEY, PUT ME DOWN!", "Whoa, whoa, whoa!"],
-      "fell": ["The floor started it."]
+      "lifted": [
+        "HEY, PUT ME DOWN!",
+        "Whoa, whoa, whoa!",
+        "Put me down?!",
+        "Whoa whoa, I'm gonna hurl!",
+        "Do I look like a balloon?"
+      ],
+      "fell": ["The floor started it.", "Ow. Rude.", "You did that on purpose.", "I'm suing."],
+      "leaving": ["Wait, I'm getting kicked out?", "Whatever. I'm busy anyway."],
+      "battery": ["Dude, plug it in before you cry.", "Your battery is dying, like my wallet."],
+      "memory": [
+        "Your RAM is full, bro. Why so many tabs?",
+        "Your laptop is wheezing. Close something."
+      ],
+      "uptime": ["You haven't shut it down in days. Cruel.", "Turn it off, it wants a nap too."],
+      "prayer": ["It's prayer time. Work can wait.", "Go pray, bro. I'll watch your laptop."],
+      "custom": ["Here, you asked for this one.", "Don't act like you forgot. Do it."],
+      "rain": ["Rain, bro. Perfect for noodles.", "Did you bring the laundry in?"],
+      "storm": ["Whoa, lightning! Save your stuff!", "Unplug if you have to, that's scary."],
+      "hot": ["So hot I'm melting here.", "Iced tea. Where is it?"],
+      "morning": ["Morning. Still sleepy? Same.", "Get up, bro. Money won't earn itself."],
+      "noon": ["Lunch. Watching you makes me hungry.", "Fill the belly before the bug list."],
+      "evening": ["It's evening and you're still there.", "Go shower, it's evening."]
     },
     "rabbit": {
       "chat": [
         "Um... are you busy?",
         "I am not bothering you, am I?",
         "May I stay here a while?",
-        "Oh, that looks difficult."
+        "Oh, that looks difficult.",
+        "Um... are you doing okay?",
+        "I'll just sit here quietly.",
+        "I only have one carrot left...",
+        "Sorry if I'm bothering you.",
+        "I heard a noise... was that you?",
+        "I like it when you type softly.",
+        "May I sit near you?",
+        "You... work so hard.",
+        "I can hear your computer's fan.",
+        "I'm practicing jumps, don't look!",
+        "O-oh, hi...",
+        "I hope your day is gentle."
       ],
-      "busy": ["Um... you have not rested at all.", "Aren't your eyes tired? I worry."],
-      "back": ["Ah! Y-you are back.", "It was so quiet..."],
-      "late": ["It is late... I am a bit scared of the dark.", "Um, maybe sleep first?"],
-      "hover": ["Eek! Y-you startled me.", "N-not so close yet."],
-      "done": ["Um, it is finished...", "I-it worked!"],
-      "lifted": ["So high up!", "P-please put me down!"],
-      "fell": ["Oof... I am fine."]
+      "busy": [
+        "Um... you have not rested at all.",
+        "Aren't your eyes tired? I worry.",
+        "Um, it's been a while... rest?",
+        "I worry you're tired.",
+        "Maybe some water... if you like."
+      ],
+      "back": [
+        "Ah! Y-you are back.",
+        "It was so quiet...",
+        "Oh good, you came back.",
+        "I... was waiting.",
+        "I thought you forgot me."
+      ],
+      "late": [
+        "It is late... I am a bit scared of the dark.",
+        "Um, maybe sleep first?",
+        "It's dark... shall we sleep?",
+        "Late nights scare me a little.",
+        "There's always tomorrow..."
+      ],
+      "hover": [
+        "Eek! Y-you startled me.",
+        "N-not so close yet.",
+        "Eep! Y-you startled me.",
+        "D-don't stare...",
+        "Um... yes?",
+        "Are your hands cold?"
+      ],
+      "done": [
+        "Um, it is finished...",
+        "I-it worked!",
+        "It's done... you're great.",
+        "Um, finished. Is it right?",
+        "I'm happy too...",
+        "Done. May I hop?"
+      ],
+      "lifted": [
+        "So high up!",
+        "P-please put me down!",
+        "Eek, so high!",
+        "G-gently, please...",
+        "I'll hold on, okay?"
+      ],
+      "fell": [
+        "Oof... I am fine.",
+        "I'm okay... I think.",
+        "Good thing it was soft.",
+        "S-sorry, I fell."
+      ],
+      "leaving": ["W-why?", "I will miss you..."],
+      "battery": ["Um, the battery is almost gone... plug it in?", "I'm scared it'll get dark..."],
+      "memory": ["It's a bit crowded... close some?", "Um, so many things are open..."],
+      "uptime": ["It hasn't slept for days... poor thing.", "Could you shut it down tonight?"],
+      "prayer": ["Um, it's prayer time...", "Pray first, okay? I'll wait quietly."],
+      "custom": ["Um... you asked me to remind you.", "Sorry to bother you... it's time."],
+      "rain": ["Rain... I like how it sounds.", "Don't get wet, okay?"],
+      "storm": ["Th-thunder! I'll hide behind you...", "S-save your work? I'm scared."],
+      "hot": ["Um, it's hot... did you drink?", "My fur is so warm..."],
+      "morning": ["Good morning... did you sleep well?", "Um, morning. Take it slowly."],
+      "noon": ["It's midday... will you eat?", "I have a carrot, if you'd like."],
+      "evening": ["It's evening... you must be tired.", "The sky is so soft."]
     }
   }
 }

@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { useCallback } from 'react';
-import { useText, type Key } from '@/i18n';
+import { usePeriod } from '@/hooks/usePeriod';
+import { useText } from '@/i18n';
 import { isoDay } from '@/lib/format';
 import { sceneOf } from '@/lib/motion';
 import type { Filter, Group, Summary } from '@/lib/types';
@@ -35,10 +36,8 @@ export function OverviewView({
   onSession,
   ...actions
 }: Props) {
-  const { t, f } = useText();
-  const period = filter.day
-    ? f.weekday(new Date(`${filter.day}T00:00`).getTime())
-    : t(`range.${filter.days}` as Key);
+  const { t } = useText();
+  const period = usePeriod(filter);
   const { onView } = actions;
   // Pemakaian tanpa folder tidak bisa disaring menurut proyek, jadi alatnya yang dipakai.
   const openProject = useCallback(

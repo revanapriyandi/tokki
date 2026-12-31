@@ -19,7 +19,7 @@ pub fn root() -> PathBuf {
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct State {
     session: String,
-    project: String,
+    pub project: String,
 }
 
 /// Folder proyek hanya tercatat di berkas `.project_root`, di atas folder `chats`.

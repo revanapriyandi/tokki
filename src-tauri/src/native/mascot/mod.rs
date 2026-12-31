@@ -1,10 +1,12 @@
 //! Maskot 3D di Windows, digambar Direct3D 11 tanpa WebView2. Modelnya diekspor dari `src/mascot/scene`
 //! dengan `scripts/export-mascots.mjs`, sedangkan gerak dan wajahnya mengikuti berkas yang sama di sana.
 
+pub mod actor;
 mod body;
 mod bubble;
 mod face;
-mod gpu;
+pub mod gpu;
+mod laze;
 mod ledges;
 mod model;
 mod motion;
@@ -13,8 +15,9 @@ mod orders;
 mod pen;
 mod rig;
 mod signs;
-mod speech;
+pub mod speech;
 mod talk;
+pub use talk::idle_seconds;
 mod temper;
 #[cfg(test)]
 mod tests;
@@ -57,6 +60,18 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Namanya di pengaturan dan di berkas kalimatnya.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Boss => "boss",
+            Self::Cool => "cool",
+            Self::Cute => "cute",
+            Self::Meme => "meme",
+            Self::Rabbit => "rabbit",
+            Self::Sticker => "image",
+        }
+    }
+
     pub fn named(name: &str) -> Self {
         match name {
             "cool" => Self::Cool,
@@ -96,4 +111,8 @@ pub struct Frame {
     pub swing: f32,
     /// 0 santai, 1 mengetik di laptop. Hanya saat duduk.
     pub work: f32,
+    /// 0 biasa, 1 berbaring miring sambil menyangga kepala.
+    pub laze: f32,
+    /// Besarnya di dalam jendela, dihitung dari telapaknya.
+    pub grow: f32,
 }

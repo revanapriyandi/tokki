@@ -43,12 +43,25 @@
         "languages": [
           "English",
           "Indonesian"
-        ]
+        ],
+        "customLanguageFiles": {
+          "Indonesian": "installer/Indonesian.nsh"
+        },
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "installer/sidebar.bmp",
+        "headerImage": "installer/header.bmp",
+        "uninstallerHeaderImage": "installer/header.bmp",
+        "installerHooks": "installer/hooks.nsh"
       }
     },
+    "publisher": "Rnevio",
+    "homepage": "https://github.com/revanapriyandi/tokki",
+    "copyright": "© 2026 Tokki contributors",
     "license": "MIT",
     "category": "DeveloperTool",
     "shortDescription": "A meter for your AI accounts",
+    "longDescription": "See tokens, API-equivalent cost, remaining limits, and connection status for Claude Code, Codex, and other AI tools. Tokki reads the logs already on your computer.",
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "11.0"

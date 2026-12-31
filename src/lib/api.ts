@@ -17,6 +17,10 @@ import type {
   SessionContext,
   SessionDetail,
   SyncStatus,
+  Level,
+  Recap,
+  Replay,
+  Talk,
 } from './types';
 
 export const api = {
@@ -38,6 +42,17 @@ export const api = {
   weeklyReport: (ago: number) => invoke<Summary>('weekly_report', { ago }),
   /** Pemakaian per hari selama satu tahun. */
   usageCalendar: () => invoke<Calendar>('usage_calendar'),
+  yearRecap: () => invoke<Recap | null>('year_recap'),
+  usageReplay: (filter: Filter) => invoke<Replay>('usage_replay', { filter }),
+  mascotLevel: () => invoke<Level>('mascot_level'),
+  /** Aksesori yang sedang dipakai, dipisah spasi. */
+  mascotGear: () => invoke<string>('mascot_gear'),
+  /** Kota yang dikenal, dan lima waktu salat hari ini di kota pilihan. */
+  prayerTimes: () => invoke<[string[], string[]]>('prayer_times'),
+  /** Kalimat yang sudah lama tidak diucapkan. */
+  mascotLine: (occasion: string) => invoke<string | null>('mascot_line', { occasion }),
+  /** `null` bila sudah digantikan pencarian yang lebih baru. */
+  searchTalks: (query: string) => invoke<Talk[] | null>('search_talks', { query }),
   /** PNG dalam base64 tanpa awalan `data:`. Disimpan di folder Downloads. */
   saveReport: (data: string) => invoke<void>('save_report', { data }),
   /** Hanya bagian awalnya bila berkasnya panjang. */
@@ -46,6 +61,8 @@ export const api = {
   revealMemory: (path: string) => invoke<void>('reveal_memory', { path }),
   /** Membuka jendela utama di tampilan tertentu. */
   openView: (destination: Destination) => invoke<void>('open_view', { destination }),
+  /** Benar sekali saja untuk setiap versi. */
+  takeOpening: () => invoke<boolean>('take_opening'),
   takeDestination: () => invoke<Destination | null>('take_destination'),
   syncStatus: () => invoke<SyncStatus>('sync_status'),
   readEverythingAgain: () => invoke<void>('read_everything_again'),

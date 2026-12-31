@@ -4,12 +4,13 @@
 pub mod access;
 mod accounts;
 mod breakdown;
+mod bubbles;
 mod chart;
 mod compare;
 mod connect;
 mod context;
 mod dialogs;
-mod header;
+pub mod header;
 mod insights;
 pub mod limit_math;
 mod limits;
@@ -19,6 +20,7 @@ mod overview;
 pub mod parts;
 mod prices;
 mod project_budget;
+mod reminders;
 mod session;
 mod settings;
 #[cfg(test)]

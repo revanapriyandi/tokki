@@ -5,19 +5,21 @@ use accesskit::Role;
 use super::super::canvas::Rect;
 use super::super::icons::Icon;
 use super::super::theme::{BODY, SMALL, STRONG};
-use super::super::ui::{Button, Node, Ui, id};
+use super::super::ui::{Button, FieldOptions, Node, Ui, id};
 use super::super::words::{Words, folder_name, matches};
-use super::model::{Command, State};
+use super::model::{Command, Dialog, State};
 use super::parts::{
     Cat, empty_state, level, list_skeleton, live_dot, meter, notice, show_all, shown_count, tool_name,
 };
 use crate::context::checkup::Issue;
 use crate::context::memory::MemoryFile;
 use crate::context::sessions::SessionContext;
+use crate::context::talks::Talk;
 
 const SESSION: f32 = 60.0;
 const FILE: f32 = 56.0;
 const VISIBLE: usize = 12;
+const TALKS: usize = 6;
 
 pub fn draw(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
     let words = ui.words;
@@ -33,9 +35,15 @@ pub fn draw(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
     let Some(report) = state.context.clone() else {
         return if state.context_error.is_some() { y } else { list_skeleton(ui, area, 6, true) };
     };
-    ui.heading(words.t("context.sessions"), area.x, y, area.w);
+    let button = Button::new(words.t("bubbles.open")).icon(Icon::Bubbles);
+    let wide = ui.button_width(&button);
+    if ui.button("buka peta gelembung", area.right() - wide, y, wide, &button) {
+        state.open(Some(Dialog::Bubbles));
+    }
+    ui.heading(words.t("context.sessions"), area.x, y, area.w - wide - 16.0);
     y += 24.0;
-    y += ui.paragraph(words.t("context.sessionsHint"), area.x, y, area.w, BODY, ui.theme.muted) + 12.0;
+    y += ui.paragraph(words.t("context.sessionsHint"), area.x, y, area.w - wide - 16.0, BODY, ui.theme.muted)
+        + 12.0;
     let time = ui.scene(id("konteks sesi"), ());
     if report.sessions.is_empty() {
         let place = Rect::new(area.x, y, area.w, 0.0);
@@ -49,6 +57,7 @@ pub fn draw(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
             ui.rule(area.x, y, area.w);
         }
     }
+    let y = talks(ui, state, Rect::new(area.x, y + 40.0, area.w, 0.0));
     files(ui, state, &report.files, Rect::new(area.x, y + 40.0, area.w, 0.0))
 }
 
@@ -94,6 +103,76 @@ fn session_row(ui: &mut Ui, state: &mut State, session: &SessionContext, row: Re
     let color = level(used * 100.0, &state.settings(), ui.theme);
     let bar = Rect::new(right.x, row.y + 38.0, right.w, 6.0);
     meter(ui, ("konteks", &session.id), bar, used * 100.0, color, words.t("context.sessions"), &text);
+}
+
+/// Pencarian di dalam percakapan semua alat.
+fn talks(ui: &mut Ui, state: &mut State, area: Rect) -> f32 {
+    let words = ui.words;
+    let (x, w) = (area.x, area.w);
+    let mut y = area.y;
+    ui.heading(words.t("talks.title"), x, y, w);
+    y += 24.0;
+    y += ui.paragraph(words.t("talks.hint"), x, y, w, BODY, ui.theme.muted) + 12.0;
+    let label = words.t("talks.label");
+    let options = FieldOptions { placeholder: label, icon: Some(Icon::Search), ..Default::default() };
+    let button = Button::new(words.t("talks.search")).busy(state.is_searching);
+    let wide = ui.button_width(&button);
+    let field = Rect::new(x, y, (w - wide - 8.0).min(420.0), 32.0);
+    let edited = ui.field("cari percakapan", label, field, &mut state.talk_query, &options);
+    if ui.button("mulai cari percakapan", field.right() + 8.0, y, wide, &button) || edited.submitted {
+        state.search_talks();
+    }
+    y += 44.0;
+    let Some((query, found)) = state.talks.clone() else { return y - 12.0 };
+    let note = match found.len() {
+        0 => words.fill("talks.none", &[("query", &query)]),
+        count => words.fill("talks.found", &[("count", &count.to_string()), ("query", &query)]),
+    };
+    let line = Rect::new(x, y, w, 21.0);
+    ui.left(&note, line, BODY, ui.theme.muted);
+    ui.status("hasil percakapan", &note, line);
+    y += 30.0;
+    if found.is_empty() {
+        return y;
+    }
+    ui.rule(x, y, w);
+    let time = ui.scene(id("hasil percakapan"), &query);
+    let shown = shown_count(state, "percakapan", found.len(), TALKS);
+    for (index, talk) in found.iter().take(shown).enumerate() {
+        let row = Rect::new(x, y, w, SESSION);
+        ui.rise(time, index, |ui| talk_row(ui, state, talk, row));
+        y += SESSION;
+        ui.rule(x, y, w);
+    }
+    show_all(ui, state, "percakapan", found.len(), TALKS, x, y)
+}
+
+fn talk_row(ui: &mut Ui, state: &mut State, talk: &Talk, row: Rect) {
+    let words = ui.words;
+    let name = match folder_name(&talk.project) {
+        "" => words.t("breakdown.noProject"),
+        name => name,
+    };
+    let who = words.t(if talk.mine { "talks.you" } else { "talks.ai" });
+    let when = words.relative(talk.at, ui.now);
+    let mut detail = format!("{} · {who} · {when}", tool_name(&talk.tool));
+    if talk.count > 1 {
+        detail += &format!(" · {}", words.fill("talks.messages", &[("count", &talk.count.to_string())]));
+    }
+    let node = Node::new(Role::Button, format!("{name}, {detail}, {}", talk.text));
+    let press = ui.press(id(("percakapan", &talk.tool, &talk.session)), row, 6.0, node);
+    ui.wash(row, 6.0, ui.theme.sunken, press.glow);
+    ui.logo(&talk.tool, Rect::new(row.x, row.y, 24.0, row.h), 22.0, ui.theme.ink);
+    let left = row.x + 36.0;
+    let wide = ui.width(name, STRONG).ceil().min(row.w * 0.4);
+    ui.left(name, Rect::new(left, row.y + 10.0, wide + 1.0, 21.0), STRONG, ui.theme.ink);
+    let rest = Rect::new(left + wide + 10.0, row.y + 10.0, row.right() - left - wide - 18.0, 21.0);
+    ui.left(&detail, rest, SMALL, ui.theme.muted);
+    let line = Rect::new(left, row.y + 31.0, row.w - 44.0, 18.0);
+    ui.left(&talk.text, line, SMALL, ui.theme.ink);
+    if press.clicked {
+        state.show_session(talk.session.clone(), talk.tool.clone());
+    }
 }
 
 fn files(ui: &mut Ui, state: &mut State, files: &[MemoryFile], area: Rect) -> f32 {

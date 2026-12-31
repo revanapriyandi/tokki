@@ -8,6 +8,7 @@ import { natureOf } from '../natures';
 import { bone, createRig, type Build } from './rig';
 import { drawn, smoothed, tuft } from './toon';
 import type { Character, Emotion } from './types';
+import { createWear } from './wear';
 
 const BUILD: Build = {
   hip: [0.3, 0.2, 0.14],
@@ -133,7 +134,7 @@ export function createBoss(coatName: string): Character {
   );
   head.add(face.mesh);
   const spectacles = named(at(glasses(0.232, 0.385, 0.3, 0.42), 0, 0.005, 0.51), 'spectacles');
-  head.add(spectacles);
+  head.add(spectacles, ...createWear(HEAD_RADII[1]));
 
   const tail = Array.from({ length: TAIL_JOINTS }, (_, index) =>
     named(

@@ -66,7 +66,7 @@ fn title(ui: &mut Ui, text: &str, hint: &str, area: Rect, width: f32) {
 }
 
 /// Rentang yang sedang tampil, misalnya `30 hari` atau nama harinya.
-fn period(words: Words, state: &State) -> String {
+pub fn period(words: Words, state: &State) -> String {
     match state.day {
         Some(day) => words.weekday(range::midnight(day)),
         None => words.t(&format!("range.{}", state.days)).to_owned(),

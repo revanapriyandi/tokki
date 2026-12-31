@@ -71,6 +71,9 @@ const RABBIT: Build = Build {
 
 /// Bagian langkah saat telapaknya menapak.
 const PLANTED: f32 = 0.6;
+/// Kemiringan badannya saat berbaring, dan tangan yang menyangga pipinya.
+const RECLINE: f32 = 1.22;
+const PROP: Point = [0.95, 0.75, 0.75];
 /// Lengan yang tergantung santai saat berjalan.
 const LOOSE: Point = [0.65, -1.6, 0.0];
 /// Pengecilan saat berdiri, supaya telinganya tetap di dalam jendela.
@@ -97,6 +100,13 @@ pub fn dangle(place: &mut Place, facing: f32, swing: f32) {
     place.turn = turned(0.0, facing, swing);
     place.at[0] = swing.sin() * NAPE;
     place.at[1] += (1.0 - swing.cos()) * NAPE;
+}
+
+/// Merebahkan seluruh badan ke samping. `side` negatif berarti kepalanya di kiri.
+pub fn recline(place: &mut Place, side: f32) {
+    place.turn = combined(turned(0.0, 0.0, -side * RECLINE), place.turn);
+    place.at[0] -= side * 0.86;
+    place.at[1] += side.abs() * 0.33;
 }
 
 /// Letak tangan pada saat ini dari sebuah gerakan.
@@ -310,7 +320,10 @@ impl Rig {
 
     /// Menempatkan semua tulang. `sip` dan `raise` menggerakkan tangan yang memegang barang.
     pub fn pose(&self, places: &mut [Place], frame: &Frame, facing: f32, (sip, raise): (f32, f32)) {
-        let Frame { time, look, emotion, walk, stand, step, poke, air, land, swing, .. } = *frame;
+        let Frame { time, look, emotion, walk, stand, step, poke, air, land, swing, laze, .. } = *frame;
+        let laze = ease(laze);
+        // Berbaring ke arah tangan yang bebas, supaya yang memegang gelas tetap di atas.
+        let under = if self.nature.hold.is_some() { 1.0 } else { -1.0 };
         let (build, nature) = (self.build, self.nature);
         let up = ease(stand);
         let squat = crouch(land) * up * nature.squat;
@@ -367,6 +380,9 @@ impl Rig {
         places[self.group].at[1] = (poke * PI).sin() * 0.22;
         places[self.group].scale = [mix(1.0, STANDING, up); 3];
         dangle(&mut places[self.group], facing, swing);
+        recline(&mut places[self.group], under * laze);
+        // Kepalanya ditegakkan lagi, dan disangga tangan yang di bawah.
+        places[self.neck].turn = combined(turned(0.0, 0.0, under * laze * 0.62), places[self.neck].turn);
         let [_, y, z] = build.shoulder;
         places[self.laptop].at = [0.04, y - 1.3 * build.arm - 0.12, z + 1.25 * build.arm + 0.06];
         places[self.laptop].turn = turned(0.0, -0.5, 0.0);
@@ -395,6 +411,11 @@ impl Rig {
             ];
             let mut target = blend(seated, planted, up);
             target[1] += rising * 0.03;
+            if *side != under {
+                // Kaki yang di atas ditekuk, dan sesekali bergoyang.
+                let idle = (time * 1.3).sin() * 0.04;
+                target = blend(target, [side * (build.stance + 0.16), build.leg * 1.05 + idle, 0.3], laze);
+            }
             let pole = blend([side * 0.9, 0.7, 0.2], [side * 0.12, 0.0, 1.0], up);
             let (knee, end) = bend(hip, target, build.leg, pole);
             aim(&mut places[*thigh], hip, knee);
@@ -430,6 +451,13 @@ impl Rig {
                 hand = reach(hand, flail, (air * 0.85).max((squat * 0.5).min(0.6)));
             }
             hand = reach(hand, tapping(&nature.typing, *side, time), work);
+            if *side == under {
+                hand = reach(hand, PROP, laze);
+            } else if hold.is_none() {
+                // Menggaruk perut sebentar, lalu diam lagi.
+                let itch = (time * 9.0).sin() * 0.16 * (time * 0.45).sin().max(0.0);
+                hand = reach(hand, [-0.75, -0.95 + itch, 1.45], laze);
+            }
             let flip = |[x, y, z]: Point| [side * x, y, z];
             let shoulder = flip(build.shoulder);
             let (elbow, end) = bend(shoulder, flip(hand), build.arm, [*side, -0.3, -0.8]);
@@ -444,7 +472,7 @@ impl Rig {
                 });
                 places[held].at = blend(there, hold.floor, put * put);
                 // Selalu tegak, dan baru miring saat diminum.
-                places[held].turn = turned(-0.25 * sip, 0.0, -0.35 * sip);
+                places[held].turn = turned(-0.25 * sip, 0.0, -0.35 * sip + under * laze * RECLINE);
             }
         }
     }

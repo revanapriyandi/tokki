@@ -88,10 +88,10 @@ fn tree(ui: &Ui) -> TreeUpdate {
         }
         let area = one.area;
         node.set_bounds(Rect {
-            x0: f64::from(area.x) * scale,
-            y0: f64::from(area.y) * scale,
-            x1: f64::from(area.right()) * scale,
-            y1: f64::from(area.bottom()) * scale,
+            x0: f64::from(ui.origin.0 + area.x) * scale,
+            y0: f64::from(ui.origin.1 + area.y) * scale,
+            x1: f64::from(ui.origin.0 + area.right()) * scale,
+            y1: f64::from(ui.origin.1 + area.bottom()) * scale,
         });
         if one.disabled {
             node.set_disabled();

@@ -127,7 +127,8 @@ figcaption {
   font-size: 15px;
 }
 
-figure img {
+figure img,
+figure video {
   display: block;
   width: 100%;
   height: auto;

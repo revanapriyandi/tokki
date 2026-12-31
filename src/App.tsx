@@ -6,6 +6,7 @@ import { ContextView } from '@/components/context/ContextView';
 import { ConnectDialog } from '@/components/connections/ConnectDialog';
 import { ReviewDialog } from '@/components/connections/ReviewDialog';
 import { ConnectionsView } from '@/components/connections/ConnectionsView';
+import { Opening } from '@/components/Opening';
 import { CommandPalette, projectAction, type PaletteGroup } from '@/components/CommandPalette';
 import { Header, RANGES, showsUsage as isUsage, VIEWS, type View } from '@/components/Header';
 import { OverviewView } from '@/components/overview/OverviewView';
@@ -44,6 +45,7 @@ export function App() {
     <SettingsContext value={{ settings, error, update }}>
       <TextContext value={text}>
         <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
+          <Opening />
           <Dashboard />
         </MotionConfig>
       </TextContext>
@@ -89,6 +91,13 @@ function Dashboard() {
       setScope((before) => ({ ...before, ...reset, ...change }));
     },
     [setDays],
+  );
+  const openUsage = useCallback(
+    (change: Partial<Filter>) => {
+      setView('tokens');
+      changeFilter(change);
+    },
+    [setView, changeFilter],
   );
   const reloadConnections = connections.reload;
   const refresh = useCallback(() => {
@@ -300,7 +309,14 @@ function Dashboard() {
           {view === 'limits' && accounts.data && (
             <LimitsView accounts={accounts.data} onConnections={() => setView('connections')} />
           )}
-          {view === 'context' && <ContextView onSession={setSession} />}
+          {view === 'context' && (
+            <ContextView
+              summary={usage.data}
+              filter={filter}
+              onSession={setSession}
+              onUsage={openUsage}
+            />
+          )}
           {view === 'connections' && accounts.data && (
             <ConnectionsView
               accounts={accounts.data}

@@ -41,7 +41,7 @@ fn read(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn snippet(text: &str, words: &[&str]) -> Option<String> {
+pub fn snippet(text: &str, words: &[&str]) -> Option<String> {
     let lower = text.to_lowercase();
     if !words.iter().all(|word| lower.contains(word)) {
         return None;

@@ -10,9 +10,11 @@ use crate::accounts::checker::Request;
 use crate::accounts::view::{self, AccountView};
 use crate::accounts::{all, github, keys, login, probe, switch, vault};
 use crate::context::sessions::{self, SessionContext};
+use crate::context::talks::{self, Talk};
 use crate::context::{self, memory, search};
 use crate::db::connections::{self, Connection};
 use crate::db::{self, accounts, settings};
+use crate::level::{self, Level};
 use crate::paths::{home, now_ms};
 use crate::sources::Progress;
 use crate::state::{ACCOUNTS_CHANGED, AppState, Destination, LOGIN_PAGE, SETTINGS_CHANGED, USAGE_CHANGED};
@@ -26,9 +28,11 @@ use crate::usage::price_list::{self, ModelPrice};
 use crate::usage::price_update;
 use crate::usage::pricing::Prices;
 use crate::usage::range::{self, Filter};
+use crate::usage::recap::{self, Recap};
+use crate::usage::replay::{self, Replay};
 use crate::usage::session::{self, Detail};
 use crate::usage::summary::{self, Summary};
-use crate::{mascot, network, notify, sync, tray, update};
+use crate::{companion, mascot, network, notify, prayer, sync, tray, update};
 
 type Answer<T> = Result<T, String>;
 
@@ -234,6 +238,57 @@ pub fn export_csv(app: AppHandle, state: State<AppState>, filter: Filter) -> Ans
 pub fn usage_calendar(state: State<AppState>) -> Answer<Calendar> {
     let conn = db::open(&state.database).map_err(text)?;
     calendar::build(&conn, &prices(&conn)?, chrono::Local::now()).map_err(text)
+}
+
+/// Kosong bila belum ada pemakaian yang tercatat di tahunnya.
+#[tauri::command(async)]
+pub fn year_recap(state: State<AppState>) -> Answer<Option<Recap>> {
+    let conn = db::open(&state.database).map_err(text)?;
+    recap::build(&conn, &prices(&conn)?, chrono::Local::now()).map_err(text)
+}
+
+/// Token per langkah untuk memutar ulang peta gelembung.
+#[tauri::command(async)]
+pub fn usage_replay(state: State<AppState>, filter: Filter) -> Answer<Replay> {
+    let conn = db::open(&state.database).map_err(text)?;
+    replay::build(&conn, &range::resolve(&filter, chrono::Local::now()), &filter).map_err(text)
+}
+
+/// Aksesori yang sedang dipakai maskot, dipisah spasi.
+#[tauri::command(async)]
+pub fn mascot_gear(state: State<AppState>) -> Answer<String> {
+    let conn = db::open(&state.database).map_err(text)?;
+    let settings = settings::load(&conn).map_err(text)?;
+    Ok(level::worn_now(&settings, level::read(&conn).map_err(text)?).join(" "))
+}
+
+/// Kota yang dikenal, dan lima waktu salat hari ini di kota pilihan pengguna.
+#[tauri::command(async)]
+pub fn prayer_times(state: State<AppState>) -> Answer<(Vec<&'static str>, Vec<String>)> {
+    let settings = settings::load(&db::open(&state.database).map_err(text)?).map_err(text)?;
+    let today = prayer::times(chrono::Local::now().date_naive(), &settings.city);
+    let times = today.iter().map(|time| time.format("%H.%M").to_string()).collect();
+    Ok((prayer::CITIES.iter().map(|city| city.0).collect(), times))
+}
+
+/// Kalimat berikutnya untuk satu kejadian, yang sudah lama tidak diucapkan.
+#[tauri::command(async)]
+pub fn mascot_line(state: State<AppState>, occasion: String) -> Answer<Option<String>> {
+    let settings = settings::load(&db::open(&state.database).map_err(text)?).map_err(text)?;
+    companion::restock(state.database.clone());
+    Ok(companion::next_line(&settings.language, &settings.mascot_kind, &occasion))
+}
+
+#[tauri::command(async)]
+pub fn mascot_level(state: State<AppState>) -> Answer<Level> {
+    level::read(&db::open(&state.database).map_err(text)?).map_err(text)
+}
+
+/// `None` bila pencariannya sudah digantikan oleh yang lebih baru.
+#[tauri::command(async)]
+pub fn search_talks(state: State<AppState>, query: String) -> Answer<Option<Vec<Talk>>> {
+    let conn = db::open(&state.database).map_err(text)?;
+    Ok(talks::search(&query, &settings::load(&conn).map_err(text)?.disabled_sources))
 }
 
 #[tauri::command(async)]

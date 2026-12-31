@@ -7,15 +7,19 @@ mod companion;
 mod context;
 mod db;
 mod glance;
+mod level;
 mod mascot;
 #[cfg(windows)]
 mod native;
 mod network;
 mod notify;
+mod opening;
 mod paths;
 #[cfg(windows)]
 mod permissions;
+mod prayer;
 mod preview;
+mod reminder;
 mod scanner;
 mod sources;
 mod state;
@@ -27,6 +31,7 @@ mod tray;
 mod tray_menu;
 mod update;
 mod usage;
+mod weather;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, mpsc};
@@ -45,6 +50,10 @@ pub const HIDDEN_FLAG: &str = "--hidden";
 const TEST_WINDOW: &str = "TOKKI_TEST_WINDOW";
 
 pub fn run() {
+    #[cfg(windows)]
+    if let Some(code) = native::stage::setup::run(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN_FLAG])))
@@ -66,6 +75,7 @@ pub fn run() {
             commands::reveal_memory,
             commands::open_view,
             commands::take_destination,
+            opening::take_opening,
             commands::sync_status,
             commands::read_everything_again,
             commands::open_data_folder,
@@ -78,6 +88,13 @@ pub fn run() {
             commands::open_release,
             commands::export_csv,
             commands::usage_calendar,
+            commands::year_recap,
+            commands::usage_replay,
+            commands::mascot_level,
+            commands::mascot_line,
+            commands::mascot_gear,
+            commands::prayer_times,
+            commands::search_talks,
             commands::weekly_report,
             commands::save_report,
             mascot::mascot_ready,
@@ -178,9 +195,15 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     keep_running(move || accounts::checker::run(&handle, &database, &check_requests));
 
+    let handle = app.handle().clone();
+    keep_running(move || reminder::watch(&handle));
+
     let hidden = std::env::args().any(|argument| argument == HIDDEN_FLAG);
     if !hidden || std::env::var_os(TEST_WINDOW).is_some() {
         tray::open(app.handle(), !hidden);
+    }
+    if !hidden {
+        opening::play(&settings);
     }
     if hidden {
         mascot::sync(app.handle());

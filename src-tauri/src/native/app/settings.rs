@@ -4,14 +4,17 @@ use accesskit::Role;
 
 use super::super::canvas::{Picture, Rect};
 use super::super::icons::Icon;
+use super::super::mascot::Kind;
+use super::super::mascot::actor::{PORTRAIT, portrait};
 use super::super::theme::{BODY, DIALOG, SMALL, SMALL_STRONG, STRONG, TITLE};
 use super::super::ui::{Button, Choice, FieldOptions, Ui, id};
 use super::super::words::matches;
 use super::connect::{section, split};
 use super::model::{Command, Dialog, Job, State, Tab};
-use super::parts::{email, figures, list_skeleton, tool_name};
-use super::{dialogs, header, prices};
+use super::parts::{email, figures, list_skeleton, meter, tool_name};
+use super::{dialogs, header, prices, reminders};
 use crate::db::settings::Settings;
+use crate::level::{Level, REWARDS};
 use crate::permissions::{Access, Page};
 use crate::update;
 
@@ -93,6 +96,20 @@ const GROUPS: [(&str, &[Category]); 3] = [
                     "settings.notifyContext",
                     "settings.notifyWeekly",
                     "settings.notifyFinished",
+                ],
+            ),
+            category(
+                Tab::Reminders,
+                "reminders",
+                Icon::AlarmClock,
+                &[
+                    "reminders.break",
+                    "reminders.bedtime",
+                    "reminders.device",
+                    "reminders.prayer",
+                    "reminders.city",
+                    "reminders.own",
+                    "mascot.weather",
                 ],
             ),
             category(Tab::Shortcuts, "shortcuts", Icon::Keyboard, &["shortcuts.views", "palette.title"]),
@@ -200,6 +217,7 @@ pub fn page(ui: &mut Ui, state: &mut State, view: Rect) {
             Tab::Accounts => checks(ui, state, x, y, w),
             Tab::Taskbar => taskbar(ui, state, x, y, w),
             Tab::Mascot => mascot(ui, state, x, y, w),
+            Tab::Reminders => reminders::draw(ui, state, x, y, w),
             Tab::Shortcuts => dialogs::shortcuts(ui, x, y, w),
             Tab::About => about(ui, state, x, y, w),
         });
@@ -308,7 +326,7 @@ impl Rows {
         ui.toggle(("pengaturan", label), self.x + self.w - 40.0, top, on, label, disabled)
     }
 
-    fn pick(&mut self, ui: &mut Ui, label: &str, choices: &[Choice], now: usize) -> Option<usize> {
+    pub fn pick(&mut self, ui: &mut Ui, label: &str, choices: &[Choice], now: usize) -> Option<usize> {
         self.next(ui);
         let widest =
             (0..choices.len()).map(|index| ui.picker_width(choices, index, false)).fold(0.0, f32::max);
@@ -337,7 +355,7 @@ fn pick_name(
     rows.pick(ui, ui.words.t(key), &choices, at).map(|index| names[index].to_owned())
 }
 
-fn flip(state: &mut State, clicked: bool, field: fn(&mut Settings) -> &mut bool) {
+pub fn flip(state: &mut State, clicked: bool, field: fn(&mut Settings) -> &mut bool) {
     if clicked {
         state.change(|settings| {
             let value = field(settings);
@@ -680,6 +698,9 @@ fn mascot(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
         ui.heading(words.t(&name), x, end + 14.0, frame.w);
         end += 38.0 + ui.paragraph(trait_of, x, end + 38.0, frame.w, SMALL, ui.theme.muted);
     }
+    if let Some(level) = state.level.filter(|_| settings.mascot_kind != "image") {
+        end = level_card(ui, level, x, end + 14.0, frame.w);
+    }
     let mut rows = Rows::new(x + 214.0, top, w - 214.0);
     let when = ["always", "minimized", "hidden", "off"];
     if let Some(value) = pick_name(ui, &mut rows, "mascot.when", "mascotWhen", &when, &settings.mascot) {
@@ -696,6 +717,16 @@ fn mascot(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
             pick_name(ui, &mut rows, "mascot.coat", "mascotCoat", &coats, &settings.mascot_coat)
         {
             state.change(|settings| settings.mascot_coat = value);
+        }
+    }
+    if let Some(level) = state.level.filter(|_| settings.mascot_kind != "image") {
+        let mut wears = vec!["none"];
+        wears.extend(REWARDS.iter().map(|one| one.0).filter(|name| *name != "spin" && level.has(name)));
+        let now = if level.has(&settings.mascot_wear) { settings.mascot_wear.as_str() } else { "none" };
+        if let Some(value) = pick_name(ui, &mut rows, "mascot.wear", "mascotWear", &wears, now) {
+            state.change(|settings| {
+                settings.mascot_wear = if value == "none" { String::new() } else { value }
+            });
         }
     }
     let sizes = ["small", "medium", "large"];
@@ -728,19 +759,49 @@ fn mascot(ui: &mut Ui, state: &mut State, x: f32, y: f32, w: f32) -> f32 {
     let (label, hint) = (words.t("mascot.desk"), words.t("mascot.deskHint"));
     let clicked = rows.toggle(ui, label, hint, settings.mascot_desk, false);
     flip(state, clicked, |settings| &mut settings.mascot_desk);
+    let (label, hint) = (words.t("mascot.hours"), words.t("mascot.hoursHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.mascot_hours, false);
+    flip(state, clicked, |settings| &mut settings.mascot_hours);
+    let (label, hint) = (words.t("mascot.weather"), words.t("mascot.weatherHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.mascot_weather, false);
+    flip(state, clicked, |settings| &mut settings.mascot_weather);
+    let (label, hint) = (words.t("mascot.lazes"), words.t("mascot.lazesHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.mascot_lazes, false);
+    flip(state, clicked, |settings| &mut settings.mascot_lazes);
     let (label, hint) = (words.t("mascot.talks"), words.t("mascot.talksHint"));
     let clicked = rows.toggle(ui, label, hint, settings.mascot_talks, false);
     flip(state, clicked, |settings| &mut settings.mascot_talks);
-    let helpers = ["off", "claude", "codex"];
+    let helpers = ["auto", "claude", "codex", "off"];
     if let Some(value) = pick_name(ui, &mut rows, "mascot.ai", "mascotAi", &helpers, &settings.mascot_ai) {
         state.change(|settings| settings.mascot_ai = value);
     }
     rows.y += ui.paragraph(words.t("mascot.aiHint"), x, rows.y + 4.0, w, SMALL, ui.theme.muted) + 8.0;
+    let off = settings.mascot_ai == "off" || !settings.mascot_talks;
+    let (label, hint) = (words.t("mascot.fresh"), words.t("mascot.freshHint"));
+    let clicked = rows.toggle(ui, label, hint, settings.mascot_fresh && !off, off);
+    flip(state, clicked, |settings| &mut settings.mascot_fresh);
     image_maker(ui, state, x, rows.y + 20.0, w)
 }
 
+/// Level, kemajuannya, dan hadiah berikutnya.
+fn level_card(ui: &mut Ui, level: Level, x: f32, y: f32, w: f32) -> f32 {
+    let words = ui.words;
+    let title = words.fill("mascot.level", &[("level", &level.level.to_string())]);
+    ui.heading(&title, x, y, w);
+    let (now, all) = (level.points - level.from, level.to - level.from);
+    let text = words.fill("mascot.points", &[("now", &words.number(now)), ("all", &words.number(all))]);
+    let bar = Rect::new(x, y + 28.0, w, 6.0);
+    let share = now as f64 / all.max(1) as f64 * 100.0;
+    meter(ui, "level maskot", bar, share, ui.theme.ink, &title, &text);
+    let y = y + 42.0 + ui.paragraph(&text, x, y + 42.0, w, SMALL, ui.theme.muted);
+    let Some((name, at)) = REWARDS.iter().find(|(_, at)| *at > level.level) else { return y };
+    let reward = words.t(&format!("mascotWear.{name}"));
+    let next = words.fill("mascot.nextReward", &[("reward", reward), ("level", &at.to_string())]);
+    y + ui.paragraph(&next, x, y, w, SMALL, ui.theme.muted)
+}
+
 /// Gambar diam maskot terpilih. Versi 3D-nya tetap muncul di layar.
-fn still(ui: &mut Ui, state: &State, settings: &Settings, frame: Rect) {
+fn still(ui: &mut Ui, state: &mut State, settings: &Settings, frame: Rect) {
     let area = Rect::new(frame.x, frame.y, frame.w, frame.h);
     if settings.mascot_kind == "image" {
         let Some(image) = &state.mascot_picture else { return };
@@ -751,6 +812,19 @@ fn still(ui: &mut Ui, state: &State, settings: &Settings, frame: Rect) {
         let place = Rect::new(area.x + (area.w - wide) / 2.0, area.y + (area.h - high) / 2.0, wide, high);
         ui.picture(&picture, place);
         return;
+    }
+    let worn = settings.mascot_wear.as_str();
+    if state.level.is_some_and(|level| level.has(worn)) {
+        let wanted = format!("{}/{}/{worn}", settings.mascot_kind, settings.mascot_coat);
+        if state.mascot_still.as_ref().is_none_or(|(shown, _)| *shown != wanted) {
+            let kind = Kind::named(&settings.mascot_kind);
+            state.mascot_still = portrait(kind, &settings.mascot_coat, worn).map(|pixels| (wanted, pixels));
+        }
+        if let Some((key, pixels)) = &state.mascot_still {
+            let (width, height) = PORTRAIT;
+            ui.picture(&Picture { key: id(("maskot", key)), pixels, width, height }, area);
+            return;
+        }
     }
     let Some(bytes) = super::mascot_image::still(&settings.mascot_kind, &settings.mascot_coat) else {
         return;

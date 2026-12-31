@@ -34,6 +34,17 @@ TOKKI_PICTURES=/some/folder cargo test mascot::tests
 The README and download page pictures in `site/` are drawn the same way. After a visible change, refresh them on Windows
 with `cargo test --lib draws_the_site -- --ignored`.
 
+`native/stage` is the full-screen show: the Windows installer runs it as `tokki.exe --setup`, and it opens each new version
+once. NSIS still installs the files behind it (`installer/hooks.nsh`), and its own pages appear only when the show
+cannot start. After editing `stage.hlsl`, run `cargo test rebuild_shaders -- --ignored`.
+
+The tour comes from the Remotion project in `video`:
+
+```sh
+cargo test --lib films_for_the_video -- --ignored
+cd video && npm install && npm run video && npm run poster
+```
+
 ## Testing the real app (Windows)
 
 ```powershell

@@ -6,6 +6,7 @@ import { useNow } from '@/hooks/useNow';
 import { useSettings } from '@/hooks/useSettings';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
+import { hasReward } from '@/lib/level';
 import { highest } from '@/lib/limits';
 import { Bubble } from './Bubble';
 import { feeling, followed } from './emotion';
@@ -39,7 +40,20 @@ export function Mascot() {
   const accounts = useLive(api.accounts, 'accounts-changed');
   const today = useLive(loadToday, 'usage-changed');
   const nature = natureOf(settings.mascotKind);
-  const { canvas, stage, still } = useStage({ ...settings, onReady: api.mascotReady });
+  const { data: level } = useLive(api.mascotLevel, 'usage-changed');
+  // Topi dan payungnya mengikuti jam dan cuaca, jadi dilihat lagi setiap menit.
+  const gear = useLive(api.mascotGear, 'mascot-changed');
+  const { reload: dressAgain } = gear;
+  useEffect(() => {
+    const timer = setInterval(dressAgain, 60_000);
+    return () => clearInterval(timer);
+  }, [dressAgain, settings]);
+  const { canvas, stage, still } = useStage({
+    ...settings,
+    worn: gear.data ?? '',
+    twirls: hasReward(level, 'spin'),
+    onReady: api.mascotReady,
+  });
   const { reaction, react, poke, pet, lift, carried, drop } = useTemper(nature.habit);
 
   const tools = useLiveTools();

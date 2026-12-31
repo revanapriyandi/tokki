@@ -6,3 +6,5 @@ gen/
 planning/
 .wrangler/
 shots/
+video/node_modules/
+video/public/

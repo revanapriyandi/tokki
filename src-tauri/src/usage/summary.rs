@@ -131,6 +131,10 @@ impl Row {
         })
     }
 
+    pub fn tokens(&self) -> i64 {
+        self.input + self.cache_read + self.write_5m + self.write_1h + self.output
+    }
+
     /// Menambahkan token baris lain yang harganya setingkat.
     pub fn absorb(&mut self, other: &Self) {
         self.requests += other.requests;

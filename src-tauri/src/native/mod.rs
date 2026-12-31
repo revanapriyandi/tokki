@@ -7,6 +7,9 @@ pub mod desktop;
 mod icons;
 mod logos;
 pub mod mascot;
+#[cfg(test)]
+mod shaders;
+pub mod stage;
 mod theme;
 mod ui;
 mod view;

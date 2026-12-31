@@ -45,6 +45,8 @@ fn frame(emotion: Emotion, mood: Mood) -> Frame {
         land: 0.0,
         swing: 0.0,
         work: 0.0,
+        laze: 0.0,
+        grow: 1.0,
     }
 }
 
@@ -307,6 +309,154 @@ fn working_falling_and_landing_look_different_and_never_jump() {
     }
 }
 
+/// Rekaman tiap maskot dengan latar tembus pandang, 30 gambar per detik, bahan untuk proyek di `video`:
+/// `cargo test --lib films_for_the_video -- --ignored`
+#[test]
+#[ignore = "menulis gambar"]
+fn films_for_the_video() {
+    const EACH: (usize, usize) = (480, 608);
+    let ramp = |clock: f32, from: f32, to: f32, pace: f32| {
+        ((clock - from) / pace).min((to - clock) / pace).clamp(0.0, 1.0)
+    };
+    let act = |kind: Kind, clock: f32| {
+        let base = Frame { time: 4.0 + clock, levels: [0.3, 0.55], ..frame(Emotion::Calm, Mood::Calm) };
+        // Jatuh dari atas, mendarat, lalu menunjukkan wataknya.
+        let landed = clock - 0.45;
+        let land = if landed < 0.0 { 0.0 } else { (1.0 - landed / 0.45).max(0.0) };
+        let air = if landed < 0.0 { 1.0 } else { (1.0 - landed / 0.18).max(0.0) };
+        let drop = Frame { stand: 1.0, air, land, ..base };
+        match kind {
+            Kind::Boss => {
+                let sit = ((clock - 0.9) / 0.55).clamp(0.0, 1.0);
+                Frame {
+                    stand: 1.0 - sit,
+                    work: ((clock - 1.4) / 0.7).clamp(0.0, 1.0),
+                    look: (0.0, 0.3 * sit),
+                    ..drop
+                }
+            }
+            Kind::Cool => Frame { look: ((clock * 1.4).sin() * 0.5, 0.0), ..drop },
+            Kind::Cute if clock > 0.8 => Frame { emotion: Emotion::Happy, mood: Mood::Calm, ..drop },
+            Kind::Meme => {
+                let sit = ((clock - 1.2) / 0.55).clamp(0.0, 1.0);
+                Frame { stand: 1.0 - sit, look: (0.0, 0.1), ..drop }
+            }
+            Kind::Rabbit => {
+                let walk = ramp(clock, 0.9, 2.5, 0.2);
+                Frame { walk, step: ((clock - 0.9).max(0.0) * 1.6).fract(), ..drop }
+            }
+            _ => drop,
+        }
+    };
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../video/public/mascot");
+    let save = |name: &str, kind: Kind, coat: &str, count: usize, act: &dyn Fn(f32) -> Frame| {
+        let folder = folder.join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut studio = Studio::sized(kind, coat, None, EACH);
+        let mut motion = Motion::new(kind, &studio.model);
+        let mut signs = Signs::default();
+        for index in 0..count {
+            let frame = act(index as f32 / 30.0);
+            let open = super::motion::blink(frame.time);
+            studio.face.update(frame.emotion, frame.mood, frame.look, open, frame.time);
+            studio.gpu.set_face(&studio.face.pen.pixels);
+            let places = motion.pose(&frame, frame.walk * 0.8).to_vec();
+            let sprites = signs.update(frame.emotion, frame.time);
+            let mut out = vec![0; EACH.0 * EACH.1];
+            studio.gpu.draw(&studio.model, &places, &frame, motion.flutter, &sprites, &mut out).unwrap();
+            // PNG menyimpan warna yang belum dikalikan dengan kepekatannya.
+            let bytes = out.iter().flat_map(|pixel| {
+                let alpha = pixel >> 24;
+                let own = |shift: u32| ((pixel >> shift & 255) * 255 / alpha.max(1)).min(255) as u8;
+                [own(0), own(8), own(16), alpha as u8]
+            });
+            let png = crate::native::app::mascot_image::png(bytes.collect(), EACH.0, EACH.1).unwrap();
+            std::fs::write(folder.join(format!("{index:03}.png")), png).unwrap();
+        }
+    };
+    for (name, kind) in KINDS {
+        let coat = match kind {
+            Kind::Cute => "gray",
+            Kind::Rabbit => "white",
+            _ => "black",
+        };
+        save(name, kind, coat, 96, &|clock| act(kind, clock));
+    }
+}
+
+/// BMP 24 bit, satu-satunya bentuk yang dibaca NSIS. Barisnya dari bawah ke atas.
+fn bitmap(pixels: &[u32], (wide, high): (usize, usize)) -> Vec<u8> {
+    let row = (wide * 3).next_multiple_of(4);
+    let size = (row * high) as u32;
+    let mut out = b"BM".to_vec();
+    for value in [54 + size, 0, 54, 40, wide as u32, high as u32, 1 | 24 << 16, 0, size, 0, 0, 0, 0] {
+        out.extend(value.to_le_bytes());
+    }
+    for line in pixels.chunks(wide).rev() {
+        out.extend(line.iter().flat_map(|pixel| pixel.to_le_bytes()[..3].to_vec()));
+        out.resize(out.len() + row - wide * 3, 0);
+    }
+    out
+}
+
+/// Gambar di halaman installer Windows, dua kali ukuran aslinya supaya tetap tajam di layar rapat:
+/// `cargo test --lib draws_the_installer -- --ignored`
+#[test]
+#[ignore = "menulis gambar"]
+fn draws_the_installer() {
+    use crate::native::app::header::logo;
+    use crate::native::canvas::{Align, Canvas, Ink, Rect};
+    use crate::native::theme::{DARK, LIGHT, TITLE};
+    use crate::native::ui::{Input, Ui};
+    use crate::native::words::Words;
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/installer");
+    let paint = |theme, size: (usize, usize), ground: u32, draw: &dyn Fn(&mut Ui)| {
+        let canvas = Canvas::new(size.0 as i32, size.1 as i32, 2.0).unwrap().with_app_font();
+        let mut ui = Ui::new(canvas, theme, Words::new("en"));
+        ui.still = true;
+        ui.frame(Input::default(), 0.0, |ui| {
+            let whole = Rect::new(0.0, 0.0, size.0 as f32 / 2.0, size.1 as f32 / 2.0);
+            ui.canvas.fill(whole.grown(2.0), 0.0, Ink(ground, 1.0));
+            draw(ui);
+        });
+        ui.canvas.pixels().to_vec()
+    };
+
+    let side = (328, 628);
+    let mut picture = paint(&DARK, side, 0x111111, &|ui| {
+        logo(ui, Rect::new(16.0, 22.0, 30.0, 30.0));
+        ui.text("Tokki", Rect::new(54.0, 18.0, 100.0, 38.0), TITLE, 0xf2f2f2, Align::Left);
+    });
+    // Kiko, karena tokki berarti kelinci.
+    let stage = (328, 420);
+    let calm = Frame { levels: [0.3, 0.55], ..frame(Emotion::Happy, Mood::Calm) };
+    let kiko =
+        Studio::sized(Kind::Rabbit, "white", None, stage).shoot(&Frame { stand: 1.0, ..calm }, 0.0, &[]);
+    let start = (side.1 - stage.1 - 8) * side.0;
+    for (under, over) in picture[start..].iter_mut().zip(kiko) {
+        let clear = 255 - (over >> 24);
+        let part =
+            |shift: u32| ((over >> shift & 255) + (*under >> shift & 255) * clear / 255).min(255) << shift;
+        *under = part(0) | part(8) | part(16);
+    }
+    std::fs::write(format!("{folder}/sidebar.bmp"), bitmap(&picture, side)).unwrap();
+
+    // Tampil sejak installernya dibuka sampai panggungnya siap.
+    let splash = (360, 360);
+    let picture = paint(&DARK, splash, 0x111113, &|ui| {
+        logo(ui, Rect::new(49.0, 26.0, 82.0, 82.0));
+        ui.text("Tokki", Rect::new(0.0, 118.0, 180.0, 38.0), TITLE, 0xf2f2f2, Align::Center);
+    });
+    std::fs::write(format!("{folder}/splash.bmp"), bitmap(&picture, splash)).unwrap();
+
+    let head = (300, 114);
+    let picture = paint(&LIGHT, head, 0xffffff, &|ui| {
+        logo(ui, Rect::new(14.0, 12.0, 33.0, 33.0));
+        ui.text("Tokki", Rect::new(56.0, 9.0, 90.0, 38.0), TITLE, 0x171717, Align::Left);
+    });
+    std::fs::write(format!("{folder}/header.bmp"), bitmap(&picture, head)).unwrap();
+}
+
 /// Gambar kelima maskot untuk README dan halaman unduh, masing-masing dengan wataknya:
 /// `cargo test --lib draws_the_site -- --ignored`
 #[test]
@@ -378,7 +528,12 @@ fn the_bubble_lists_two_accounts() {
         history: Default::default(),
     };
     for theme in ["dark", "light"] {
-        let settings = Settings { theme: theme.into(), language: "id".into(), ..Default::default() };
+        let settings = Settings {
+            theme: theme.into(),
+            language: "id".into(),
+            mascot_ai: "off".into(),
+            ..Default::default()
+        };
         let accounts = vec![account("claude", 42.0), account("codex", 91.0), account("copilot", 1.0)];
         let data = super::window::Data::sample(settings.clone(), accounts);
         let (pixels, size, nodes) = super::bubble::picture(&data, 1.5, None);
@@ -404,5 +559,71 @@ fn the_bubble_lists_two_accounts() {
         let empty = super::window::Data::sample(settings, Vec::new());
         let (pixels, size, _) = super::bubble::picture(&empty, 1.5, None);
         keep(&format!("gelembung-kosong-{theme}-{}x{}", size.0, size.1), &pixels);
+    }
+}
+
+/// Kelima maskot dengan setiap aksesorinya: `TOKKI_SHOTS=<folder> cargo test wears_every -- --ignored`
+#[test]
+#[ignore = "menulis gambar"]
+fn wears_every_accessory() {
+    let folder = std::path::PathBuf::from(std::env::var_os("TOKKI_SHOTS").unwrap());
+    for (row, kind) in [Kind::Boss, Kind::Cool, Kind::Cute, Kind::Meme, Kind::Rabbit].into_iter().enumerate()
+    {
+        for (column, name) in
+            ["ribbon", "party", "scholar", "crown", "nightcap", "farmer", "umbrella"].into_iter().enumerate()
+        {
+            let pixels = super::actor::portrait(kind, "white", name).unwrap();
+            std::fs::write(folder.join(format!("pakai-{row}{column}.bgra")), pixels).unwrap();
+        }
+    }
+}
+
+/// Kartu pengingat di kedua tema: `TOKKI_SHOTS=<folder> cargo test reminder_cards -- --ignored`
+#[test]
+#[ignore = "menulis gambar"]
+fn reminder_cards() {
+    let folder = std::path::PathBuf::from(std::env::var_os("TOKKI_SHOTS").unwrap());
+    let words = crate::native::words::Words::new("id");
+    let news = [
+        ("Waktu Magrib, pukul 18.13", "Udah waktunya salat. Yuk, kerjaan bisa nunggu."),
+        ("Sudah 60 menit tanpa jeda", "Sudah lama sekali kamu duduk di situ. Istirahat, ini perintah."),
+    ];
+    for (theme, name) in [(&crate::native::theme::DARK, "gelap"), (&crate::native::theme::LIGHT, "terang")] {
+        for (index, one) in news.into_iter().enumerate() {
+            let (canvas, buttons) =
+                super::speech::card(one, ["Oke", "10 menit lagi"], theme, words, 1.5).unwrap();
+            assert_eq!(buttons.len(), 2);
+            let (wide, high) = canvas.size();
+            let bytes: Vec<u8> = canvas.pixels().iter().flat_map(|pixel| pixel.to_le_bytes()).collect();
+            std::fs::write(folder.join(format!("kartu-{name}-{index}-{wide}x{high}.bgra")), bytes).unwrap();
+        }
+    }
+}
+
+/// Kelima maskot yang sedang bermalasan: `TOKKI_SHOTS=<folder> cargo test lazes_about -- --ignored`
+#[test]
+#[ignore = "menulis gambar"]
+fn lazes_about() {
+    let folder = std::path::PathBuf::from(std::env::var_os("TOKKI_SHOTS").unwrap());
+    const WIDE: (usize, usize) = (680, 620);
+    for (row, kind) in [Kind::Boss, Kind::Cool, Kind::Cute, Kind::Meme, Kind::Rabbit].into_iter().enumerate()
+    {
+        let mut studio = Studio::sized(kind, "black", None, WIDE);
+        let calm = frame(Emotion::Bored, Mood::Calm);
+        let shots = [
+            Frame { grow: 0.33, ..calm },
+            Frame { grow: 0.7, laze: 0.5, stand: 0.5, ..calm },
+            Frame { laze: 1.0, stand: 1.0, ..calm },
+            Frame { laze: 1.0, stand: 1.0, time: 9.0, ..frame(Emotion::Sleep, Mood::Calm) },
+        ];
+        for (column, frame) in shots.into_iter().enumerate() {
+            let mut signs = Signs::default();
+            signs.update(frame.emotion, 2.2);
+            let mut sprites = signs.update(frame.emotion, 3.0);
+            super::laze::shift(&mut sprites, kind, frame.laze);
+            let pixels = studio.shoot(&frame, 0.0, &sprites);
+            let bytes: Vec<u8> = pixels.iter().flat_map(|pixel| pixel.to_le_bytes()).collect();
+            std::fs::write(folder.join(format!("malas-{row}{column}.bgra")), bytes).unwrap();
+        }
     }
 }

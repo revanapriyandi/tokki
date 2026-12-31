@@ -6,8 +6,9 @@ import { useLive } from '@/hooks/useLive';
 import { useSettings } from '@/hooks/useSettings';
 import { useText, type Key } from '@/i18n';
 import { api } from '@/lib/api';
+import { hasReward, REWARDS } from '@/lib/level';
 import { toolName } from '@/lib/tools';
-import type { Settings } from '@/lib/types';
+import type { Level, Settings } from '@/lib/types';
 import { cutout } from '@/mascot/cutout';
 import { useStage } from '@/mascot/useStage';
 import { PickerField, Section, ToggleField } from './fields';
@@ -22,6 +23,8 @@ export function MascotSection() {
   const options = <T extends string>(prefix: string, values: readonly T[]) =>
     values.map((value) => ({ value, label: t(`${prefix}.${value}` as Key) }));
 
+  const { data: level } = useLive(api.mascotLevel, 'usage-changed');
+  const wears = REWARDS.filter(([name]) => name !== 'spin' && hasReward(level, name));
   const email = useEmail();
   const { data: accounts } = useLive(api.accounts, 'accounts-changed');
   // Nilai pilihan tidak boleh kosong, jadi semua akun ditulis sebagai bintang.
@@ -39,7 +42,7 @@ export function MascotSection() {
     <Section title={t('mascot.section')} hint={t('mascot.sectionHint')}>
       <div className="grid gap-5 grid-cols-[190px_1fr]">
         <div className="grid content-start gap-2.5">
-          <Preview settings={settings} version={version} />
+          <Preview settings={settings} version={version} level={level} />
           <Button variant="solid" onClick={() => void api.mascotShow()}>
             {t('mascot.showNow')}
           </Button>
@@ -51,6 +54,7 @@ export function MascotSection() {
               <p className="text-xs text-pretty text-muted">
                 {t(`mascotTrait.${settings.mascotKind}`)}
               </p>
+              {level && <LevelCard level={level} />}
             </div>
           )}
         </div>
@@ -80,6 +84,14 @@ export function MascotSection() {
               value={settings.mascotCoat}
               options={options('mascotCoat', ['black', 'white', 'gray', 'orange'] as const)}
               onChange={(mascotCoat) => update({ mascotCoat })}
+            />
+          )}
+          {settings.mascotKind !== 'image' && level && (
+            <PickerField
+              label={t('mascot.wear')}
+              value={hasReward(level, settings.mascotWear) ? settings.mascotWear : 'none'}
+              options={options('mascotWear', ['none', ...wears.map(([name]) => name)])}
+              onChange={(wear) => update({ mascotWear: wear === 'none' ? '' : wear })}
             />
           )}
           <PickerField
@@ -113,6 +125,18 @@ export function MascotSection() {
         onChange={(mascotDesk) => update({ mascotDesk })}
       />
       <ToggleField
+        label={t('mascot.hours')}
+        hint={t('mascot.hoursHint')}
+        checked={settings.mascotHours}
+        onChange={(mascotHours) => update({ mascotHours })}
+      />
+      <ToggleField
+        label={t('mascot.weather')}
+        hint={t('mascot.weatherHint')}
+        checked={settings.mascotWeather}
+        onChange={(mascotWeather) => update({ mascotWeather })}
+      />
+      <ToggleField
         label={t('mascot.talks')}
         hint={t('mascot.talksHint')}
         checked={settings.mascotTalks}
@@ -121,10 +145,16 @@ export function MascotSection() {
       <PickerField
         label={t('mascot.ai')}
         value={settings.mascotAi}
-        options={options('mascotAi', ['off', 'claude', 'codex'] as const)}
+        options={options('mascotAi', ['auto', 'claude', 'codex', 'off'] as const)}
         onChange={(mascotAi) => update({ mascotAi })}
       />
       <p className="text-xs text-pretty text-muted">{t('mascot.aiHint')}</p>
+      <ToggleField
+        label={t('mascot.fresh')}
+        hint={t('mascot.freshHint')}
+        checked={settings.mascotFresh}
+        onChange={(mascotFresh) => update({ mascotFresh })}
+      />
       <ImageMaker
         onDone={() => {
           setVersion((before) => before + 1);
@@ -135,10 +165,50 @@ export function MascotSection() {
   );
 }
 
+/** Level, kemajuannya, dan hadiah berikutnya. */
+function LevelCard({ level }: { level: Level }) {
+  const { t, f } = useText();
+  const [now, all] = [level.points - level.from, level.to - level.from];
+  const next = REWARDS.find(([, at]) => at > level.level);
+  const title = t('mascot.level', { level: level.level });
+  return (
+    <div className="mt-4 text-xs text-pretty text-muted">
+      <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
+      <div
+        role="meter"
+        aria-label={title}
+        aria-valuenow={now}
+        aria-valuemin={0}
+        aria-valuemax={all}
+        className="my-2 h-1.5 rounded-full bg-sunken"
+      >
+        <div className="h-full rounded-full bg-ink" style={{ width: `${(now / all) * 100}%` }} />
+      </div>
+      <p>{t('mascot.points', { now: f.number(now), all: f.number(all) })}</p>
+      {next && (
+        <p>{t('mascot.nextReward', { reward: t(`mascotWear.${next[0]}`), level: next[1] })}</p>
+      )}
+    </div>
+  );
+}
+
 /** Pratinjau yang bisa diputar dengan menggeser. */
-function Preview({ settings, version }: { settings: Settings; version: number }) {
+function Preview({
+  settings,
+  version,
+  level,
+}: {
+  settings: Settings;
+  version: number;
+  level: Level | null;
+}) {
   const { t } = useText();
-  const { canvas, stage } = useStage({ ...settings, imageVersion: version });
+  const { canvas, stage } = useStage({
+    ...settings,
+    imageVersion: version,
+    worn: hasReward(level, settings.mascotWear) ? settings.mascotWear : '',
+    twirls: hasReward(level, 'spin'),
+  });
   const from = useRef<number | null>(null);
 
   const onPointerMove = (event: PointerEvent) => {

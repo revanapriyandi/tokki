@@ -10,8 +10,8 @@ use windows::core::{Error, Result, s};
 
 use super::Frame;
 use super::model::{
-    Glow, Map, Mat, Material, Mesh, Model, POINT, Paint, Place, Shape, camera, flipped, linear, mood_color,
-    mul, wine, wine_level,
+    Glow, Map, Mat, Material, Mesh, Model, POINT, Paint, Place, Shape, camera, flipped, grown, linear,
+    mood_color, mul, wine, wine_level,
 };
 use super::motion::sticker_turn;
 use super::signs::{CELLS, Sprite};
@@ -67,7 +67,10 @@ pub struct Gpu {
     target: ID3D11RenderTargetView,
     many: ID3D11Texture2D,
     flat: ID3D11Texture2D,
-    read: ID3D11Texture2D,
+    read: [ID3D11Texture2D; 2],
+    /// Mengambil gambar dari bingkai sebelumnya, supaya prosesor tidak menunggu kartu grafis.
+    pub is_late: bool,
+    turn: usize,
     depth: ID3D11DepthStencilView,
     constants: ID3D11Buffer,
     pixel: ID3D11PixelShader,
@@ -83,15 +86,17 @@ pub struct Gpu {
     face: Picture,
     signs: Picture,
     sticker: Option<(Picture, f32, f32)>,
+    /// Kamera aslinya, dan yang sudah dibesarkan atau dikecilkan untuk bingkai ini.
+    view: Mat,
     camera: Mat,
     size: (usize, usize),
 }
 
-fn made<T>(slot: Option<T>) -> Result<T> {
+pub fn made<T>(slot: Option<T>) -> Result<T> {
     slot.ok_or_else(|| Error::from(E_FAIL))
 }
 
-fn device() -> Result<(ID3D11Device, ID3D11DeviceContext, bool)> {
+pub fn device() -> Result<(ID3D11Device, ID3D11DeviceContext, bool)> {
     let mut last = Error::from(E_FAIL);
     for kind in [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP] {
         let (mut device, mut context) = (None, None);
@@ -116,7 +121,7 @@ fn device() -> Result<(ID3D11Device, ID3D11DeviceContext, bool)> {
     Err(last)
 }
 
-fn buffer(
+pub fn buffer(
     device: &ID3D11Device,
     bytes: Option<&[u8]>,
     size: usize,
@@ -234,7 +239,8 @@ impl Gpu {
         let screen = DXGI_FORMAT_B8G8R8A8_UNORM;
         let many = texture(screen, SAMPLES, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0 as u32, 0)?;
         let flat = texture(screen, 1, D3D11_USAGE_DEFAULT, 0, 0)?;
-        let read = texture(screen, 1, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32)?;
+        let read = || texture(screen, 1, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32);
+        let read = [read()?, read()?];
         let deep = texture(
             DXGI_FORMAT_D32_FLOAT,
             SAMPLES,
@@ -353,10 +359,13 @@ impl Gpu {
             face: picture(&device, &vec![0; face * face * 4], face, face)?,
             signs: picture(&device, &signs.pixels, signs.width, signs.height)?,
             sticker,
+            view: camera(width as f32 / height as f32),
             camera: camera(width as f32 / height as f32),
             many,
             flat,
             read,
+            is_late: false,
+            turn: 0,
             constants,
             size,
             is_slow,
@@ -384,6 +393,7 @@ impl Gpu {
         sprites: &[Sprite],
         out: &mut [u32],
     ) -> Result<()> {
+        self.camera = grown(&self.view, frame.grow);
         let world = model.world(places);
         let level = wine_level(1.0 - frame.levels[0].max(frame.levels[1]));
         let has_wine = model.meshes.iter().any(|mesh| mesh.shape.is_none());
@@ -397,6 +407,10 @@ impl Gpu {
             self.context.PSSetShader(&self.pixel, None);
         }
         for mesh in &model.meshes {
+            // Laptop dan aksesori yang tidak dipakai berukuran nol.
+            if world[mesh.node][..11].iter().all(|part| *part == 0.0) {
+                continue;
+            }
             let shape = match mesh.shape {
                 Some(shape) => self.shapes.get(shape),
                 None => self.wine.as_ref().filter(|_| level > 0).map(|(_, shape)| shape),
@@ -526,21 +540,24 @@ impl Gpu {
         }
     }
 
-    fn copy(&self, out: &mut [u32]) -> Result<()> {
+    fn copy(&mut self, out: &mut [u32]) -> Result<()> {
         let (width, height) = self.size;
         if out.len() != width * height {
             return Err(Error::from(E_FAIL));
         }
         unsafe {
             self.context.ResolveSubresource(&self.flat, 0, &self.many, 0, DXGI_FORMAT_B8G8R8A8_UNORM);
-            self.context.CopyResource(&self.read, &self.flat);
+            self.context.CopyResource(&self.read[self.turn % 2], &self.flat);
+            let is_first = self.turn == 0;
+            let from = &self.read[if self.is_late && !is_first { self.turn + 1 } else { self.turn } % 2];
+            self.turn = if is_first { 1 } else { 1 + self.turn % 2 };
             let mut seen = D3D11_MAPPED_SUBRESOURCE::default();
-            self.context.Map(&self.read, 0, D3D11_MAP_READ, 0, Some(&mut seen))?;
+            self.context.Map(from, 0, D3D11_MAP_READ, 0, Some(&mut seen))?;
             for (row, line) in out.chunks_exact_mut(width).enumerate() {
-                let from = seen.pData.cast::<u8>().add(row * seen.RowPitch as usize).cast::<u32>();
-                std::ptr::copy_nonoverlapping(from, line.as_mut_ptr(), width);
+                let line_from = seen.pData.cast::<u8>().add(row * seen.RowPitch as usize).cast::<u32>();
+                std::ptr::copy_nonoverlapping(line_from, line.as_mut_ptr(), width);
             }
-            self.context.Unmap(&self.read, 0);
+            self.context.Unmap(from, 0);
         }
         Ok(())
     }
@@ -588,63 +605,25 @@ pub fn shrink(image: Image, most: usize) -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sha2::{Digest, Sha256};
-    use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
-    use windows::core::PCSTR;
+    use crate::native::shaders;
 
     const SOURCE: &str = include_str!("gpu.hlsl");
 
-    fn stamp() -> String {
-        Sha256::digest(SOURCE.replace('\r', "")).iter().map(|byte| format!("{byte:02x}")).collect()
-    }
-
     #[test]
     fn compiled_shaders_match_their_source() {
-        assert_eq!(
-            include_str!("gpu.stamp").trim(),
-            stamp(),
-            "jalankan cargo test rebuild_shaders -- --ignored"
-        );
+        let known = include_str!("gpu.stamp").trim();
+        assert_eq!(known, shaders::stamp(SOURCE), "jalankan cargo test rebuild_shaders -- --ignored");
     }
 
     #[test]
     #[ignore = "menulis ulang shader yang sudah dikompilasi"]
     fn rebuild_shaders() {
-        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src/native/mascot/");
-        for (entry, target, file) in [
+        let parts = [
             (s!("vs"), s!("vs_5_0"), "vs.cso"),
             (s!("ps"), s!("ps_5_0"), "ps.cso"),
             (s!("sticker"), s!("ps_5_0"), "sticker.cso"),
-        ] {
-            let (mut code, mut error) = (None, None);
-            let done = unsafe {
-                let source = SOURCE.as_ptr().cast();
-                let none = PCSTR::null();
-                let optimised = 1 << 15;
-                D3DCompile(
-                    source,
-                    SOURCE.len(),
-                    none,
-                    None,
-                    None,
-                    entry,
-                    target,
-                    optimised,
-                    0,
-                    &mut code,
-                    Some(&mut error),
-                )
-            };
-            let bytes = |blob: windows::Win32::Graphics::Direct3D::ID3DBlob| unsafe {
-                std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize())
-                    .to_vec()
-            };
-            if done.is_err() {
-                panic!("{file}: {}", String::from_utf8_lossy(&bytes(error.unwrap())));
-            }
-            std::fs::write(format!("{folder}{file}"), bytes(code.unwrap())).unwrap();
-        }
-        std::fs::write(format!("{folder}gpu.stamp"), stamp()).unwrap();
+        ];
+        shaders::rebuild(SOURCE, "mascot", "gpu.stamp", &parts);
     }
 
     #[test]

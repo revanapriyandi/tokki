@@ -37,7 +37,8 @@ Out vs(In i) {
     Out o;
     float3 root = i.pos.xyz * place.w + place.xyz;
     float3 p = root, n = normalize(i.nor.xyz);
-    float h = flags.x == FUR ? i.shell / SHELLS : 0;
+    // Lapisan terluar digambar lebih dulu, supaya yang tertutup langsung dilewati.
+    float h = flags.x == FUR ? (SHELLS - i.shell) / SHELLS : 0;
     if (flags.x == OUTLINE) p += n * extra.x;
     if (flags.x == FUR) {
         p += n * extra.x * h;
@@ -93,8 +94,10 @@ float4 ps(Out i, bool front : SV_IsFrontFace) : SV_Target {
         if (h > 0) {
             float3 grid = i.root * extra.y;
             float near = 9, tall = 0;
-            for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
-                float3 at = floor(grid) + float3(x, y, z), random = strand(at);
+            // Helai yang lebih jauh dari setengah sel tidak pernah terlihat, jadi cukup delapan sel terdekat.
+            float3 first = floor(grid - 0.5);
+            for (int k = 0; k < 8; k++) {
+                float3 at = first + float3(k & 1, k >> 1 & 1, k >> 2), random = strand(at);
                 float d = length(grid - at - random);
                 if (d < near) { near = d; tall = 0.55 + 0.45 * random.x; }
             }

@@ -8,6 +8,7 @@ import { at, ball, blink, earShape, named, plain } from './parts';
 import { natureOf } from '../natures';
 import { bone, createRig, type Build } from './rig';
 import type { Character, Emotion } from './types';
+import { createWear } from './wear';
 
 const BUILD: Build = {
   hip: [0.2, 0.2, 0.12],
@@ -123,7 +124,7 @@ export function createCat(coatName: string, style: 'cute' | 'cool'): Character {
       eye: cool ? 'sharp' : 'round',
     },
   );
-  head.add(face.mesh);
+  head.add(face.mesh, ...createWear(HEAD_SCALE[1] + fur));
 
   const tail = Array.from({ length: TAIL_JOINTS }, (_, index) => {
     const along = index / (TAIL_JOINTS - 1);

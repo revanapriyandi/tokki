@@ -19,7 +19,7 @@ pub struct Place {
 pub struct Node {
     parent: Option<usize>,
     pub rest: Place,
-    name: String,
+    pub name: String,
 }
 
 pub struct Shape {
@@ -297,6 +297,17 @@ pub fn flipped(m: &Mat) -> bool {
     let first = m[0] * (m[5] * m[10] - m[6] * m[9]);
     let second = m[4] * (m[1] * m[10] - m[2] * m[9]);
     first - second + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0.0
+}
+
+/// Gambar yang diperbesar dari telapaknya, setinggi sepersepuluh jendela dari bawah.
+pub fn grown(camera: &Mat, by: f32) -> Mat {
+    const SOLE: f32 = -0.8;
+    let mut out = *camera;
+    for row in 0..4 {
+        out[row * 4] *= by;
+        out[row * 4 + 1] = camera[row * 4 + 1] * by + camera[row * 4 + 3] * SOLE * (1.0 - by);
+    }
+    out
 }
 
 /// Kamera yang sama dengan `stage.ts`: sudut pandang 28,5 derajat dari depan, sedikit di atas.

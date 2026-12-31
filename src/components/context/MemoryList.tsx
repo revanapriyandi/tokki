@@ -47,12 +47,15 @@ function useHits(query: string): Map<string, string> {
   );
 }
 
+/** `wanted` adalah berkas yang dipilih di peta gelembung, jadi langsung dicari dan dibuka. */
+type ListProps = { files: MemoryFile[]; wanted: { name: string; title: string } | null };
+
 /** Berkas instruksi dan memori. Isinya baru dibaca saat barisnya dibuka. */
-export function MemoryList({ files }: { files: MemoryFile[] }) {
+export function MemoryList({ files, wanted }: ListProps) {
   const { t } = useText();
   const [kind, setKind] = useState<Kind>('all');
-  const [query, setQuery] = useState('');
-  const [opened, setOpened] = useState<string | null>(null);
+  const [query, setQuery] = useState(wanted?.title ?? '');
+  const [opened, setOpened] = useState<string | null>(wanted?.name ?? null);
   const hits = useHits(query.trim());
   const found = files.filter(
     (file) =>

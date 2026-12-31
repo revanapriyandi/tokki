@@ -1,20 +1,24 @@
 //! Keadaan jendela utama dan pekerjaan yang diminta pengguna.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use chrono::NaiveDate;
 
+use super::super::ui::Id;
 use super::parts::Brand;
 use crate::accounts::view::AccountView;
 use crate::commands::Connections;
 use crate::context::Report;
 use crate::context::memory::Preview;
-use crate::context::search::Hit;
+use crate::context::search::{Hit, SHORTEST};
 use crate::context::sessions::SessionContext;
+use crate::context::talks::Talk;
 use crate::db::settings::Settings;
+use crate::level::Level;
 use crate::paths::now_ms;
 use crate::permissions::{Page, Permissions};
+use crate::reminder::Reminder;
 use crate::sources::Progress;
 use crate::state::Destination;
 use crate::sync;
@@ -24,6 +28,7 @@ use crate::usage::live::LiveTool;
 use crate::usage::predict::Forecasts;
 use crate::usage::price_list::ModelPrice;
 use crate::usage::range::Filter;
+use crate::usage::replay::Replay;
 use crate::usage::session::Detail;
 use crate::usage::summary::Summary;
 
@@ -73,6 +78,8 @@ pub enum Dialog {
     Remove(String),
     /// Mengonfirmasi versi baru yang dipasang sekarang.
     Update,
+    /// Peta gelembung proyek, model, sesi, dan memori.
+    Bubbles,
     /// Rincian satu sesi dari sebuah alat.
     Session(String, String),
     /// Mengonfirmasi pengaturan kembali ke bawaan.
@@ -87,6 +94,7 @@ pub enum Tab {
     Display,
     Taskbar,
     Alerts,
+    Reminders,
     Updates,
     Permissions,
     Prices,
@@ -127,6 +135,11 @@ pub enum Command {
     /// Laporan sekian minggu yang lalu.
     LoadReport(u64),
     LoadCalendar,
+    LoadReplay(Filter),
+    LoadRecapYear,
+    OpenRecap,
+    /// Membaca log semua alat, jadi hanya dikirim saat pengguna menekan Enter atau tombolnya.
+    SearchTalks(String),
     LoadSession(String, String),
     Compare(Filter),
     SaveReport(u64),
@@ -266,6 +279,33 @@ pub struct Globe {
     pub grab: Option<(f32, f32)>,
 }
 
+/// Gelembung yang sedang digenggam.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grab {
+    pub key: Id,
+    /// Letak kursor saat tombolnya ditekan, dan jarak pusat gelembungnya dari kursor.
+    pub from: (f32, f32),
+    pub offset: (f32, f32),
+    pub moved: bool,
+}
+
+/// Peta gelembung di dialog Konteks.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Bubbles {
+    /// Proyek, model, sesi, atau memori.
+    pub kind: usize,
+    /// Alat yang didekati dengan mengeklik namanya.
+    pub pinned: Option<usize>,
+    pub grab: Option<Grab>,
+    /// Letak dan kecepatan tiap gelembung.
+    pub bodies: HashMap<Id, [f32; 4]>,
+    /// Langkah yang sedang tampil. Kosong berarti jumlah seluruh rentangnya.
+    pub step: Option<usize>,
+    pub is_playing: bool,
+    /// Detik sejak langkah terakhir.
+    pub waited: f32,
+}
+
 pub struct State {
     pub commands: Vec<Command>,
     /// `None` sebelum pengaturan pertama kali terbaca.
@@ -342,6 +382,21 @@ pub struct State {
     /// Bagian yang sedang disorot di Ringkasan.
     pub slice: Option<usize>,
     pub globe: Globe,
+    pub bubbles: Bubbles,
+    /// Token per langkah untuk peta gelembung, dan saringannya. Isinya kosong selama masih dibaca.
+    pub replay: Option<(Filter, Option<Rc<Replay>>)>,
+    /// Tahun yang punya kilas balik.
+    pub recap_year: Option<i32>,
+    pub talk_query: String,
+    pub is_searching: bool,
+    /// Kata yang dicari dan sesi yang memuatnya.
+    pub talks: Option<(String, Vec<Talk>)>,
+    pub level: Option<Level>,
+    /// Gambar maskot beraksesori di Pengaturan, dan pilihan yang digambarnya.
+    pub mascot_still: Option<(String, Vec<u8>)>,
+    /// Pengingat baru yang sedang diisi.
+    pub reminder: Reminder,
+    pub reminder_error: Option<&'static str>,
     pub grouping: Grouping,
     pub sort: Option<(Column, bool)>,
     pub opened: HashSet<String>,
@@ -446,6 +501,16 @@ impl Default for State {
             hour: None,
             slice: None,
             globe: Globe::default(),
+            bubbles: Bubbles::default(),
+            replay: None,
+            recap_year: None,
+            talk_query: String::new(),
+            is_searching: false,
+            talks: None,
+            level: None,
+            mascot_still: None,
+            reminder_error: None,
+            reminder: Reminder { days: "daily".into(), ..Default::default() },
             grouping: Grouping::Model,
             sort: None,
             opened: HashSet::new(),
@@ -575,6 +640,27 @@ impl State {
     pub fn load_comparison(&mut self) {
         self.comparison = None;
         self.send(Command::Compare(self.compare_filter()));
+    }
+
+    /// Token per langkah untuk saringan sekarang. Dibaca sekali saat pertama dibutuhkan.
+    pub fn current_replay(&mut self) -> Option<Rc<Replay>> {
+        let filter = self.filter();
+        match &self.replay {
+            Some((of, replay)) if *of == filter => replay.clone(),
+            _ => {
+                self.replay = Some((filter.clone(), None));
+                self.send(Command::LoadReplay(filter));
+                None
+            }
+        }
+    }
+
+    pub fn search_talks(&mut self) {
+        let query = self.talk_query.trim().to_owned();
+        if query.chars().count() >= SHORTEST {
+            self.is_searching = true;
+            self.send(Command::SearchTalks(query));
+        }
     }
 
     pub fn show_session(&mut self, session: String, tool: String) {
@@ -749,6 +835,7 @@ impl State {
             View::Overview => {
                 self.send(Command::LoadReport(self.report_week));
                 self.send(Command::LoadCalendar);
+                self.send(Command::LoadRecapYear);
             }
             View::Cost => self.load_comparison(),
             _ => {}

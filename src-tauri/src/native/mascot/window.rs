@@ -41,6 +41,7 @@ use super::body::{Body, Errand, GRAVITY, Leap, SOLE};
 use super::bubble::{self, Beside};
 use super::face::Face;
 use super::gpu::{Gpu, Image, shrink};
+use super::laze::{self, Laze, Spot};
 use super::model::{Model, UNIT, load};
 use super::motion::{Motion, blink, blink_pace};
 use super::nature::{self, Nature};
@@ -52,9 +53,12 @@ use super::talk::{Occasion, Talk, idle_seconds};
 use super::temper::{Temper, Wander, feeling, followed};
 use super::{Emotion, Frame, Kind, Mood};
 use crate::accounts::view::{self, AccountView};
+use crate::companion;
 use crate::db::{self, settings, settings::Settings};
+use crate::level::{self, Level};
 use crate::mascot::{self, Anchor, BUBBLE, MARGIN, RATIO};
 use crate::paths::now_ms;
+use crate::reminder::{self, Nudge};
 use crate::state::{ACCOUNTS_CHANGED, AppState, USAGE_CHANGED};
 use crate::taskbar;
 use crate::usage::pricing::Prices;
@@ -67,6 +71,11 @@ const WM_FRESH: u32 = WM_APP + 1;
 const WM_REQUEST: u32 = WM_APP + 2;
 /// Jawaban AI sudah siap di `REPLY`.
 const WM_REPLY: u32 = WM_APP + 3;
+/// Ada pengingat di `CALL`, atau komentar di `REMARK`.
+const WM_CALL: u32 = WM_APP + 4;
+const WM_REMARK: u32 = WM_APP + 5;
+/// Pengingat yang tidak dijawab ditutup setelah penggunanya ada selama ini.
+const UNANSWERED: f32 = 45.0;
 /// Geseran sependek ini masih dianggap klik.
 const DRAG: f32 = 4.0;
 /// Baris limit di gelembungnya. Cukup untuk beberapa alat yang bekerja bersamaan.
@@ -100,6 +109,8 @@ const READING: f32 = 0.55;
 static WINDOW: Mutex<Option<isize>> = Mutex::new(None);
 static FRESH: Mutex<Option<Data>> = Mutex::new(None);
 static REPLY: Mutex<Option<(String, Option<Order>)>> = Mutex::new(None);
+static CALL: Mutex<Option<Nudge>> = Mutex::new(None);
+static REMARK: Mutex<Option<String>> = Mutex::new(None);
 static REQUESTS: Mutex<Vec<Request>> = Mutex::new(Vec::new());
 static LOADING: AtomicBool = AtomicBool::new(false);
 static AGAIN: AtomicBool = AtomicBool::new(false);
@@ -121,11 +132,16 @@ pub struct Data {
     pub last_used: i64,
     pub felt: Emotion,
     pub mood: Mood,
+    pub level: Level,
     /// Berubah saat pengguna mengganti gambarnya.
     image: u64,
 }
 
 impl Data {
+    fn worn(&self) -> Vec<&str> {
+        level::worn_now(&self.settings, self.level)
+    }
+
     fn load(app: &AppHandle) -> rusqlite::Result<Self> {
         let conn = db::open(&app.state::<AppState>().database)?;
         let settings = settings::load(&conn)?;
@@ -149,6 +165,7 @@ impl Data {
             last_used,
             felt,
             mood,
+            level: level::read(&conn)?,
             image: image.finish(),
             settings,
         })
@@ -182,7 +199,18 @@ impl Data {
         let (tokens, cost) = (38_400_000, 21.7);
         let unknown = Vec::new();
         let (felt, mood) = (Emotion::Calm, Mood::Calm);
-        Self { settings, accounts, unknown, tokens, cost, last_used: 0, felt, mood, image: 0 }
+        Self {
+            settings,
+            accounts,
+            unknown,
+            tokens,
+            cost,
+            last_used: 0,
+            felt,
+            mood,
+            level: Level::default(),
+            image: 0,
+        }
     }
 }
 
@@ -204,6 +232,22 @@ pub fn notice(message: u32) {
     if let Some(window) = *WINDOW.lock().unwrap() {
         post(window, message);
     }
+}
+
+/// Meminta maskot menyampaikan pengingat. Salah bila maskotnya tidak tampil atau layarnya sedang penuh.
+pub fn call(app: &AppHandle, nudge: &Nudge) -> bool {
+    if !mascot::is_open(app) || WINDOW.lock().unwrap().is_none() || is_full_screen() {
+        return false;
+    }
+    *CALL.lock().unwrap() = Some(nudge.clone());
+    notice(WM_CALL);
+    true
+}
+
+/// Komentar singkat di tempatnya, misalnya tentang hujan.
+pub fn mention(text: String) {
+    *REMARK.lock().unwrap() = Some(text);
+    notice(WM_REMARK);
 }
 
 /// Menampilkan maskot, atau memperbarui yang sudah tampil.
@@ -293,8 +337,11 @@ fn stand(saved: Option<Anchor>) -> Option<(Anchor, RECT, f32)> {
 }
 
 /// Bagian yang harus dibuat ulang saat bentuk, warna, gambar, atau ukurannya berubah.
+/// Bentuk, bulu, aksesori, gambar pengguna, dan ukurannya.
+type LookKey = (String, String, String, u64, (usize, usize));
+
 struct Look {
-    key: (String, String, u64, (usize, usize)),
+    key: LookKey,
     kind: Kind,
     model: Model,
     motion: Motion,
@@ -303,8 +350,9 @@ struct Look {
 }
 
 impl Look {
-    fn key(data: &Data, size: (usize, usize)) -> (String, String, u64, (usize, usize)) {
-        (data.settings.mascot_kind.clone(), data.settings.mascot_coat.clone(), data.image, size)
+    fn key(data: &Data, size: (usize, usize)) -> LookKey {
+        let settings = &data.settings;
+        (settings.mascot_kind.clone(), settings.mascot_coat.clone(), data.worn().join(" "), data.image, size)
     }
 
     fn new(data: &Data, size: (usize, usize)) -> std::result::Result<Self, Box<dyn std::error::Error>> {
@@ -328,7 +376,8 @@ impl Look {
         let side = ((tall * UNIT * 1.7) as usize).clamp(128, 512);
         let signs = signs::draw(((tall * UNIT * 0.45) as usize).clamp(32, 128))?;
         let gpu = Gpu::new(&model, size, side, &signs, sticker.as_ref())?;
-        let (motion, face) = (Motion::new(kind, &model), Face::new(kind, coat, side));
+        let (mut motion, face) = (Motion::new(kind, &model), Face::new(kind, coat, side));
+        motion.wear(&model, &data.worn());
         Ok(Self { key: Self::key(data, size), kind, model, motion, face, gpu })
     }
 
@@ -392,6 +441,12 @@ struct Scene {
     /// Yang terakhir digambar bila animasi dimatikan.
     shown: Option<(Emotion, Mood, [f32; 2])>,
     loaded: Instant,
+    laze: Option<Laze>,
+    /// Pengingat yang sedang disampaikan, dan sudah berapa lama penggunanya melihatnya.
+    calling: Option<(Nudge, f32)>,
+    /// Masih ingin bermalasan. Selama pulang, `laze` masih ada tetapi ini sudah tidak.
+    is_lazing: bool,
+    glanced: f32,
 }
 
 fn size_of_window(settings: &Settings, scale: f32) -> (i32, i32) {
@@ -452,6 +507,10 @@ impl Scene {
             cursor: POINT::default(),
             shown: None,
             loaded: now,
+            laze: None,
+            calling: None,
+            is_lazing: false,
+            glanced: 0.0,
             data,
         };
         scene.arrange()?;
@@ -466,7 +525,10 @@ impl Scene {
     fn arrange(&mut self) -> std::result::Result<(), Box<dyn std::error::Error>> {
         let (anchor, work, scale) = stand(self.anchor).ok_or("tidak ada monitor")?;
         (self.work, self.scale) = (work, scale);
-        self.size = size_of_window(&self.data.settings, scale);
+        self.size = match self.laze {
+            Some(_) => laze::size(&work),
+            None => size_of_window(&self.data.settings, scale),
+        };
         if self.canvas.size() != self.size {
             self.canvas = Canvas::new(self.size.0, self.size.1, scale)?;
         }
@@ -508,6 +570,14 @@ impl Scene {
 
     fn beside(&self) -> Beside {
         let (left, top) = self.place();
+        // Selama di tengah layar, jendelanya jauh lebih besar daripada maskotnya.
+        if let Some(laze) = &self.laze {
+            let (tall, middle, sole) =
+                (laze.tall(&self.work) as i32, self.middle() as i32, self.sole() as i32);
+            let mascot =
+                RECT { left: middle - tall / 2, top: sole - tall, right: middle + tall / 2, bottom: sole };
+            return Beside { mascot, work: self.work, scale: self.scale };
+        }
         let mascot = RECT { left, top, right: left + self.size.0, bottom: top + self.size.1 };
         Beside { mascot, work: self.work, scale: self.scale }
     }
@@ -559,6 +629,8 @@ impl Scene {
                     land,
                     swing,
                     work,
+                    laze: 0.0,
+                    grow: 1.0,
                 };
                 self.look.motion = Motion::new(self.look.kind, &self.look.model);
                 self.look.draw(&frame, 0.0, &[], self.canvas.pixels_mut())?;
@@ -567,6 +639,14 @@ impl Scene {
             return Ok(None);
         }
         self.shown = None;
+        let spot = self.lounge(is_open, clock, passed);
+        let emotion = match &self.laze {
+            None => emotion,
+            _ if self.calling.is_some() => self.calling.as_ref().map_or(emotion, |(nudge, _)| mien(nudge)),
+            Some(_) if !self.is_lazing => Emotion::Surprised,
+            Some(laze) if laze.is_asleep(clock) => Emotion::Sleep,
+            Some(_) => Emotion::Bored,
+        };
         self.time += passed;
         if self.time >= EPOCH {
             self.time -= EPOCH;
@@ -576,12 +656,16 @@ impl Scene {
             self.signs = Signs::default();
         }
         self.body.sway(self.at.0, self.scale, self.grabbed.is_some(), passed);
-        if self.has_desk() {
-            self.fall(clock, passed);
-        } else {
+        if spot.is_some() {
             self.body.rest();
+        } else {
+            if self.has_desk() {
+                self.fall(clock, passed);
+            } else {
+                self.body.rest();
+            }
+            self.wander(emotion, is_open, clock, passed);
         }
-        self.wander(emotion, is_open, clock, passed);
         self.busy(emotion, clock, passed);
         self.chat(is_open, clock);
         let is_rising = self.rise(emotion, clock, passed);
@@ -607,6 +691,8 @@ impl Scene {
         self.facing += (direction * profile - self.facing) * follow;
 
         let poke = (1.0 - (self.time - self.poked) / POKE_SECONDS).clamp(0.0, 1.0);
+        let twirls = poke > 0.0 && self.data.level.has("spin");
+        let twirl = if twirls { (1.0 - poke.powi(3)) * std::f32::consts::TAU } else { 0.0 };
         let walk = if self.stride.abs() < 0.01 { 0.0 } else { self.stride };
         let (stand, step) = (self.stand, self.pace);
         let frame = Frame {
@@ -619,14 +705,20 @@ impl Scene {
             step,
             levels,
             poke,
-            air: self.body.air,
+            air: spot.as_ref().map_or(self.body.air, |spot| spot.air),
             land: self.body.landing(self.time),
             swing: self.body.swing,
             work: self.typing,
+            laze: spot.as_ref().map_or(0.0, |spot| spot.laze),
+            grow: spot.as_ref().map_or(1.0, |spot| spot.grow),
         };
-        let sprites = self.signs.update(emotion, self.time);
-        self.look.draw(&frame, self.facing, &sprites, self.canvas.pixels_mut())?;
+        let mut sprites = self.signs.update(emotion, self.time);
+        laze::shift(&mut sprites, self.look.kind, frame.laze);
+        self.look.draw(&frame, self.facing + twirl, &sprites, self.canvas.pixels_mut())?;
         self.canvas.present(self.window, Some(self.place()), 1.0)?;
+        if self.calling.is_none() && self.laze.as_ref().is_some_and(Laze::is_settled) {
+            return Ok(Some(laze::PACE));
+        }
         let is_calm = matches!(emotion, Emotion::Calm | Emotion::Sleep | Emotion::Bored | Emotion::Sad);
         Ok(Some(if self.look.gpu.is_slow {
             SLOW
@@ -642,6 +734,63 @@ impl Scene {
         } else {
             PACE
         }))
+    }
+
+    /// Bermalasan di tengah layar selama laptopnya menganggur. Kosong bila sedang di tempat biasanya.
+    fn lounge(&mut self, is_open: bool, clock: f32, passed: f32) -> Option<Spot> {
+        // Diperiksa beberapa kali sedetik, dan setiap bingkai begitu ia sudah di tengah.
+        if self.laze.is_some() || clock - self.glanced > 0.5 {
+            self.glanced = clock;
+            let is_idle = self.data.settings.mascot_lazes && idle_seconds() >= laze::AFTER;
+            let is_here = self.is_lazing;
+            self.is_lazing = is_idle
+                && !self.data.is_working()
+                && (is_here
+                    || !is_open
+                        && self.grabbed.is_none()
+                        && self.walking.is_none()
+                        && !self.body.is_busy()
+                        && !is_full_screen()
+                        && !laze::is_screen_in_use());
+        }
+        if let Some((_, seen)) = &mut self.calling {
+            // Menunggu sampai penggunanya benar-benar ada di depan layar.
+            *seen += if idle_seconds() < 30.0 { passed } else { 0.0 };
+            if *seen > UNANSWERED {
+                self.calling = None;
+                speech::close();
+            }
+        }
+        let stays = self.is_lazing || self.calling.is_some();
+        if stays && self.laze.is_none() && self.grabbed.is_none() {
+            // Titik berdirinya yang sekarang, bukan yang terakhir disimpan.
+            self.anchor = Some(self.feet());
+            self.laze = Some(Laze::new((self.middle(), self.sole()), self.size.1 as f32, clock));
+            if let Err(error) = self.arrange() {
+                eprintln!("maskot gagal membesar: {error}");
+                (self.laze, self.is_lazing) = (None, false);
+                return None;
+            }
+        }
+        let lies = self.calling.is_none();
+        let laze = self.laze.as_mut()?;
+        let spot = laze.step(stays, lies, passed, &self.work, self.scale);
+        let has_come = laze.is_settled();
+        match &spot {
+            Some(spot) => {
+                self.at = spot.at;
+                if has_come && !speech::is_open() {
+                    self.remind();
+                }
+            }
+            None => {
+                self.laze = None;
+                if let Err(error) = self.arrange() {
+                    eprintln!("maskot gagal mengecil: {error}");
+                }
+            }
+        }
+        spot
     }
 
     fn wander(&mut self, emotion: Emotion, is_open: bool, clock: f32, passed: f32) {
@@ -790,9 +939,22 @@ impl Scene {
         if !settings.mascot_talks || speech::is_open() || is_full_screen() {
             return;
         }
-        if let Some(line) = self.talk.line(&settings.language, &settings.mascot_kind, occasion) {
+        companion::restock(self.app.state::<AppState>().database.clone());
+        if let Some(line) = companion::next_line(&settings.language, &settings.mascot_kind, occasion.name()) {
             self.talk.spoke(clock);
-            self.say(line, false);
+            self.say(&line, false);
+        }
+    }
+
+    /// Kartu pengingat di atas maskotnya.
+    fn remind(&self) {
+        let Some((nudge, _)) = &self.calling else { return };
+        let settings = &self.data.settings;
+        let words = Words::new(&settings.language);
+        let labels = [words.t("nudge.ok"), words.t("nudge.later")];
+        let news = (nudge.title.as_str(), nudge.text.as_str());
+        if let Err(error) = speech::remind(news, labels, theme_of(settings), words, self.beside()) {
+            eprintln!("pengingat gagal ditampilkan: {error}");
         }
     }
 
@@ -886,8 +1048,14 @@ impl Scene {
         if self.grabbed.is_some() {
             self.standing_until = clock + STANDING / 2.0;
         }
-        let is_up = self.walking.is_some() || self.body.is_busy() || clock < self.standing_until;
-        let goal = if is_up && self.has_legs() && (emotion != Emotion::Sleep || self.body.is_busy()) {
+        let is_up = self.laze.is_some()
+            || self.walking.is_some()
+            || self.body.is_busy()
+            || clock < self.standing_until;
+        let goal = if is_up
+            && self.has_legs()
+            && (emotion != Emotion::Sleep || self.body.is_busy() || self.laze.is_some())
+        {
             1.0
         } else {
             0.0
@@ -1013,8 +1181,55 @@ fn answer() {
     bubble::answer();
 }
 
+/// Pengingat baru. Yang lebih baru menggantikan yang belum dijawab.
+fn called() {
+    let Some(nudge) = CALL.lock().unwrap().take() else { return };
+    bubble::close();
+    speech::close();
+    with_scene(|scene| {
+        scene.calling = Some((nudge, 0.0));
+        // Tanpa animasi, kartunya langsung tampil di tempatnya.
+        if scene.data.is_still() {
+            scene.remind();
+        }
+    });
+}
+
+/// Tombol di kartu pengingat: selesai, atau ingatkan lagi nanti.
+fn chosen() {
+    speech::close();
+    let nudge = with_scene(|scene| scene.calling.take()).flatten();
+    if let Some((nudge, _)) = nudge.filter(|_| speech::CHOSEN.load(Ordering::Relaxed) == 1) {
+        reminder::snooze(nudge);
+    }
+}
+
+fn remarked() {
+    let Some(text) = REMARK.lock().unwrap().take() else { return };
+    with_scene(|scene| {
+        let is_free = scene.calling.is_none() && scene.laze.is_none() && !speech::is_open();
+        if is_free && scene.data.settings.mascot_talks && !bubble::is_open() {
+            scene.say(&text, false);
+        }
+    });
+}
+
+/// Raut maskot saat menyampaikan pengingatnya.
+fn mien(nudge: &Nudge) -> Emotion {
+    match nudge.kind {
+        "battery" | "memory" => Emotion::Worried,
+        "busy" | "uptime" => Emotion::Curious,
+        "late" => Emotion::Bored,
+        _ => Emotion::Happy,
+    }
+}
+
 /// Film, permainan, atau presentasi sedang memenuhi layar, menurut Windows.
 fn is_full_screen() -> bool {
+    // Desktop uji tidak punya taskbar, dan Windows menganggapnya selalu penuh.
+    if std::env::var_os(crate::TEST_WINDOW).is_some() {
+        return false;
+    }
     let state = unsafe { SHQueryUserNotificationState() };
     state
         .is_ok_and(|state| [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state))
@@ -1206,6 +1421,9 @@ extern "system" fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LP
         WM_FRESH => refresh(),
         WM_REQUEST => describe(),
         WM_REPLY => reply(),
+        WM_CALL => called(),
+        WM_REMARK => remarked(),
+        speech::WM_CHOICE => chosen(),
         speech::WM_ANSWER => answer(),
         // Klik tidak merebut fokus dari aplikasi yang sedang dipakai.
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
@@ -1233,7 +1451,8 @@ extern "system" fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LP
             unsafe { SetCapture(window) };
             with_scene(|scene| {
                 unsafe { GetCursorPos(&mut scene.cursor) }.ok();
-                scene.pressed = Some(scene.cursor);
+                // Yang sedang bermalasan pulang dulu, supaya tidak tergeser dalam ukuran besar.
+                scene.pressed = scene.laze.is_none().then_some(scene.cursor);
             });
         }
         WM_LBUTTONUP => {

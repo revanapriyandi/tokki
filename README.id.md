@@ -22,6 +22,8 @@ Datanya dibaca dari log yang sudah ada di komputer Anda. Tanpa akun Tokki, tanpa
 
 ![Ringkasan 30 hari: token, nilai, dan porsi cache, porsi tiap alat, token per hari, dan hal yang menunggu Anda](site/app.png)
 
+[Tonton perkenalannya, 23 detik](https://github.com/revanapriyandi/tokki/blob/main/site/intro.mp4)
+
 <sub>Semua gambar memakai data contoh.</sub>
 
 ## Memasang
@@ -53,7 +55,7 @@ disetujui, atau anggaran yang akan terlewati.
 
 Di bawahnya, setiap model yang Anda pakai tampil dengan token, biaya, permintaan, dan porsi cache-nya. Garis waktu menunjukkan kapan tiap sesi bekerja dalam 24 jam terakhir dan berapa yang berjalan bersamaan,
 di samping sisa anggaran bulan ini. Kalender setahun menunjukkan hari tersibuk dan hari beruntun Anda. Laporan mingguan membandingkan tiap minggu dengan minggu sebelumnya, dan bisa
-disimpan sebagai gambar. Geser bolanya untuk memutar, dan tunjuk sebuah titik untuk melihat proyeknya.
+disimpan sebagai gambar. Kilas balik setahun merangkum semuanya di layar penuh, dibawakan kelima maskot. Geser bolanya untuk memutar, dan tunjuk sebuah titik untuk melihat proyeknya.
 
 ![Aktivitas setahun per hari, dan laporan mingguan beserta proyek dan model terbesarnya](site/activity.png)
 
@@ -81,6 +83,13 @@ Setiap limit menunjukkan berapa yang terpakai, kapan kembali penuh, dan apakah l
 itu. Tokki memberi tahu sebelum limit habis dan saat jatahnya kembali penuh.
 
 ### Konteks dan memori
+
+Cari kata di semua percakapan Claude Code, Codex, Gemini CLI, Qwen Code, Pi, OpenCode, dan Kilo Code, lalu buka sesinya.
+Log hanya dibaca saat Anda mencari, dan isinya tidak disimpan.
+
+Peta gelembung menunjukkan ke mana token Anda pergi: satu kelompok untuk tiap alat, satu gelembung untuk tiap proyek,
+model, sesi, atau berkas memori, dan garis untuk pekerjaan yang sama di beberapa alat. Geser gelembungnya, atau klik untuk
+membuka isinya. Tekan putar untuk melihat petanya tumbuh hari demi hari.
 
 Lihat seberapa penuh konteks tiap sesi terbaru, sebelum alatnya meringkasnya. Tab yang sama memuat instruksi dan memori
 yang dibaca alat AI Anda, seperti `CLAUDE.md`, `AGENTS.md`, dan folder memorinya. Buka sebuah baris untuk membacanya,
@@ -132,8 +141,16 @@ jahil, dan Kiko yang pemalu. Mereka mengetik saat alat AI Anda bekerja, jatuh da
 menyapa Anda. Di Windows, maskot juga naik ke jendela aplikasi lain dan bisa disuruh merapikan ikon desktop, membuka
 berkas di desktop, atau memperkecil semua jendela. Merapikan hanya mengubah letak ikon, dan bisa dikembalikan.
 
-Bila AI-nya dinyalakan di Pengaturan, maskot juga bisa diajak mengobrol lewat Claude Code atau Codex di komputer Anda.
-Pesannya dikirim ke penyedia itu dan memakai jatah akunnya. Awalnya mati.
+Maskot naik level dari hari aktif dan sesi Anda, bukan dari banyaknya token. Hadiahnya pita, topi pesta, topi wisuda,
+mahkota, dan gerakan berputar.
+
+Maskot juga mengingatkan Anda: istirahat setelah lama bekerja, jam tidur, baterai yang hampir habis, laptop yang tidak
+pernah dimatikan, waktu salat, dan pengingat buatan Anda sendiri. Ia datang ke tengah layar membawa pesannya. Jadwal salat
+dihitung di komputer Anda dengan kriteria Kementerian Agama. Saat laptop menganggur, ia membesar dan rebahan di tengah
+layar, lalu pulang begitu Anda kembali. Istirahat, keadaan laptop, dan rebahan hanya ada di Windows.
+
+Klik maskot untuk mengobrol lewat Claude Code atau Codex di komputer Anda. Bawaannya memakai yang terakhir Anda pakai, dan
+hanya akun yang sudah Anda izinkan. Pesannya memakai jatah akun itu. Bisa diganti atau dimatikan di Pengaturan.
 
 ### Nyaman dari papan ketik
 
@@ -164,8 +181,10 @@ Antarmukanya tersedia dalam bahasa Indonesia dan Inggris, dengan tema terang dan
 - **Tidak ada akun yang dicek ke internet tanpa persetujuan Anda.** Setiap login hanya dikirim ke penyedianya sendiri.
 - **Maskot hanya membaca letak jendela lain,** bukan judul atau isinya. Nama ikon desktop dibaca saat Anda membuka daftar
   perintahnya, dan tidak dikirim ke mana pun.
-- **Obrolan AI mati sejak awal.** Bila dinyalakan, pesan Anda, jam, alat yang sedang bekerja, dan limit tertinggi dikirim
-  ke penyedia pilihan Anda lewat CLI resminya. Percakapannya tidak disimpan.
+- **Obrolan AI hanya berjalan saat Anda mengirim pesan.** Pesan Anda, jam, alat yang sedang bekerja, dan limit tertinggi
+  dikirim ke penyedianya lewat CLI resmi. Percakapannya tidak disimpan. Sapaan baru dari AI, sekali sehari, mati sejak
+  awal.
+- **Cuaca untuk maskot mati sejak awal.** Bila dinyalakan, letak kota pilihan Anda dikirim ke open-meteo.com sekali sejam.
 - **Kunci API tersimpan di brankas sistem:** Windows Credential Manager, macOS Keychain, atau Secret Service.
 - **Dua permintaan lain:** Tokki menanyakan versi terbarunya ke GitHub tiap 4 jam, dan mengambil daftar harga sekali
   sehari. Keduanya bisa dimatikan.

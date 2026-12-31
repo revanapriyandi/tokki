@@ -11,8 +11,6 @@ use super::temper::Chance;
 const AWAY: f32 = 10.0 * 60.0;
 /// Jeda sesingkat ini belum dihitung istirahat.
 const BREAK: f32 = 3.0 * 60.0;
-/// Bekerja selama ini tanpa istirahat membuatnya menegur.
-const TIRING: f32 = 50.0 * 60.0;
 /// Jarak antara dua kalimat spontan, dan antara dua teguran karena kursornya mendekat.
 const GAP: f32 = 45.0;
 const HOVER_GAP: f32 = 6.0 * 60.0;
@@ -22,7 +20,9 @@ const FIRST: (f32, f32) = (12.0, 25.0);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Occasion {
     Chat,
-    Busy,
+    Morning,
+    Noon,
+    Evening,
     Back,
     Late,
     Hover,
@@ -33,10 +33,12 @@ pub enum Occasion {
 
 impl Occasion {
     /// Namanya di `lines.json`.
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Chat => "chat",
-            Self::Busy => "busy",
+            Self::Morning => "morning",
+            Self::Noon => "noon",
+            Self::Evening => "evening",
             Self::Back => "back",
             Self::Late => "late",
             Self::Hover => "hover",
@@ -60,11 +62,8 @@ pub struct Talk {
     next: Option<f32>,
     last: f32,
     is_away: bool,
-    /// Sejak kapan penggunanya bekerja tanpa istirahat.
-    working_since: f32,
     hovered_since: Option<f32>,
     hovered: f32,
-    said: Option<&'static str>,
 }
 
 impl Talk {
@@ -75,10 +74,8 @@ impl Talk {
             next: None,
             last: f32::NEG_INFINITY,
             is_away: false,
-            working_since: 0.0,
             hovered_since: None,
             hovered: f32::NEG_INFINITY,
-            said: None,
         }
     }
 
@@ -86,9 +83,6 @@ impl Talk {
     pub fn occasion(&mut self, clock: f32, idle: f32, hour: u32, is_hovered: bool) -> Option<Occasion> {
         let next = *self.next.get_or_insert_with(|| clock + self.chance.between(FIRST));
         self.is_away |= idle >= AWAY;
-        if idle >= BREAK {
-            self.working_since = clock;
-        }
         self.hovered_since = if is_hovered { self.hovered_since.or(Some(clock)) } else { None };
         // Tidak ada yang mendengar selama penggunanya pergi.
         if idle > BREAK || clock - self.last < GAP {
@@ -101,12 +95,15 @@ impl Talk {
         } else if has_stayed && clock - self.hovered >= HOVER_GAP {
             self.hovered = clock;
             Occasion::Hover
-        } else if clock - self.working_since >= TIRING {
-            self.working_since = clock;
-            Occasion::Busy
         } else if clock >= next {
-            let is_late = !(5..23).contains(&hour);
-            if is_late && self.chance.next() < 0.5 { Occasion::Late } else { Occasion::Chat }
+            let own = match hour {
+                5..=9 => Occasion::Morning,
+                11..=13 => Occasion::Noon,
+                16..=18 => Occasion::Evening,
+                23 | 0..=4 => Occasion::Late,
+                _ => Occasion::Chat,
+            };
+            if self.chance.next() < 0.4 { own } else { Occasion::Chat }
         } else {
             return None;
         };
@@ -119,16 +116,6 @@ impl Talk {
         self.last = clock;
         let (least, most) = self.habit.chatty;
         self.next = Some(clock + self.chance.between((least * 60.0, most * 60.0)));
-    }
-
-    /// Kalimat untuk kejadian ini, dan bukan yang baru saja diucapkan.
-    pub fn line(&mut self, language: &str, kind: &str, occasion: Occasion) -> Option<&'static str> {
-        let all = crate::companion::lines(language, kind, occasion.name());
-        let fresh: Vec<&str> =
-            all.iter().map(String::as_str).filter(|line| Some(*line) != self.said).collect();
-        let at = (self.chance.next() * fresh.len() as f32) as usize;
-        self.said = fresh.get(at).copied().or(all.first().map(String::as_str));
-        self.said
     }
 }
 
@@ -152,28 +139,21 @@ mod tests {
     }
 
     #[test]
-    fn it_notices_long_work_returns_and_a_waiting_cursor() {
+    fn it_notices_the_hour_returns_and_a_waiting_cursor() {
         let mut talk = talk();
-        talk.occasion(0.0, 0.0, 10, false);
-        talk.spoke(TIRING - 60.0);
-        assert_eq!(talk.occasion(TIRING + 1.0, 0.0, 10, false), Some(Occasion::Busy));
+        let mut found = Vec::new();
+        for turn in 1..60 {
+            found.extend(talk.occasion(turn as f32 * 2000.0, 0.0, 12, false));
+        }
+        assert!(found.contains(&Occasion::Noon) && found.contains(&Occasion::Chat));
+        assert!(found.iter().all(|one| matches!(one, Occasion::Noon | Occasion::Chat)));
         // Selama pergi ia diam, lalu menyambut saat penggunanya kembali.
-        assert_eq!(talk.occasion(TIRING + 700.0, 650.0, 10, false), None);
-        assert_eq!(talk.occasion(TIRING + 701.0, 0.5, 10, false), Some(Occasion::Back));
-        let start = TIRING + 760.0;
+        let start = 200_000.0;
+        assert_eq!(talk.occasion(start, 650.0, 10, false), None);
+        assert_eq!(talk.occasion(start + 1.0, 0.5, 10, false), Some(Occasion::Back));
+        let start = start + 60.0;
         assert_eq!(talk.occasion(start, 0.0, 10, true), None);
         assert_eq!(talk.occasion(start + 2.0, 0.0, 10, true), Some(Occasion::Hover));
         assert_eq!(talk.occasion(start + 60.0, 0.0, 10, true), None);
-    }
-
-    #[test]
-    fn the_same_line_is_not_repeated_in_a_row() {
-        let mut talk = talk();
-        let mut before = None;
-        for _ in 0..40 {
-            let line = talk.line("id", "meme", Occasion::Chat);
-            assert!(line.is_some() && line != before);
-            before = line;
-        }
     }
 }

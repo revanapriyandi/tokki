@@ -7,11 +7,21 @@ import type { Stage } from './scene/stage';
 type Options = Pick<Settings, 'mascotKind' | 'mascotCoat'> & {
   /** Berubah setiap kali gambar pengguna diganti. */
   imageVersion?: number;
+  /** Aksesori yang dipakai, dan apakah gerakan berputarnya sudah terbuka. */
+  worn?: string;
+  twirls?: boolean;
   onReady?: () => void;
 };
 
 /** Menyiapkan panggung 3D di sebuah kanvas. Three.js dimuat hanya saat maskot benar-benar ditampilkan. */
-export function useStage({ mascotKind, mascotCoat, imageVersion = 0, onReady }: Options) {
+export function useStage({
+  mascotKind,
+  mascotCoat,
+  imageVersion = 0,
+  worn = '',
+  twirls = false,
+  onReady,
+}: Options) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const still = useReducedMotion() ?? false;
@@ -55,6 +65,10 @@ export function useStage({ mascotKind, mascotCoat, imageVersion = 0, onReady }: 
       cancelled = true;
     };
   }, [stage, mascotKind, mascotCoat, imageVersion]);
+
+  useEffect(() => {
+    stage?.wear(worn, twirls);
+  }, [stage, worn, twirls]);
 
   useEffect(() => stage?.start(!still), [stage, still]);
 

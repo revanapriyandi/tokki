@@ -1,9 +1,12 @@
+import { Sparkles } from 'lucide-react';
 import { useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { Button } from '@/components/ui/Button';
 import { useLive } from '@/hooks/useLive';
 import { useText } from '@/i18n';
 import { api } from '@/lib/api';
 import type { Calendar } from '@/lib/types';
 import { Card, CardTitle } from './Card';
+import { RecapStory } from './RecapStory';
 
 const WEEKS = 53;
 const COLUMNS = { gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` };
@@ -13,6 +16,8 @@ const LEVELS = [0, 1 / 16, 1 / 4, 9 / 16, 1];
 export function CalendarCard({ onOpenDay }: { onOpenDay: (start: number) => void }) {
   const { t, f } = useText();
   const { data } = useLive(api.usageCalendar, 'usage-changed');
+  const { data: recap } = useLive(api.yearRecap, 'usage-changed');
+  const [telling, setTelling] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const spoken = ({ start, tokens, cost }: Calendar['days'][number]) =>
     tokens === 0
@@ -29,7 +34,7 @@ export function CalendarCard({ onOpenDay }: { onOpenDay: (start: number) => void
     <Card className="px-5 pt-4 pb-4">
       <div className="flex items-start justify-between gap-6">
         <CardTitle title={t('overview.calendar')} hint={t('overview.calendarHint')} />
-        <p className="text-muted">
+        <p className="mt-1.5 ml-auto text-muted">
           {chosen
             ? spoken(chosen)
             : busiest &&
@@ -38,7 +43,14 @@ export function CalendarCard({ onOpenDay }: { onOpenDay: (start: number) => void
                 tokens: f.compact(busiest.tokens),
               })}
         </p>
+        {recap && (
+          <Button onClick={() => setTelling(true)}>
+            <Sparkles aria-hidden className="size-4" />
+            {t('recap.title', { year: String(recap.year) })}
+          </Button>
+        )}
       </div>
+      {recap && telling && <RecapStory recap={recap} onClose={() => setTelling(false)} />}
       {data ? (
         <>
           <Grid

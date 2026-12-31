@@ -120,6 +120,34 @@ fn execute(app: &AppHandle, command: Command, turn: u64, reply: &impl Fn(Change)
                 reply(Box::new(move |state| state.calendar = Some(found.into())));
             }
         }
+        Command::LoadRecapYear => {
+            let year = commands::year_recap(state()).ok().flatten().map(|recap| recap.year);
+            reply(Box::new(move |state| state.recap_year = year));
+        }
+        Command::OpenRecap => {
+            let language =
+                commands::get_settings(state()).map_or(String::new(), |settings| settings.language);
+            if let Ok(Some(recap)) = commands::year_recap(state()) {
+                let app = app.clone();
+                std::thread::spawn(move || crate::native::stage::story::tell(&app, recap, &language));
+            }
+        }
+        Command::LoadReplay(filter) => {
+            let found = commands::usage_replay(state(), filter.clone()).ok();
+            reply(Box::new(move |state| {
+                if let Some(slot) = state.replay.as_mut().filter(|slot| slot.0 == filter) {
+                    slot.1 = found.map(Into::into);
+                }
+            }));
+        }
+        Command::SearchTalks(query) => {
+            // Pencarian yang sudah digantikan tidak punya hasil, dan penggantinya yang akan menjawab.
+            if let Ok(Some(found)) = commands::search_talks(state(), query.clone()) {
+                reply(Box::new(move |state| {
+                    (state.is_searching, state.talks) = (false, Some((query, found)));
+                }));
+            }
+        }
         Command::LoadSession(session, tool) => {
             let result = commands::session_detail(state(), session.clone(), tool.clone());
             reply(Box::new(move |state| {
@@ -384,11 +412,13 @@ fn extras(app: &AppHandle, reply: &impl Fn(Change)) {
         state.progress.get_or_insert(progress);
         (state.updates.available, state.updates.checked_at) = (available, checked);
     }));
+    let level = commands::mascot_level(state()).ok();
     let month = commands::month_cost(state()).ok();
     let forecasts = commands::forecasts(state()).ok();
     let projects = commands::project_costs(state()).unwrap_or_default();
     reply(Box::new(move |state| {
         state.project_costs = projects;
+        state.level = level;
         (state.month_cost, state.forecasts) = (month, forecasts.map(Into::into));
     }));
 }

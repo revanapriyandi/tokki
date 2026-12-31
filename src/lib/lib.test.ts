@@ -3,6 +3,8 @@ import { daysLeft, projectBudgets } from './budget';
 import { normalizeModel } from './compare';
 import { livePercent } from './context';
 import { createFormatter, folderName, isoDay, maskEmail } from './format';
+import { clusters, layout, links, rewind, type Item } from './bubbles';
+import { persona } from './recap';
 import { apart, dots, nearestTurn, project, LATITUDE } from './globe';
 import { insights } from './insights';
 import { isCurrent, runsOutAt } from './limits';
@@ -143,6 +145,60 @@ describe('ringkasan', () => {
     expect(nearestTurn(0.1, 6)).toBeCloseTo(6 - 2 * Math.PI);
     expect(project(LATITUDE, 0).z).toBeGreaterThan(0.9);
     expect(apart(4)).toBe(1.4);
+  });
+
+  it('menyusun gelembung tanpa bertumpuk, dan luasnya mengikuti token', () => {
+    const { halos, homes } = layout([[900, 40, 3], [80], [1]], 520, 240);
+    const isApart = (all: typeof halos) =>
+      all.every((a, index) =>
+        all.slice(index + 1).every((b) => Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r),
+      );
+    expect(isApart(halos) && isApart(homes.flat())).toBe(true);
+    expect((homes[0]![0]!.r / homes[1]![0]!.r) ** 2).toBeCloseTo(900 / 80);
+    expect(halos.every(({ x, y, r }) => x - r > -0.1 && y - r > -0.1 && y + r < 240.1)).toBe(true);
+  });
+
+  it('menggabung gelembung kecil tanpa kehilangan token, dan menghubungkan yang terbesar', () => {
+    const item = (tool: string, tokens: number, link = ''): Item => ({
+      ...{ name: String(tokens), title: '', tool, tokens, link },
+      ...{ total: tokens, busy: 0, parts: [{ tool, name: String(tokens) }], merged: 0 },
+    });
+    const many = Array.from({ length: 50 }, (_, index) => item('pi', index + 1));
+    const [found] = clusters(many, String);
+    expect([found!.items.length, found!.items.at(-1)!.merged]).toEqual([36, 15]);
+    expect(found!.items.reduce((sum, one) => sum + one.tokens, 0)).toBe(1275);
+    const bubbles = ['a', 'a', '', 'a'].map((link, index) => ({
+      cluster: index === 3 ? 1 : 0,
+      item: item('pi', 1, link),
+    }));
+    expect(links(bubbles)).toEqual([[0, 3]]);
+  });
+
+  it('memutar peta dari awal tanpa melewati jumlah seluruhnya', () => {
+    const items = [30, 10].map((tokens) => ({
+      ...{ name: String(tokens), title: '', tool: 'pi', tokens, link: '' },
+      ...{ total: tokens, busy: 0, parts: [{ tool: 'pi', name: String(tokens) }], merged: 0 },
+    }));
+    const tracks = [
+      { tool: 'pi', name: '30', tokens: [10, 0, 20] },
+      { tool: 'pi', name: '10', tokens: [0, 10, 0] },
+    ];
+    const all = clusters(items, String);
+    const at = (step: number) => rewind(all, tracks, step)[0]!;
+    expect(at(0).items.map((one) => one.tokens)).toEqual([10, 0]);
+    expect(at(1).items[1]!.busy).toBe(1);
+    expect([at(0).tokens, at(2).tokens]).toEqual([10, 40]);
+  });
+
+  it('menamai gaya kerja dari jam tersibuknya', () => {
+    const at = (...busy: number[]) =>
+      persona(Array.from({ length: 24 }, (_, hour) => Number(busy.includes(hour))));
+    expect([at(6, 7), at(13), at(20, 21), at(23, 1, 2)]).toEqual([
+      'morning',
+      'day',
+      'evening',
+      'night',
+    ]);
   });
 
   it('menghitung hari tersisa termasuk hari ini', () => {

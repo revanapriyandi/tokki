@@ -3,10 +3,11 @@
 use accesskit::Role;
 
 use super::super::super::canvas::{Align, Ink, Rect};
+use super::super::super::icons::Icon;
 use super::super::super::theme::{BODY, SMALL, mix};
-use super::super::super::ui::{Node, Ui, id, keys};
+use super::super::super::ui::{Button, Node, Ui, id, keys};
 use super::super::super::words::{Words, iso_day};
-use super::super::model::State;
+use super::super::model::{Command, State};
 use super::super::parts::skeleton;
 use super::{PADDING, card, title};
 use crate::usage::calendar::{Calendar, Day};
@@ -54,6 +55,16 @@ pub fn draw(ui: &mut Ui, state: &mut State, area: Rect, time: f64) {
     let heading = words.t("overview.calendar");
     let wide = area.w - 2.0 * PADDING;
     title(ui, heading, words.t("overview.calendarHint"), area, wide);
+    let mut taken = 0.0;
+    if let Some(year) = state.recap_year {
+        let label = words.fill("recap.title", &[("year", &year.to_string())]);
+        let button = Button::new(&label).icon(Icon::Sparkles);
+        let room = ui.button_width(&button);
+        taken = room + 16.0;
+        if ui.button("buka kilas balik", area.right() - PADDING - room, area.y + 16.0, room, &button) {
+            state.send(Command::OpenRecap);
+        }
+    }
     let x = area.x + PADDING;
     let Some(calendar) = state.calendar.clone() else {
         skeleton(ui, &[Rect::new(x, area.y + TOP, wide, area.h - TOP - 24.0)]);
@@ -129,7 +140,7 @@ pub fn draw(ui: &mut Ui, state: &mut State, area: Rect, time: f64) {
         }
         _ => String::new(),
     };
-    ui.right(&text, Rect::new(x, area.y + 16.0, wide, 22.0), BODY, ui.theme.muted);
+    ui.right(&text, Rect::new(x, area.y + 21.0, wide - taken, 22.0), BODY, ui.theme.muted);
     let foot = Rect::new(x, grid.bottom() + 14.0, wide, 18.0);
     let facts = [
         count("overview.active", calendar.active),
