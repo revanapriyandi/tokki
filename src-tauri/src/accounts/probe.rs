@@ -9,6 +9,7 @@ use ureq::http::Response;
 use super::keys::{self, Provider, Verdict};
 use super::policy::Outcome;
 use super::{Account, claude, codex, github};
+use crate::address;
 use crate::sources::{CLAUDE, CODEX, COPILOT};
 
 const CLAUDE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
@@ -16,15 +17,15 @@ const CODEX_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 pub const USER_AGENT: &str = concat!("Tokki/", env!("CARGO_PKG_VERSION"));
 
 pub fn agent() -> Agent {
-    Agent::config_builder()
+    let config = Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
         .user_agent(USER_AGENT)
         .http_status_as_error(false)
         // Token tidak boleh ikut berpindah ke alamat lain.
         .max_redirects(0)
         .https_only(true)
-        .build()
-        .into()
+        .build();
+    address::agent(config)
 }
 
 pub fn run(agent: &Agent, account: &Account, now: i64) -> Outcome {
@@ -60,13 +61,13 @@ pub fn run(agent: &Agent, account: &Account, now: i64) -> Outcome {
 fn check_custom(url: Option<&str>, key: &str) -> Outcome {
     // Diperiksa lagi, karena isi database bisa berubah di luar Tokki.
     let Some(url) = url.and_then(keys::clean_url) else { return Outcome::Unreadable };
-    let agent: Agent = Agent::config_builder()
+    let config = Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
         .user_agent(USER_AGENT)
         .http_status_as_error(false)
         .max_redirects(0)
-        .build()
-        .into();
+        .build();
+    let agent = address::agent(config);
     let request = agent.get(format!("{url}/models")).header("Authorization", format!("Bearer {key}"));
     match request.call().map(read) {
         Ok(Ok(_)) => Outcome::Connected { limits: Vec::new(), plan: None },

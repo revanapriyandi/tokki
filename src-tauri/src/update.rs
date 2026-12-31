@@ -161,12 +161,12 @@ mod installer {
 
     fn download(asset: &Asset) -> Result<Vec<u8>, &'static str> {
         // GitHub mengalihkan unduhan ke penyimpanannya, jadi pengalihan diikuti di sini saja.
-        let agent: Agent = Agent::config_builder()
+        let config = Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(600)))
             .https_only(true)
             .max_redirects(5)
-            .build()
-            .into();
+            .build();
+        let agent = crate::address::agent(config);
         let mut response = agent.get(&asset.url).call().map_err(|_| "download")?;
         let bytes =
             response.body_mut().with_config().limit(MAX_BYTES).read_to_vec().map_err(|_| "download")?;

@@ -1,6 +1,7 @@
 //! Tokki: pemakaian, limit, dan koneksi akun AI di laptop.
 
 mod accounts;
+mod address;
 mod commands;
 mod companion;
 mod context;
